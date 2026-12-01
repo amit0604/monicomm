@@ -30,7 +30,10 @@ services:
     image: telegraf:1.40.2@sha256:3992a56245a9477dfad5b98d9354d3ea7c1bced0aab6630ba49f23ac9a4d269e
     entrypoint: ["/bin/sh", "/etc/telegraf/entrypoint.sh"]
     cap_drop: [ALL]
-    secrets: [snmp_ro]
+    secrets: [snmp_ro]   # also MONICOMM_TARGETS_TOKEN when the device list comes from Monicomm
+    environment:
+      MONICOMM_TARGETS_URL: ${MONICOMM_TARGETS_URL:-}   # empty = use inventory/devices.csv
+      MONICOMM_TARGETS_CA: ${MONICOMM_TARGETS_CA:-}
     volumes:
       - ./telegraf:/etc/telegraf:ro
       - ./inventory:/etc/monicomm/inventory:ro

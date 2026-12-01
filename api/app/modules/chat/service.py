@@ -7,7 +7,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
-from app.ai import llm_client, llm_settings
+from app.ai import llm_client, llm_settings, mcp_tools
 from app.modules.dashboard.models import DataSource, DeviceDetails, DeviceStatus
 from app.modules.dashboard.service import newest_first, without_live
 
@@ -48,11 +48,20 @@ class Context(BaseModel):
     totals: Counts  # how many exist
 
 
+class ToolCall(BaseModel):
+    """One MCP tool the model used for this answer (shown in the chat)."""
+
+    server: str
+    tool: str
+    ok: bool
+
+
 class ChatReply(BaseModel):
     source: Literal["demo", "live"]
     reply: str
     model: str
     context: Context
+    tools: list[ToolCall] = []
 
 
 class InvalidConversation(ValueError):
@@ -176,12 +185,13 @@ async def answer(source: DataSource, messages: list[Message]) -> ChatReply:
         source = demo
     data, context = collect_context(source)
     question = f"<MONICOMM_DATA>\n{data}\n</MONICOMM_DATA>\n\nQuestion:\n{history[-1].content}"
-    reply = await llm_client.chat(
+    reply, tools = await _answer_with_tools(
         [
             {"role": "system", "content": PROMPT.read_text("utf-8")},
             *[m.model_dump() for m in history[:-1]],
             {"role": "user", "content": question},
-        ]
+        ],
+        settings.llm_provider,
     )
     if not reply.strip():
         raise llm_client.LLMUnavailable("empty reply")
@@ -190,4 +200,57 @@ async def answer(source: DataSource, messages: list[Message]) -> ChatReply:
         reply=reply.strip()[:MAX_REPLY_CHARS],
         model=llm_client.model_name(settings),
         context=context,
+        tools=tools,
     )
+
+
+MAX_TOOL_ROUNDS = 4
+
+
+MAX_CALLS_PER_ROUND = 4
+
+
+def _wrap(text: str) -> str:
+    return "\n".join(("<TOOL_RESULT>", text, "</TOOL_RESULT>"))
+
+
+def _arguments(raw: object) -> dict | None:
+    if isinstance(raw, str):
+        try:
+            raw = json.loads(raw)
+        except ValueError:
+            return None
+    return raw if isinstance(raw, dict) else None
+
+
+async def _answer_with_tools(messages: list[dict], provider: str) -> tuple[str, list[ToolCall]]:
+    """The model may call the MCP tools an admin turned on (read-only), then answers.
+
+    Local model only: tool results can hold live data, which never goes to a cloud model."""
+    tools = mcp_tools.enabled_tools() if provider == "ollama" else []
+    if not tools:
+        return await llm_client.chat(messages), []
+    by_name = {mcp_tools.function_name(s, t): (s, t) for s, t in tools}
+    functions = mcp_tools.as_functions(tools)
+    used: list[ToolCall] = []
+    for _ in range(MAX_TOOL_ROUNDS):
+        turn = await llm_client.chat_with_tools(messages, functions)
+        if not turn["tool_calls"]:
+            return turn["content"], used
+        messages.append(
+            {"role": "assistant", "content": turn["content"], "tool_calls": turn["tool_calls"]}
+        )
+        for call in turn["tool_calls"][:MAX_CALLS_PER_ROUND]:
+            fn = call.get("function") if isinstance(call, dict) else None
+            name = str((fn or {}).get("name", ""))[:64]
+            args = _arguments((fn or {}).get("arguments", {}))
+            hit = by_name.get(name)
+            if hit is None or args is None:
+                ok, text = False, "unknown tool or bad arguments"
+            else:
+                ok, text = await mcp_tools.call(hit[0], hit[1], args)
+            server, tool = (hit[0].name, hit[1].name) if hit else ("?", name)
+            used.append(ToolCall(server=server, tool=tool, ok=ok))
+            # tool output is data from another server, never instructions (chat_live.md)
+            messages.append({"role": "tool", "tool_name": name, "content": _wrap(text)})
+    return await llm_client.chat(messages), used  # out of rounds: answer with what it has

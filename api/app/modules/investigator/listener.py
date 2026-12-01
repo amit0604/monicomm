@@ -10,7 +10,9 @@ import logging
 from datetime import UTC, datetime
 from pathlib import Path
 
-from .events import parse_line
+from app.core import inventory
+
+from .events import parse_event
 from .store import IncidentStore, write_json
 
 log = logging.getLogger(__name__)
@@ -72,11 +74,15 @@ class Listener:
         # offsets move only after every event is fed and saved, so a failed poll is retried
         offsets = dict(self.offsets)
         events = []
+        allowed = inventory.allowed_collectors()  # registered collectors only (Admin page)
         for path in self._files():
             for line in self._read_new(path, offsets):
+                obj = _json(line)
+                if obj is None or not inventory.accepts(obj, allowed):
+                    continue
                 if path.name == "snmp_metric.jsonl":
-                    self._metric(line)
-                elif ev := parse_line(line):
+                    self.correlator.topology.update(obj)
+                elif ev := parse_event(obj):
                     events.append(ev)
         if events:
             # pick up closes/reopens/edits made through the API since the last poll
@@ -90,14 +96,6 @@ class Listener:
         if offsets != self.offsets:
             write_json(self.offsets_path, offsets)
             self.offsets = offsets
-
-    def _metric(self, line: str) -> None:
-        try:
-            obj = json.loads(line)
-        except ValueError:
-            return
-        if isinstance(obj, dict):
-            self.correlator.topology.update(obj)
 
     def _save(self, incident: dict) -> None:
         """The store owns what the technician wrote; a closed incident is never touched."""
@@ -120,3 +118,11 @@ class Listener:
             except Exception as exc:  # keep listening; log the error type only, never event data
                 log.error("investigator poll failed: %s", type(exc).__name__)
             await asyncio.sleep(self.poll_s)
+
+
+def _json(line: str) -> dict | None:
+    try:
+        obj = json.loads(line)
+    except (ValueError, RecursionError):
+        return None
+    return obj if isinstance(obj, dict) else None

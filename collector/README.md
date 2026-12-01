@@ -58,7 +58,9 @@ Vendor parsing (Cisco `%FAC-SEV-MNEMONIC`, Junos event tags) is Monicomm's job (
 ## Not here yet
 
 - `configurator` (device writes, plan §7): phase F, needs its own ADR and security review first.
-- Target-list API: the poller reads `snmp-server/inventory/devices.csv` until Monicomm's inventory API exists.
+- Target list: the poller reads `snmp-server/inventory/devices.csv`, or, with `MONICOMM_TARGETS_URL` in `.env` and
+  `MONICOMM_TARGETS_TOKEN` in `secrets/snmp_ro.env`, the list on Monicomm's Admin page (Data sources > Devices to
+  poll). It checks every 5 minutes and restarts the poller when the list changed; `devices.csv` stays the fallback.
 - Cisco per-VLAN MAC tables (needs SNMP context per VLAN): part of the Mapper's discovery job.
 - IPv6/VRF BGP peers (vendor BGP MIBs), SRX SPU and cluster MIBs: add after lab validation.
 - TLS syslog (6514): commented out in `syslog-server/vector/vector.yaml` until the policy decision.

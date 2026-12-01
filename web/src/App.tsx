@@ -5,9 +5,7 @@ import { AppShell } from "./components/layout/AppShell";
 import { MODULE_LIST } from "./components/layout/modules";
 import { Button, EmptyState } from "./components/ui";
 import { AnalyzerPage } from "./features/analyzer/AnalyzerPage";
-import { AdminPage } from "./features/admin/AdminPage";
-import { AdminUsers } from "./features/admin/AdminUsers";
-import { LoginMethods } from "./features/admin/LoginMethods";
+import { AdminTabs } from "./features/admin/AdminTabs";
 import { AuthGate } from "./features/auth/AuthGate";
 import { ChatPage } from "./features/chat/ChatPage";
 import { DashboardPage } from "./features/dashboard/DashboardPage";
@@ -39,13 +37,7 @@ function Shell() {
   function page() {
     switch (route) {
       case "admin":
-        return (
-          <>
-            <AdminPage />
-            <AdminUsers />
-            <LoginMethods />
-          </>
-        );
+        return <AdminTabs />;
       case "dashboard":
         return <DashboardPage />;
       case "chat":

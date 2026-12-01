@@ -13,5 +13,8 @@ export default defineConfig({
     globals: true,
     setupFiles: ["./src/test/setup.ts"],
     css: true,
+    // The first test in a file also pays for loading its modules, which takes several seconds on
+    // slower Windows machines while all files start at once. No assertion depends on this limit.
+    testTimeout: 15_000,
   },
 });

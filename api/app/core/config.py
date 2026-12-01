@@ -51,6 +51,10 @@ class Settings(BaseSettings):
     sso_label: str = "SSO"
     sso_redirect_url: str = ""  # empty = <this server>/api/v1/auth/sso/callback
     sso_ca_file: str = ""
+    # Admin-managed lists (collectors, devices, MCP servers), JSON files on the config volume
+    config_dir: str = "/data/config"
+    # Fernet key that encrypts stored MCP server tokens. Empty = they can't be saved.
+    secret_key: str = ""
     # What the Admin page saved for LDAP and SSO, over the values above (secrets write-only)
     auth_settings_file: str = "/data/auth/auth-settings.json"
     investigator_ingest_dir: str = ""  # empty = listener off

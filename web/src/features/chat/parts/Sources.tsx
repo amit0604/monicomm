@@ -1,4 +1,13 @@
-import { Bell, BookOpen, FileCode2, HardDrive, LineChart, ScrollText, Table2 } from "lucide-react";
+import {
+  Bell,
+  BookOpen,
+  FileCode2,
+  HardDrive,
+  LineChart,
+  ScrollText,
+  Table2,
+  Wrench,
+} from "lucide-react";
 import { Tag } from "../../../components/ui";
 import { useI18n } from "../../../i18n";
 import type { Source } from "../types";
@@ -11,6 +20,7 @@ const ICONS = {
   alert: Bell,
   inventory: Table2,
   knowledge: BookOpen,
+  tool: Wrench, // an MCP tool the model called (read-only)
 } as const;
 
 /**
