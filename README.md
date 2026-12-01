@@ -166,6 +166,23 @@ The first command turns on the required pre-push hook: every `git push` runs the
 To see the Dashboard and the Mapper without a network, set `MONICOMM_ENV=dev` and `MONICOMM_DEMO_DATA=true` in `.env`
 and run the API with `uv run --env-file ../.env uvicorn app.main:app --reload`. The data is fabricated and labelled DEMO.
 
+## CI and CD
+
+- **CI** (`.github/workflows/ci.yml`, every push and PR): air-gap check, API and web lint + tests, the Docker smoke
+  test, and an end-to-end run of the whole app in a headless browser (`scripts/e2e.sh`; its screenshots are in the
+  run's artifacts). Run it locally with `bash scripts/e2e.sh` (Docker, Node, Chrome or Edge).
+- **CD** (`.github/workflows/cd.yml`): after a green CI on `main`, the images go to
+  `ghcr.io/amit0604/monicomm-api` and `-web`. Tag a version to release:
+
+  ```bash
+  git tag v1.0.0 && git push origin v1.0.0
+  ```
+
+  CD builds the offline bundle and, once the owner approves, publishes it as a GitHub Release. Inside the closed
+  network: `sha256sum -c monicomm-v1.0.0.sha256`, `cat monicomm-v1.0.0.tar.gz.part-* | tar -xzf -`, then
+  `sudo ./monicomm-v1.0.0/install-monicomm.sh /srv/monicomm`.
+- Only the repository owner can merge into `main`; everyone else opens pull requests.
+
 ## Before you push
 
 ```powershell

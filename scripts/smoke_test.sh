@@ -5,6 +5,11 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 [ -f .env ] || cp .env.example .env
+# Own project and network names: the test never touches a stack that is already running here
+# (cleanup removes the test's volumes, which must never be a developer's data).
+export COMPOSE_PROJECT_NAME="${COMPOSE_PROJECT_NAME:-monicomm-smoke}"
+export MONICOMM_NETWORK_PREFIX="$COMPOSE_PROJECT_NAME"
+export MONICOMM_VERSION="${MONICOMM_VERSION:-smoke}"
 # Own port, so the test doesn't clash with anything already on 8080
 PORT="${MONICOMM_SMOKE_PORT:-18080}"
 export MONICOMM_HTTP_PORT="$PORT"

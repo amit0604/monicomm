@@ -13,6 +13,8 @@ name: monicomm
 
 services:
   web:
+    # Built here, or loaded from a release bundle / registry (MONICOMM_IMAGE_PREFIX, MONICOMM_VERSION)
+    image: ${MONICOMM_IMAGE_PREFIX:-monicomm}-web:${MONICOMM_VERSION:-dev}
     build:
       context: ./web
       args:
@@ -27,8 +29,9 @@ services:
     restart: unless-stopped
 
   api:
+    image: ${MONICOMM_IMAGE_PREFIX:-monicomm}-api:${MONICOMM_VERSION:-dev}
     build: ./api
-    env_file: .env
+    env_file: ${MONICOMM_ENV_FILE:-.env}
     depends_on:
       db:
         condition: service_healthy
@@ -82,10 +85,10 @@ services:
 
 networks:
   backend:
-    name: monicomm-internal   # Monicomm's own network; nothing else joins it
+    name: ${MONICOMM_NETWORK_PREFIX:-monicomm}-internal   # Monicomm's own network; nothing else joins it
     internal: true
   edge:
-    name: monicomm-edge
+    name: ${MONICOMM_NETWORK_PREFIX:-monicomm}-edge
 
 volumes:
   db-data: {}
