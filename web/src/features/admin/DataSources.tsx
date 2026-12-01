@@ -1,0 +1,552 @@
+import { KeyRound, Pencil, Plus, Power, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import {
+  Button,
+  EmptyState,
+  ErrorState,
+  Panel,
+  Skeleton,
+  StatusPill,
+  Tag,
+} from "../../components/ui";
+import { useI18n } from "../../i18n";
+import type { MessageKey } from "../../i18n/en";
+import {
+  collectorsApi,
+  devicesApi,
+  type Collector,
+  type CollectorForm,
+  type CollectorList,
+  type Device,
+  type DeviceForm,
+} from "./api";
+import { HealthPill, TokenOnce } from "./parts";
+import { errorKey, NoticeLine, useAction } from "./useAction";
+import "./admin.css";
+
+const VENDORS: Device["vendor"][] = ["cisco", "juniper", "other"];
+const ROLES: Device["role"][] = ["switch", "router", "firewall", "server", "access_point", "other"];
+const NEW_COLLECTOR: Omit<CollectorForm, "enabled"> & { id: string } = {
+  id: "",
+  name: "",
+  kind: "snmp",
+  address: "",
+  notes: "",
+};
+const NEW_DEVICE: DeviceForm = {
+  name: "",
+  ip: "",
+  vendor: "cisco",
+  role: "switch",
+  poller: "",
+  credential_profile: "",
+  enabled: true,
+};
+
+function useLoaded<T>(load: () => Promise<T>) {
+  const [data, setData] = useState<T | null>(null);
+  const [error, setError] = useState<MessageKey | null>(null);
+  const reload = useCallback(() => {
+    setError(null);
+    load().then(setData, (e: unknown) => setError(errorKey(e)));
+  }, [load]);
+  useEffect(reload, [reload]);
+  return { data, error, reload };
+}
+
+/** The syslog and SNMP collector VMs that send data to Monicomm. */
+export function Collectors({ onChange }: { onChange?: () => void }) {
+  const { t } = useI18n();
+  const { data, error, reload } = useLoaded<CollectorList>(collectorsApi.list);
+  const [form, setForm] = useState(NEW_COLLECTOR);
+  const [token, setToken] = useState<{ name: string; token: string } | null>(null);
+  const { busy, notice, run } = useAction<"add" | "token" | "change">();
+
+  if (error) return <ErrorState message={t(error)} onRetry={reload} retryLabel={t("dash.retry")} />;
+  if (!data) return <Skeleton />;
+
+  const done = () => {
+    reload();
+    onChange?.();
+  };
+
+  function add(e: FormEvent) {
+    e.preventDefault();
+    void run("add", async () => {
+      const made = await collectorsApi.add({ ...form, enabled: true });
+      setToken({ name: made.collector.name, token: made.token });
+      setForm(NEW_COLLECTOR);
+      done();
+      return { ok: true, key: "sources.collector_added" };
+    });
+  }
+
+  const formOf = (c: Collector): CollectorForm => ({
+    name: c.name,
+    kind: c.kind,
+    address: c.address,
+    notes: c.notes,
+    enabled: c.enabled,
+  });
+
+  const newToken = (c: Collector) => {
+    if (!window.confirm(t("sources.new_token_confirm", { name: c.name }))) return;
+    void run("token", async () => {
+      setToken({ name: c.name, token: (await collectorsApi.newToken(c.id)).token });
+      return { ok: true, key: "sources.token_made" };
+    });
+  };
+  const toggle = (c: Collector) =>
+    void run("change", async () => {
+      await collectorsApi.update(c.id, { ...formOf(c), enabled: !c.enabled });
+      done();
+      return { ok: true, key: "sources.saved" };
+    });
+  const remove = (c: Collector) => {
+    if (!window.confirm(t("sources.remove_confirm", { name: c.name }))) return;
+    void run("change", async () => {
+      await collectorsApi.remove(c.id);
+      done();
+      return { ok: true, key: "sources.removed" };
+    });
+  };
+
+  return (
+    <Panel
+      title={t("sources.collectors")}
+      actions={
+        <StatusPill
+          status={data.filtering ? "ok" : "warning"}
+          label={t(data.filtering ? "sources.filtering_on" : "sources.filtering_off")}
+        />
+      }
+    >
+      <div className="admin__form">
+        <p className="muted">{t("sources.collectors_intro")}</p>
+        {!data.ingest && <p className="admin__note">{t("sources.no_ingest")}</p>}
+        {token && (
+          <TokenOnce
+            label={t("sources.collector_token", { name: token.name })}
+            token={token.token}
+            onDone={() => setToken(null)}
+          />
+        )}
+        {data.collectors.length === 0 ? (
+          <EmptyState title={t("sources.no_collectors")} body={t("sources.no_collectors_body")} />
+        ) : (
+          <table className="admin__table">
+            <thead>
+              <tr>
+                <th>{t("sources.name")}</th>
+                <th>{t("sources.collector_id")}</th>
+                <th>{t("sources.kind")}</th>
+                <th>{t("sources.health")}</th>
+                <th>
+                  <span className="visually-hidden">{t("sources.actions")}</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.collectors.map((c) => (
+                <tr key={c.id}>
+                  <td>
+                    <bdi>{c.name}</bdi>
+                    {c.address && <div className="muted">{c.address}</div>}
+                    {!c.enabled && <Tag muted>{t("sources.off")}</Tag>}
+                  </td>
+                  <td className="mono" dir="ltr">
+                    {c.id}
+                  </td>
+                  <td>{t(`sources.kind_${c.kind}`)}</td>
+                  <td>
+                    <HealthPill health={c.health} lastSeen={c.last_seen} />
+                  </td>
+                  <td className="admin__row-actions">
+                    {c.kind === "snmp" && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        iconOnly
+                        aria-label={t("sources.new_token", { name: c.name })}
+                        title={t("sources.new_token", { name: c.name })}
+                        disabled={busy !== null}
+                        onClick={() => newToken(c)}
+                      >
+                        <KeyRound size={16} aria-hidden="true" />
+                      </Button>
+                    )}
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      iconOnly
+                      aria-label={t(c.enabled ? "sources.turn_off" : "sources.turn_on", {
+                        name: c.name,
+                      })}
+                      title={t(c.enabled ? "sources.turn_off" : "sources.turn_on", {
+                        name: c.name,
+                      })}
+                      disabled={busy !== null}
+                      onClick={() => toggle(c)}
+                    >
+                      <Power size={16} aria-hidden="true" />
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      iconOnly
+                      aria-label={t("sources.remove", { name: c.name })}
+                      title={t("sources.remove", { name: c.name })}
+                      disabled={busy !== null}
+                      onClick={() => remove(c)}
+                    >
+                      <Trash2 size={16} aria-hidden="true" />
+                    </Button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+        {data.unknown.length > 0 && (
+          <div className="admin__note" role="note">
+            <p>{t(data.filtering ? "sources.unknown_ignored" : "sources.unknown")}</p>
+            <ul className="admin__list">
+              {data.unknown.map((u) => (
+                <li key={u.id}>
+                  <span dir="ltr" className="mono">
+                    {u.id}
+                  </span>
+                  <Button
+                    size="sm"
+                    onClick={() => setForm({ ...NEW_COLLECTOR, id: u.id, name: u.id })}
+                  >
+                    {t("sources.register")}
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        <form className="admin__grid" onSubmit={add} aria-label={t("sources.add_collector")}>
+          <h3 className="admin__subtitle">{t("sources.add_collector")}</h3>
+          <label className="field">
+            {t("sources.collector_id")}
+            <input
+              className="admin__control"
+              dir="ltr"
+              required
+              pattern="[a-z0-9][a-z0-9-]{0,62}"
+              placeholder="moni-snmp-01"
+              value={form.id}
+              onChange={(e) => setForm({ ...form, id: e.target.value })}
+            />
+          </label>
+          <label className="field">
+            {t("sources.name")}
+            <input
+              className="admin__control"
+              required
+              maxLength={80}
+              value={form.name}
+              onChange={(e) => setForm({ ...form, name: e.target.value })}
+            />
+          </label>
+          <label className="field">
+            {t("sources.kind")}
+            <select
+              className="admin__control"
+              value={form.kind}
+              onChange={(e) => setForm({ ...form, kind: e.target.value as Collector["kind"] })}
+            >
+              <option value="snmp">{t("sources.kind_snmp")}</option>
+              <option value="syslog">{t("sources.kind_syslog")}</option>
+            </select>
+          </label>
+          <label className="field">
+            {t("sources.address")}
+            <input
+              className="admin__control"
+              dir="ltr"
+              maxLength={200}
+              placeholder="192.168.108.20"
+              value={form.address}
+              onChange={(e) => setForm({ ...form, address: e.target.value })}
+            />
+          </label>
+          <label className="field admin__wide">
+            {t("sources.notes")}
+            <input
+              className="admin__control"
+              maxLength={500}
+              value={form.notes}
+              onChange={(e) => setForm({ ...form, notes: e.target.value })}
+            />
+          </label>
+          <div className="admin__actions admin__wide">
+            <Button variant="primary" type="submit" disabled={busy !== null}>
+              <Plus size={16} aria-hidden="true" />
+              {t("sources.add")}
+            </Button>
+          </div>
+        </form>
+        <NoticeLine notice={notice} />
+      </div>
+    </Panel>
+  );
+}
+
+/** What the SNMP collectors poll. Credentials stay on the collector: only a profile name here. */
+export function Devices({ version }: { version: number }) {
+  const { t } = useI18n();
+  const { data, error, reload } = useLoaded(devicesApi.list);
+  const collectors = useLoaded<CollectorList>(collectorsApi.list);
+  const [form, setForm] = useState<DeviceForm>(NEW_DEVICE);
+  const [editing, setEditing] = useState<string | null>(null);
+  const { busy, notice, run } = useAction<"save" | "remove">();
+  const reloadCollectors = collectors.reload;
+  useEffect(() => {
+    if (version) reloadCollectors();
+  }, [version, reloadCollectors]);
+
+  if (error) return <ErrorState message={t(error)} onRetry={reload} retryLabel={t("dash.retry")} />;
+  if (!data) return <Skeleton />;
+
+  const pollers = (collectors.data?.collectors ?? []).filter((c) => c.kind === "snmp");
+  const pollerName = (id: string) =>
+    id ? (pollers.find((c) => c.id === id)?.name ?? id) : t("sources.not_polled");
+
+  function save(e: FormEvent) {
+    e.preventDefault();
+    void run("save", async () => {
+      if (editing) await devicesApi.update(editing, form);
+      else await devicesApi.add(form);
+      setForm(NEW_DEVICE);
+      setEditing(null);
+      reload();
+      return { ok: true, key: "sources.saved" };
+    });
+  }
+
+  const edit = (d: Device) => {
+    setEditing(d.id);
+    setForm({
+      name: d.name,
+      ip: d.ip,
+      vendor: d.vendor,
+      role: d.role,
+      poller: d.poller,
+      credential_profile: d.credential_profile,
+      enabled: d.enabled,
+    });
+  };
+  const remove = (d: Device) => {
+    if (!window.confirm(t("sources.remove_confirm", { name: d.name }))) return;
+    void run("remove", async () => {
+      await devicesApi.remove(d.id);
+      reload();
+      return { ok: true, key: "sources.removed" };
+    });
+  };
+
+  return (
+    <Panel title={t("sources.devices")}>
+      <div className="admin__form">
+        <p className="muted">{t("sources.devices_intro")}</p>
+        {data.devices.length === 0 ? (
+          <EmptyState title={t("sources.no_devices")} body={t("sources.no_devices_body")} />
+        ) : (
+          <table className="admin__table">
+            <thead>
+              <tr>
+                <th>{t("sources.name")}</th>
+                <th>{t("sources.ip")}</th>
+                <th>{t("sources.polled_by")}</th>
+                <th>{t("sources.health")}</th>
+                <th>
+                  <span className="visually-hidden">{t("sources.actions")}</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.devices.map((d) => (
+                <tr key={d.id}>
+                  <td>
+                    <bdi>{d.name}</bdi>
+                    <div className="muted">
+                      {t(`sources.vendor_${d.vendor}`)} · {t(`sources.role_${d.role}`)}
+                    </div>
+                    {!d.enabled && <Tag muted>{t("sources.off")}</Tag>}
+                  </td>
+                  <td className="mono" dir="ltr">
+                    {d.ip}
+                  </td>
+                  <td>
+                    <bdi>{pollerName(d.poller)}</bdi>
+                    {d.credential_profile && (
+                      <div className="muted" dir="ltr">
+                        {d.credential_profile}
+                      </div>
+                    )}
+                  </td>
+                  <td>
+                    <HealthPill health={d.health} lastSeen={d.last_seen} />
+                  </td>
+                  <td className="admin__row-actions">
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      iconOnly
+                      aria-label={t("sources.edit", { name: d.name })}
+                      title={t("sources.edit", { name: d.name })}
+                      onClick={() => edit(d)}
+                    >
+                      <Pencil size={16} aria-hidden="true" />
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      iconOnly
+                      aria-label={t("sources.remove", { name: d.name })}
+                      title={t("sources.remove", { name: d.name })}
+                      disabled={busy !== null}
+                      onClick={() => remove(d)}
+                    >
+                      <Trash2 size={16} aria-hidden="true" />
+                    </Button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+        <form
+          className="admin__grid"
+          onSubmit={save}
+          aria-label={t(editing ? "sources.edit_device" : "sources.add_device")}
+        >
+          <h3 className="admin__subtitle">
+            {t(editing ? "sources.edit_device" : "sources.add_device")}
+          </h3>
+          <label className="field">
+            {t("sources.name")}
+            <input
+              className="admin__control"
+              dir="ltr"
+              required
+              maxLength={80}
+              pattern="[A-Za-z0-9][A-Za-z0-9._ \-]*"
+              value={form.name}
+              onChange={(e) => setForm({ ...form, name: e.target.value })}
+            />
+          </label>
+          <label className="field">
+            {t("sources.ip")}
+            <input
+              className="admin__control"
+              dir="ltr"
+              required
+              maxLength={45}
+              value={form.ip}
+              onChange={(e) => setForm({ ...form, ip: e.target.value })}
+            />
+          </label>
+          <label className="field">
+            {t("sources.vendor")}
+            <select
+              className="admin__control"
+              value={form.vendor}
+              onChange={(e) => setForm({ ...form, vendor: e.target.value as Device["vendor"] })}
+            >
+              {VENDORS.map((v) => (
+                <option key={v} value={v}>
+                  {t(`sources.vendor_${v}`)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="field">
+            {t("sources.role")}
+            <select
+              className="admin__control"
+              value={form.role}
+              onChange={(e) => setForm({ ...form, role: e.target.value as Device["role"] })}
+            >
+              {ROLES.map((r) => (
+                <option key={r} value={r}>
+                  {t(`sources.role_${r}`)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="field">
+            {t("sources.polled_by")}
+            <select
+              className="admin__control"
+              value={form.poller}
+              onChange={(e) => setForm({ ...form, poller: e.target.value })}
+            >
+              <option value="">{t("sources.not_polled")}</option>
+              {pollers.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="field">
+            {t("sources.credential_profile")}
+            <input
+              className="admin__control"
+              dir="ltr"
+              maxLength={80}
+              pattern="[A-Za-z0-9._\-]*"
+              placeholder="snmp_ro"
+              value={form.credential_profile}
+              onChange={(e) => setForm({ ...form, credential_profile: e.target.value })}
+            />
+          </label>
+          <label className="admin__check admin__wide">
+            <input
+              type="checkbox"
+              checked={form.enabled}
+              onChange={(e) => setForm({ ...form, enabled: e.target.checked })}
+            />
+            {t("sources.enabled")}
+          </label>
+          <div className="admin__actions admin__wide">
+            <Button variant="primary" type="submit" disabled={busy !== null}>
+              {editing ? (
+                <Pencil size={16} aria-hidden="true" />
+              ) : (
+                <Plus size={16} aria-hidden="true" />
+              )}
+              {t(editing ? "admin.save" : "sources.add")}
+            </Button>
+            {editing && (
+              <Button
+                onClick={() => {
+                  setEditing(null);
+                  setForm(NEW_DEVICE);
+                }}
+              >
+                {t("admin.users.cancel")}
+              </Button>
+            )}
+          </div>
+        </form>
+        <NoticeLine notice={notice} />
+      </div>
+    </Panel>
+  );
+}
+
+/** Admin tab: collectors and the device list together (adding an SNMP collector updates the list). */
+export function DataSources() {
+  const [version, setVersion] = useState(0);
+  return (
+    <div className="admin">
+      <Collectors onChange={() => setVersion((v) => v + 1)} />
+      <Devices version={version} />
+    </div>
+  );
+}

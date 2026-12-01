@@ -109,6 +109,33 @@
   .note { background: var(--accent-soft); border-radius: 14px; padding: 14px 16px; display: grid; gap: 4px; }
   .note h3 { color: var(--accent); }
   .note p { font-size: 14px; }
+
+  /* Module links map (section "Which parts talk to each other") */
+  .sw.poss { border-top: 2px dashed var(--primary); }
+  .lk { fill: none; stroke-width: 1.6; transition: opacity .15s; }
+  .lk-built { stroke: currentColor; opacity: .55; }
+  .lk-possible { stroke: var(--primary); stroke-dasharray: 6 4; }
+  .lk-missing { stroke: var(--accent); stroke-dasharray: 3 4; opacity: .8; }
+  .lk.hl { opacity: 1; stroke-width: 2.4; }
+  .lk.dim, .ln.dim { opacity: .12; }
+  .ln { cursor: pointer; outline: none; transition: opacity .15s; }
+  .ln:hover .node, .ln:focus-visible .node { stroke: var(--primary); }
+  .ln.sel .node { stroke: var(--primary); stroke-width: 2.5; fill: var(--primary-soft); }
+  .links-panel { padding: 12px 16px; border-top: 1px solid var(--border); display: grid; gap: 6px; font-size: 14px; }
+  .links-panel h4 { margin: 6px 0 0; font-size: 12px; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+  .links-panel ul, .reach ol { margin: 0; padding-inline-start: 20px; display: grid; gap: 4px; }
+  .muted-text { color: var(--muted); font-size: 14px; }
+  .reach { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 14px 16px; display: grid; gap: 10px; }
+  .reach-form { display: flex; flex-wrap: wrap; gap: 8px 16px; font-size: 14px; }
+  .reach-form select { margin-inline-start: 6px; font: inherit; color: var(--text); background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; padding: 4px 8px; }
+  .reach-answer { display: grid; gap: 8px; font-size: 14px; }
+  .verdict { font-weight: 600; }
+  .verdict.yes { color: var(--ok); }
+  .verdict.maybe { color: var(--primary); }
+  .verdict.no { color: var(--accent); }
+  .verdict.note { font-weight: 400; color: var(--muted); }
+  .poss-step { color: var(--primary); }
+  @media (prefers-reduced-motion: reduce) { .lk, .ln { transition: none; } }
   @media (max-width: 520px) { h1 { font-size: 26px; } .wrap { gap: 36px; } }
 </style>
 </head>
@@ -118,7 +145,7 @@
   <header>
     <div class="eyebrow">Monicomm · how it's built</div>
     <h1>Tech stack and app flow</h1>
-    <p class="lede">Three Docker deployments on a closed network. Collectors touch the devices. Monicomm holds the data, the UI and the local AI, with no internet and a firewall between it and the devices. Snapshot of <code>main</code> on 25 Nov 2026, after PR #2 (collector servers).</p>
+    <p class="lede">Three Docker deployments on a closed network. Collectors touch the devices. Monicomm holds the data, the UI and the local AI, with no internet and a firewall between it and the devices. Snapshot of <code>main</code> on 1 Dec 2026. The module links section shows which parts talk to each other.</p>
   </header>
 
   <!-- 1. Architecture -->
@@ -310,16 +337,314 @@
   </section>
 
   <!-- 3. Modules -->
+  <!-- 2b. Module links -->
+  <section id="links">
+    <h2>Which parts talk to each other</h2>
+    <p>Data moves along these links, and only along them. Click a part to see what it sends and what it gets, or ask below whether data from one part can reach another. The local AI model answers each request on its own: it does not carry data from one module to another. Traced from the code on 1 Dec 2026.</p>
+    <figure>
+      <div class="scroll">
+        <svg id="link-map" viewBox="0 0 1000 640" role="img" aria-label="Map of the links between Monicomm's parts. The same links are listed in the table below the figure.">
+          <defs>
+            <marker id="la" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="currentColor"/></marker>
+            <marker id="lap" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="var(--primary)"/></marker>
+            <marker id="lam" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="var(--accent)"/></marker>
+          </defs>
+          <g id="link-edges"></g>
+          <g id="link-nodes"></g>
+        </svg>
+      </div>
+      <div class="legend">
+        <span><i class="sw"></i>built: data flows today</span>
+        <span><i class="sw poss"></i>possible: an admin can turn it on today</span>
+        <span><i class="sw write"></i>not connected yet (planned)</span>
+      </div>
+      <div class="links-panel" id="link-panel" aria-live="polite">
+        <p class="muted-text">Click a part on the map to list its links.</p>
+      </div>
+      <figcaption>Links come from the code: <code>app/main.py</code> routers, <code>api/app/ai/llm_client.py</code> (every model call), <code>api/app/core/live_snmp.py</code> and <code>investigator/listener.py</code> (collector data), <code>api/app/ai/mcp_tools.py</code> and <code>api/app/modules/mcp_server.py</code> (MCP). Planned links are from PROJECT.md section 2.</figcaption>
+    </figure>
+
+    <div class="reach">
+      <h3>Does data from one part reach another?</h3>
+      <div class="reach-form">
+        <label>From <select id="reach-from"></select></label>
+        <label>to <select id="reach-to"></select></label>
+      </div>
+      <div class="reach-answer" id="reach-answer" aria-live="polite"></div>
+    </div>
+
+    <div class="table-wrap">
+      <table id="link-table">
+        <thead><tr><th>From</th><th>To</th><th>What moves</th><th>State</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </section>
+
+  <script>
+  (() => {
+    // Parts of the system. x, y: top-left on the 1000 x 640 map.
+    const NODES = {
+      devices: { name: "Network devices", sub: "switches, routers, firewalls", x: 20, y: 60, w: 160, about: "Only the collectors talk to them. Monicomm is firewalled off." },
+      collectors: { name: "Collectors", sub: "syslog VM · SNMP VM", x: 20, y: 210, w: 160, about: "Receive syslog and traps, poll SNMP, send everything to Monicomm (collector/)." },
+      admin: { name: "Admin page", sub: "collectors, devices, MCP", x: 20, y: 420, w: 160, about: "Lists collectors and devices to poll, MCP servers and tokens, login and the AI model (Admin tabs)." },
+      ingest: { name: "Ingest", sub: "dev-ingest files for now", x: 225, y: 210, w: 150, about: "Collector events land here as JSON lines (syslog, trap, snmp_metric) until the real ingest exists." },
+      extai: { name: "Other AI clients", sub: "on the closed network", x: 225, y: 570, w: 150, about: "Any MCP client with a token made on the Admin page." },
+      data: { name: "Devices and events", sub: "demo or live data source", x: 420, y: 110, w: 170, about: "The Dashboard data source (devices, interfaces, alerts, events), live from the SNMP collector or demo data in dev." },
+      incidents: { name: "Incident store", sub: "incidents with timelines", x: 420, y: 330, w: 170, about: "What the Incident Investigator found: timeline, root cause, impact, rerouting." },
+      mcpserver: { name: "Monicomm MCP server", sub: "/api/v1/mcp · read-only", x: 420, y: 500, w: 170, about: "Six read-only tools: devices, a device, events, incidents, an incident, the network map. Token needed." },
+      dashboard: { name: "Dashboard", sub: "health at a glance", x: 640, y: 30, w: 150, accent: "--a-dash", about: "Overview, devices, events (web/src/features/dashboard)." },
+      mapper: { name: "Mapper", sub: "devices and links", x: 640, y: 105, w: 150, accent: "--a-map", about: "Network map: Dashboard devices plus LLDP links (api/app/modules/mapper)." },
+      analyzer: { name: "Analyzer", sub: "what-if simulation", x: 640, y: 180, w: 150, accent: "--a-analyzer", about: "Simulates a planned change on the topology (api/app/modules/analyzer)." },
+      investigator: { name: "Incident Investigator", sub: "abnormal events", x: 640, y: 265, w: 150, accent: "--a-inv", about: "Turns abnormal collector events into incidents (api/app/modules/investigator)." },
+      chat: { name: "Chat AI", sub: "questions about the network", x: 640, y: 410, w: 150, accent: "--a-chat", about: "Answers from a data snapshot and the MCP tools an admin turned on (api/app/modules/chat)." },
+      catchup: { name: "Catchup", sub: "packet captures", x: 640, y: 560, w: 150, accent: "--a-pcap", about: "Upload a .pcap: parsed with dpkt, summary and chat about that file (api/app/modules/pcap)." },
+      llm: { name: "Local AI model", sub: "one gateway: llm_client.py", x: 840, y: 290, w: 145, about: "Every model call goes through api/app/ai/llm_client.py. Each request stands alone: the model keeps nothing between requests and passes nothing on." },
+      extmcp: { name: "Other MCP servers", sub: "added on the Admin page", x: 840, y: 470, w: 145, about: "MCP servers inside the closed network whose read-only tools an admin turned on for Chat AI." },
+    };
+
+    // Directed links: data flows from -> to. state: built | possible | missing.
+    const LINKS = [
+      ["devices", "collectors", "syslog and traps sent; SNMP polled by the collector", "built"],
+      ["collectors", "ingest", "events and metrics over mTLS", "built"],
+      ["admin", "collectors", "device list to poll (the SNMP collector pulls it with its token)", "built"],
+      ["admin", "ingest", "allow-list: data from unlisted collectors is ignored", "built"],
+      ["ingest", "investigator", "syslog, traps, LLDP neighbors, link rates", "built"],
+      ["ingest", "data", "live devices, interfaces, LLDP (live_snmp)", "built"],
+      ["data", "dashboard", "devices, alerts, events", "built"],
+      ["data", "mapper", "devices and LLDP links", "built"],
+      ["data", "analyzer", "topology for the simulation", "built"],
+      ["data", "chat", "a snapshot of devices, alerts and events with every question", "built"],
+      ["investigator", "incidents", "incidents with timeline, root cause, rerouting", "built"],
+      ["investigator", "llm", "Analyze with AI: one incident and its events", "built"],
+      ["analyzer", "llm", "a change described in words, turned into a structured change", "built"],
+      ["catchup", "llm", "capture summary and chat (metadata only, never payloads)", "built"],
+      ["chat", "llm", "the question, the data snapshot and tool results", "built"],
+      ["data", "mcpserver", "devices and events", "built"],
+      ["incidents", "mcpserver", "incidents", "built"],
+      ["mapper", "mcpserver", "the network map", "built"],
+      ["mcpserver", "extai", "read-only tools, for token holders", "built"],
+      ["extmcp", "chat", "read-only tools an admin turned on", "built"],
+      ["mcpserver", "chat", "if an admin adds Monicomm's own /api/v1/mcp as an MCP server for Chat AI, it can look up incidents, devices and the map", "possible", { bend: 0 }],
+      ["incidents", "chat", "Chat AI's snapshot has no incidents", "missing"],
+      ["chat", "investigator", "open an investigation from a chat (PROJECT.md 2.1, later)", "missing", { bend: -60 }],
+      ["catchup", "investigator", "link capture findings into an investigation (PROJECT.md 2.6, later)", "missing", { bend: 90 }],
+      ["mapper", "analyzer", "pick the change on the map (PROJECT.md 2.3)", "missing", { bend: 40 }],
+    ];
+
+    const SVG = "http://www.w3.org/2000/svg";
+    const H = 44;
+    const el = (tag, attrs, parent) => {
+      const e = document.createElementNS(SVG, tag);
+      for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+      parent?.appendChild(e);
+      return e;
+    };
+    const edgesG = document.getElementById("link-edges");
+    const nodesG = document.getElementById("link-nodes");
+
+    function anchors(a, b) {
+      const A = NODES[a], B = NODES[b];
+      const ac = { x: A.x + A.w / 2, y: A.y + H / 2 }, bc = { x: B.x + B.w / 2, y: B.y + H / 2 };
+      if (Math.abs(ac.x - bc.x) < 40) {
+        const down = bc.y > ac.y;
+        return [{ x: ac.x, y: down ? A.y + H : A.y }, { x: bc.x, y: down ? B.y : B.y + H }, "v"];
+      }
+      const right = bc.x > ac.x;
+      return [{ x: right ? A.x + A.w : A.x, y: ac.y }, { x: right ? B.x : B.x + B.w, y: bc.y }, "h"];
+    }
+
+    const edgeEls = LINKS.map(([from, to, what, state, opt = {}], i) => {
+      const [p, q, dir] = anchors(from, to);
+      const bend = opt.bend ?? 0;
+      const d = dir === "h"
+        ? `M${p.x} ${p.y} C${(p.x + q.x) / 2} ${p.y + bend}, ${(p.x + q.x) / 2} ${q.y + bend}, ${q.x} ${q.y}`
+        : `M${p.x} ${p.y} C${p.x + 70 + bend} ${(p.y + q.y) / 2}, ${q.x + 70 + bend} ${(p.y + q.y) / 2}, ${q.x} ${q.y}`;
+      const path = el("path", {
+        d,
+        class: `lk lk-${state}`,
+        "marker-end": `url(#${state === "built" ? "la" : state === "possible" ? "lap" : "lam"})`,
+      }, edgesG);
+      path.dataset.i = i;
+      return path;
+    });
+
+    const nodeEls = {};
+    for (const [id, n] of Object.entries(NODES)) {
+      const g = el("g", { class: "ln", tabindex: "0", role: "button", "aria-label": `${n.name}: show its links` }, nodesG);
+      el("rect", { class: "node", x: n.x, y: n.y, width: n.w, height: H, rx: 10 }, g);
+      if (n.accent) el("rect", { x: n.x, y: n.y + 8, width: 5, height: H - 16, rx: 2, style: `fill: var(${n.accent})` }, g);
+      el("text", { class: "nt", x: n.x + 14, y: n.y + 19 }, g).textContent = n.name;
+      el("text", { class: "ns", x: n.x + 14, y: n.y + 35 }, g).textContent = n.sub;
+      g.addEventListener("click", () => select(id));
+      g.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); select(id); }
+      });
+      nodeEls[id] = g;
+    }
+
+    const STATE = { built: "built", possible: "possible", missing: "not connected yet" };
+    const panel = document.getElementById("link-panel");
+    let selected = null;
+
+    function item([from, to, what, state], other) {
+      const li = document.createElement("li");
+      const b = document.createElement("b");
+      b.textContent = NODES[other].name;
+      li.append(b, ` · ${what}`);
+      if (state !== "built") {
+        const s = document.createElement("span");
+        s.className = `pill ${state === "possible" ? "decided" : "proposed"}`;
+        s.textContent = STATE[state];
+        li.append(" ", s);
+      }
+      return li;
+    }
+
+    function select(id) {
+      selected = selected === id ? null : id;
+      edgeEls.forEach((p, i) => {
+        const [f, t] = LINKS[i];
+        const on = !selected || f === selected || t === selected;
+        p.classList.toggle("dim", !on);
+        p.classList.toggle("hl", !!selected && on);
+      });
+      for (const [nid, g] of Object.entries(nodeEls)) {
+        const linked = !selected || nid === selected || LINKS.some(([f, t]) => (f === selected && t === nid) || (t === selected && f === nid));
+        g.classList.toggle("dim", !linked);
+        g.classList.toggle("sel", nid === selected);
+      }
+      panel.replaceChildren();
+      if (!selected) {
+        const p = document.createElement("p");
+        p.className = "muted-text";
+        p.textContent = "Click a part on the map to list its links.";
+        panel.append(p);
+        return;
+      }
+      const n = NODES[selected];
+      const h = document.createElement("h3");
+      h.textContent = n.name;
+      const about = document.createElement("p");
+      about.className = "muted-text";
+      about.textContent = n.about;
+      panel.append(h, about);
+      for (const [title, list] of [
+        ["Sends to", LINKS.filter(([f]) => f === selected).map((l) => item(l, l[1]))],
+        ["Gets from", LINKS.filter(([, t]) => t === selected).map((l) => item(l, l[0]))],
+      ]) {
+        if (!list.length) continue;
+        const h4 = document.createElement("h4");
+        h4.textContent = title;
+        const ul = document.createElement("ul");
+        ul.append(...list);
+        panel.append(h4, ul);
+      }
+    }
+
+    // Does data from A reach B? Follows links in their direction. The model is a dead end:
+    // it answers the module that asked and passes nothing on.
+    function route(a, b, allowed) {
+      const prev = { [a]: null };
+      const queue = [a];
+      while (queue.length) {
+        const cur = queue.shift();
+        if (cur === b) break;
+        if (cur === "llm" && cur !== a) continue;
+        LINKS.forEach((l, i) => {
+          if (l[0] === cur && allowed.has(l[3]) && !(l[1] in prev)) {
+            prev[l[1]] = i;
+            queue.push(l[1]);
+          }
+        });
+      }
+      if (!(b in prev)) return null;
+      const steps = [];
+      for (let cur = b; prev[cur] !== null; cur = LINKS[prev[cur]][0]) steps.unshift(LINKS[prev[cur]]);
+      return steps;
+    }
+
+    const fromSel = document.getElementById("reach-from");
+    const toSel = document.getElementById("reach-to");
+    for (const sel of [fromSel, toSel])
+      for (const [id, n] of Object.entries(NODES)) sel.append(new Option(n.name, id));
+    fromSel.value = "investigator";
+    toSel.value = "chat";
+    const answer = document.getElementById("reach-answer");
+
+    function steps(list) {
+      const ol = document.createElement("ol");
+      for (const [f, t, what, state] of list) {
+        const li = document.createElement("li");
+        li.textContent = `${NODES[f].name} → ${NODES[t].name}: ${what}`;
+        if (state === "possible") li.className = "poss-step";
+        ol.append(li);
+      }
+      return ol;
+    }
+
+    function check() {
+      const a = fromSel.value, b = toSel.value;
+      answer.replaceChildren();
+      const say = (cls, text) => {
+        const p = document.createElement("p");
+        p.className = `verdict ${cls}`;
+        p.textContent = text;
+        answer.append(p);
+      };
+      if (a === b) return say("", "Pick two different parts.");
+      const built = route(a, b, new Set(["built"]));
+      if (built) {
+        say("yes", `Yes. Data from ${NODES[a].name} reaches ${NODES[b].name}:`);
+        answer.append(steps(built));
+        return;
+      }
+      const possible = route(a, b, new Set(["built", "possible"]));
+      if (possible) {
+        say("maybe", `Not today, but an admin can turn it on:`);
+        answer.append(steps(possible));
+      } else {
+        say("no", `No. Data from ${NODES[a].name} does not reach ${NODES[b].name}.`);
+      }
+      const planned = LINKS.find(([f, t, , s]) => f === a && t === b && s === "missing");
+      if (planned) say("note", `Planned: ${planned[2]}.`);
+      const shareModel = ["investigator", "analyzer", "catchup", "chat"];
+      if (!built && shareModel.includes(a) && shareModel.includes(b))
+        say("note", "Both send requests to the local AI model, but each request stands alone: the model does not carry one module's data into another's answers.");
+    }
+    fromSel.addEventListener("change", check);
+    toSel.addEventListener("change", check);
+    check();
+
+    const tbody = document.querySelector("#link-table tbody");
+    for (const [f, t, what, state] of LINKS) {
+      const tr = document.createElement("tr");
+      for (const text of [NODES[f].name, NODES[t].name, what]) {
+        const td = document.createElement("td");
+        td.textContent = text;
+        tr.append(td);
+      }
+      const td = document.createElement("td");
+      const pill = document.createElement("span");
+      pill.className = `pill ${state === "built" ? "built" : state === "possible" ? "decided" : "proposed"}`;
+      pill.textContent = STATE[state];
+      td.append(pill);
+      tr.append(td);
+      tbody.append(tr);
+    }
+  })();
+  </script>
+
   <section>
     <h2>The six modules on this stack</h2>
     <p>All six share one database and one model. Each owns its own folder in <code>api/app/modules/</code> and <code>web/src/features/</code>, with its accent color from the design system.</p>
     <div class="modules">
       <div class="mod"><div class="stripe-dash" style="background: var(--a-dash)"></div><div><h3>Dashboard</h3><p>Health at a glance, AI summary of what's abnormal now.</p><div class="reads"><b>Reads</b> metrics, findings, incidents</div></div></div>
-      <div class="mod"><div style="background: var(--a-chat)"></div><div><h3>Chat AI</h3><p>Answers technicians' questions with sources.</p><div class="reads"><b>Reads</b> everything, through read-only tools and RAG</div></div></div>
+      <div class="mod"><div style="background: var(--a-chat)"></div><div><h3>Chat AI</h3><p>Answers technicians' questions with sources.</p><div class="reads"><b>Reads</b> a snapshot of devices, alerts and events, plus read-only MCP tools an admin turned on</div></div></div>
       <div class="mod"><div style="background: var(--a-analyzer)"></div><div><h3>Analyzer</h3><p>Turns syslog, traps and SNMP metrics into findings. Simulates what a change would do.</p><div class="reads"><b>Reads</b> events, metrics, topology · <b>writes</b> findings, impact reports</div></div></div>
-      <div class="mod"><div style="background: var(--a-inv)"></div><div><h3>Incident Investigator</h3><p>Timeline and probable root cause for one incident.</p><div class="reads"><b>Reads</b> events, metrics, flows, neighbors · <b>writes</b> investigations</div></div></div>
-      <div class="mod"><div style="background: var(--a-map)"></div><div><h3>Mapper</h3><p>Live topology and inventory: devices, hosts, VMs, containers.</p><div class="reads"><b>Reads</b> LLDP/CDP, ARP, MAC tables, discovery from the SNMP server</div></div></div>
-      <div class="mod"><div style="background: var(--a-pcap)"></div><div><h3>Catchup</h3><p>Upload a .pcap, get it parsed, summarized and searchable by chat.</p><div class="reads"><b>Reads</b> uploaded captures, parsed by the worker (tshark / Zeek)</div></div></div>
+      <div class="mod"><div style="background: var(--a-inv)"></div><div><h3>Incident Investigator</h3><p>Timeline and probable root cause for one incident.</p><div class="reads"><b>Reads</b> syslog, traps, LLDP and link rates from the collectors · <b>writes</b> incidents</div></div></div>
+      <div class="mod"><div style="background: var(--a-map)"></div><div><h3>Mapper</h3><p>Live topology and inventory: devices, hosts, VMs, containers.</p><div class="reads"><b>Reads</b> Dashboard devices and LLDP links from the SNMP collector</div></div></div>
+      <div class="mod"><div style="background: var(--a-pcap)"></div><div><h3>Catchup</h3><p>Upload a .pcap, get it parsed, summarized and searchable by chat.</p><div class="reads"><b>Reads</b> uploaded captures, parsed in the api with dpkt</div></div></div>
     </div>
   </section>
 

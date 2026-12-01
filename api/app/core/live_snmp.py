@@ -15,6 +15,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from app.core import inventory
 from app.core.snmp_names import octet_rate
 
 FILE = "snmp_metric.jsonl"
@@ -207,8 +208,11 @@ def _neighbors(recs: list[Record]) -> list[Neighbor]:
     return out
 
 
-def build(lines: Iterable[str], now: float | None = None) -> list[LiveDevice]:
-    """Turn snmp_metric lines into one LiveDevice per source IP. Bad lines are skipped."""
+def build(
+    lines: Iterable[str], now: float | None = None, allowed: frozenset[str] | None = None
+) -> list[LiveDevice]:
+    """Turn snmp_metric lines into one LiveDevice per source IP. Bad lines are skipped, and so are
+    lines from collectors that aren't registered (`allowed`, see app.core.inventory)."""
     now = _clock() if now is None else now
     latest: dict[tuple[str, str, str], Record] = {}
     previous: dict[tuple[str, str, str], Record] = {}  # snmp_interface only
@@ -218,6 +222,8 @@ def build(lines: Iterable[str], now: float | None = None) -> list[LiveDevice]:
         except ValueError:
             continue
         if not isinstance(rec, dict) or not isinstance(rec.get("fields"), dict):
+            continue
+        if allowed is not None and rec.get("collector_id") not in allowed:
             continue
         tags = rec.get("tags") if isinstance(rec.get("tags"), dict) else {}
         rec["tags"] = tags
@@ -295,16 +301,17 @@ def _tail(path: Path, budget: int) -> list[str]:
     return lines[1:] if start > 0 else lines  # the first line was cut by the seek
 
 
-def read_lines(ingest_dir: str | Path) -> list[str]:
+def read_lines(ingest_dir: str | Path, file: str = FILE) -> list[str]:
+    """The newest lines of <ingest>/<day>/<file>, today and yesterday, at most READ_BUDGET bytes."""
     root = Path(ingest_dir)
     if not root.is_dir():
         return []
     days = sorted(p for p in root.iterdir() if p.is_dir() and DAY.match(p.name))[-2:]
     if not days:
         return []
-    today = days[-1] / FILE
+    today = days[-1] / file
     today_size = today.stat().st_size if today.is_file() else 0
-    older = _tail(days[0] / FILE, READ_BUDGET - today_size) if len(days) == 2 else []
+    older = _tail(days[0] / file, READ_BUDGET - today_size) if len(days) == 2 else []
     return older + _tail(today, READ_BUDGET)
 
 
@@ -318,7 +325,7 @@ def snapshot(ingest_dir: str | Path) -> list[LiveDevice]:
     if hit is not None and time.monotonic() - hit[0] < CACHE_S:
         return hit[1]
     try:
-        devices = build(read_lines(key))
+        devices = build(read_lines(key), allowed=inventory.allowed_collectors())
     except OSError:
         devices = []
     _cache[key] = (time.monotonic(), devices)

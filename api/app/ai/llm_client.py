@@ -15,7 +15,14 @@ from app.ai import llm_settings
 from app.core.airgap import ExternalEndpointError, check_url
 from app.core.config import Settings
 
-__all__ = ["ExternalEndpointError", "LLMUnavailable", "chat", "model_name", "validate_llm_url"]
+__all__ = [
+    "ExternalEndpointError",
+    "LLMUnavailable",
+    "chat",
+    "chat_with_tools",
+    "model_name",
+    "validate_llm_url",
+]
 
 
 class LLMUnavailable(RuntimeError):
@@ -51,6 +58,25 @@ async def chat(messages: list[dict], settings: Settings | None = None) -> str:
         return await _gemini_chat(messages, settings)
     if settings.llm_provider != "ollama":
         raise LLMUnavailable(f"Unknown LLM provider {settings.llm_provider!r}")
+    return (await _ollama(messages, settings))["content"]
+
+
+async def chat_with_tools(messages: list[dict], tools: list[dict]) -> dict:
+    """One model turn that may ask for tools: {"content": str, "tool_calls": [...]}.
+
+    Local model (Ollama) only: tools can carry live network data, which never goes to a cloud model.
+    """
+    settings = llm_settings.current()
+    if settings.llm_provider != "ollama":
+        raise LLMUnavailable("Tools need the local model")
+    message = await _ollama(messages, settings, tools)
+    calls = message.get("tool_calls") if isinstance(message.get("tool_calls"), list) else []
+    return {"content": str(message.get("content") or ""), "tool_calls": calls}
+
+
+async def _ollama(
+    messages: list[dict], settings: Settings, tools: list[dict] | None = None
+) -> dict:
     url = f"{llm_base_url(settings)}/api/chat"  # guard runs before any request
     body = {
         "model": settings.llm_model,
@@ -58,12 +84,17 @@ async def chat(messages: list[dict], settings: Settings | None = None) -> str:
         "stream": False,
         "options": {"temperature": 0},
     }
+    if tools:
+        body["tools"] = tools
     try:
         async with httpx.AsyncClient(timeout=settings.llm_timeout_s) as client:
             resp = await client.post(url, json=body)
             resp.raise_for_status()
-            return resp.json()["message"]["content"]
-    except (httpx.HTTPError, KeyError, TypeError, ValueError) as e:
+            message = resp.json()["message"]
+            if not isinstance(message.get("content", ""), str):
+                raise TypeError("content")
+            return message
+    except (httpx.HTTPError, KeyError, TypeError, ValueError, AttributeError) as e:
         raise LLMUnavailable(f"LLM call failed: {e}") from e
 
 

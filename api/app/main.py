@@ -8,8 +8,12 @@ from fastapi import FastAPI
 
 from app.core import auth
 from app.core.config import get_settings
+from app.modules import mcp_server
 from app.modules.admin.auth_methods import router as admin_auth_router
+from app.modules.admin.mcp import router as admin_mcp_router
 from app.modules.admin.router import router as admin_router
+from app.modules.admin.sources import collector_router
+from app.modules.admin.sources import router as admin_sources_router
 from app.modules.admin.users import router as admin_users_router
 from app.modules.analyzer.router import router as analyzer_router
 from app.modules.chat.router import router as chat_router
@@ -51,7 +55,8 @@ async def lifespan(_app: FastAPI):
             settings.investigator_poll_s,
         )
         task = asyncio.create_task(listener.run())
-    yield
+    async with mcp_server.endpoint.running():  # Monicomm's own MCP server, /api/v1/mcp
+        yield
     if task:
         task.cancel()
         with contextlib.suppress(asyncio.CancelledError):
@@ -74,7 +79,11 @@ app.include_router(analyzer_router)
 app.include_router(admin_router)
 app.include_router(admin_users_router)
 app.include_router(admin_auth_router)
+app.include_router(admin_sources_router)
+app.include_router(collector_router)
+app.include_router(admin_mcp_router)
 app.include_router(mapper_router)
+app.mount(mcp_server.PATH, mcp_server.endpoint)
 
 
 @app.get("/api/v1/health")

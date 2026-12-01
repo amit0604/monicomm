@@ -65,3 +65,131 @@
   font-size: var(--text-sm);
   line-height: var(--leading-sm);
 }
+
+/* Tabs: Access and AI / Data sources / MCP */
+.admin__tabs {
+  display: flex;
+  gap: var(--space-1);
+  padding: var(--space-4) var(--space-4) 0;
+  border-block-end: 1px solid var(--border);
+}
+
+.admin__tab {
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-block-end: 2px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: var(--text-base);
+  line-height: var(--leading-base);
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+}
+
+.admin__tab[aria-selected="true"] {
+  color: var(--text);
+  border-block-end-color: var(--primary);
+}
+
+.admin__tab:hover {
+  color: var(--text);
+}
+
+.admin--wide,
+.admin:has(.admin__table) {
+  max-width: 960px;
+}
+
+.admin__table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+
+.admin__table th {
+  padding: var(--space-2);
+  text-align: start;
+  color: var(--text-muted);
+  font-weight: var(--weight-semibold);
+  border-block-end: 1px solid var(--border);
+}
+
+.admin__table td {
+  padding: var(--space-2);
+  vertical-align: top;
+  border-block-end: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+
+.admin__row-actions {
+  white-space: nowrap;
+  text-align: end;
+}
+
+.admin__health {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+  align-items: center;
+}
+
+.admin__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: var(--space-3);
+  padding-block-start: var(--space-3);
+  border-block-start: 1px solid var(--border);
+}
+
+.admin__wide {
+  grid-column: 1 / -1;
+}
+
+.admin__end {
+  align-self: end;
+}
+
+.admin__subtitle {
+  grid-column: 1 / -1;
+  font-size: var(--text-md);
+  line-height: var(--leading-md);
+  font-weight: var(--weight-semibold);
+}
+
+.admin__card {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+}
+
+.admin__card-head {
+  display: flex;
+  gap: var(--space-3);
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.admin__card-title {
+  font-weight: var(--weight-semibold);
+}
+
+.admin__token {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--warning-strong);
+  border-radius: var(--radius-md);
+  background: var(--warning-soft);
+  color: var(--text);
+}
+
+.admin__secret {
+  overflow-wrap: anywhere;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}

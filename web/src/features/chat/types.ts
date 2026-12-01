@@ -5,7 +5,7 @@ import type { Classification, TurnContext } from "./mock/intent";
 
 export interface Source {
   id: string;
-  kind: "device" | "log" | "metric" | "config" | "alert" | "inventory" | "knowledge";
+  kind: "device" | "log" | "metric" | "config" | "alert" | "inventory" | "knowledge" | "tool";
   label: string;
   detail?: string;
   /** Fabricated data. Defaults to true for every non-knowledge source (the in-browser mock). */

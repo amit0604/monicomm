@@ -19,7 +19,34 @@ export interface CheckResult {
   error: "key_missing" | "key_rejected" | "model_not_found" | "rate_limited" | "unavailable" | null;
 }
 
-type ErrorCode = "key_missing" | "external_url" | "invalid" | "access" | "dev_only" | "failed";
+type ErrorCode =
+  | "key_missing"
+  | "external_url"
+  | "invalid"
+  | "access"
+  | "dev_only"
+  | "exists"
+  | "in_use"
+  | "not_found"
+  | "unknown_poller"
+  | "invalid_ip"
+  | "not_read_only"
+  | "secret_key_missing"
+  | "damaged"
+  | "failed";
+
+const PASSED_ON: ErrorCode[] = [
+  "key_missing",
+  "external_url",
+  "exists",
+  "in_use",
+  "not_found",
+  "unknown_poller",
+  "invalid_ip",
+  "not_read_only",
+  "secret_key_missing",
+  "damaged",
+];
 
 export class AdminError extends Error {
   constructor(readonly code: ErrorCode) {
@@ -29,9 +56,10 @@ export class AdminError extends Error {
 
 function codeOf(status: number, detail: string | undefined): ErrorCode {
   if (detail === "dev_only") return detail;
+  const known = PASSED_ON.find((c) => c === detail);
+  if (known) return known;
   if (status === 401 || status === 403) return "access";
   if (status === 422) return "invalid";
-  if (detail === "key_missing" || detail === "external_url") return detail;
   return "failed";
 }
 
@@ -79,4 +107,113 @@ export const authApi = (section: AuthSection) => {
     test: (form: Record<string, AuthValue | null>) =>
       call<AuthTestResult>("POST", `${url}/test`, form),
   };
+};
+
+// Data sources (api/app/modules/admin/sources.py)
+export type Health = "ok" | "warning" | "critical" | "never";
+export interface Collector {
+  id: string;
+  name: string;
+  kind: "syslog" | "snmp";
+  address: string;
+  notes: string;
+  enabled: boolean;
+  has_token: boolean;
+  last_seen: string | null;
+  events: number;
+  health: Health;
+}
+export interface CollectorList {
+  collectors: Collector[];
+  unknown: { id: string; last_seen: string; events: number }[];
+  ingest: boolean;
+  filtering: boolean;
+}
+export type CollectorForm = Pick<Collector, "name" | "kind" | "address" | "notes" | "enabled">;
+export interface Device {
+  id: string;
+  name: string;
+  ip: string;
+  vendor: "cisco" | "juniper" | "other";
+  role: "switch" | "router" | "firewall" | "server" | "access_point" | "other";
+  poller: string;
+  credential_profile: string;
+  enabled: boolean;
+  last_seen: string | null;
+  seen: string[];
+  health: Health;
+}
+export type DeviceForm = Omit<Device, "id" | "last_seen" | "seen" | "health">;
+
+const ADMIN = "/api/v1/admin";
+export const collectorsApi = {
+  list: () => call<CollectorList>("GET", `${ADMIN}/collectors`),
+  add: (form: CollectorForm & { id: string }) =>
+    call<{ collector: Collector; token: string }>("POST", `${ADMIN}/collectors`, form),
+  update: (id: string, form: CollectorForm) =>
+    call<Collector>("PUT", `${ADMIN}/collectors/${encodeURIComponent(id)}`, form),
+  newToken: (id: string) =>
+    call<{ token: string }>("POST", `${ADMIN}/collectors/${encodeURIComponent(id)}/token`),
+  remove: (id: string) => call<void>("DELETE", `${ADMIN}/collectors/${encodeURIComponent(id)}`),
+};
+export const devicesApi = {
+  list: () => call<{ devices: Device[] }>("GET", `${ADMIN}/devices`),
+  add: (form: DeviceForm) => call<Device>("POST", `${ADMIN}/devices`, form),
+  update: (id: string, form: DeviceForm) =>
+    call<Device>("PUT", `${ADMIN}/devices/${encodeURIComponent(id)}`, form),
+  remove: (id: string) => call<void>("DELETE", `${ADMIN}/devices/${encodeURIComponent(id)}`),
+};
+
+// MCP (api/app/modules/admin/mcp.py)
+export interface McpTool {
+  name: string;
+  description: string;
+  read_only: boolean;
+  enabled: boolean;
+}
+export interface McpServer {
+  id: string;
+  name: string;
+  url: string;
+  enabled: boolean;
+  has_token: boolean;
+  tools: McpTool[];
+  refreshed_at: string | null;
+}
+export interface McpServerForm {
+  name: string;
+  url: string;
+  enabled: boolean;
+  token: string | null; // null = keep the stored one
+}
+export interface McpTestResult {
+  ok: boolean;
+  error?: string;
+  tools?: number;
+  read_only?: number;
+}
+export interface AccessToken {
+  id: string;
+  name: string;
+  created_at: string;
+}
+
+const MCP = `${ADMIN}/mcp`;
+const server = (id: string) => `${MCP}/servers/${encodeURIComponent(id)}`;
+export const mcpApi = {
+  list: () =>
+    call<{ servers: McpServer[]; secret_key: boolean; endpoint: string }>("GET", `${MCP}/servers`),
+  add: (form: McpServerForm & { id: string }) => call<McpServer>("POST", `${MCP}/servers`, form),
+  update: (id: string, form: McpServerForm) => call<McpServer>("PUT", server(id), form),
+  remove: (id: string) => call<void>("DELETE", server(id)),
+  test: (url: string, token: string | null, id = "") =>
+    call<McpTestResult>("POST", `${MCP}/test`, { url, token, id }),
+  refresh: (id: string) =>
+    call<McpTestResult & { server: McpServer }>("POST", `${server(id)}/refresh`),
+  switchTool: (id: string, tool: string, enabled: boolean) =>
+    call<McpServer>("PUT", `${server(id)}/tools/${encodeURIComponent(tool)}`, { enabled }),
+  tokens: () => call<AccessToken[]>("GET", `${MCP}/tokens`),
+  addToken: (name: string) =>
+    call<AccessToken & { token: string }>("POST", `${MCP}/tokens`, { name }),
+  removeToken: (id: string) => call<void>("DELETE", `${MCP}/tokens/${encodeURIComponent(id)}`),
 };

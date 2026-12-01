@@ -2,41 +2,147 @@
 
 AI-assisted network communication monitoring for air-gapped networks.
 Read **[PROJECT.md](PROJECT.md)** first: scope, architecture, UI rules and how we work.
-For diagrams of how the app is built, open **[docs/architecture.html](docs/architecture.html)** in a browser.
+For diagrams of how the app is built and which parts talk to each other, open
+**[docs/architecture.html](docs/architecture.html)** in a browser.
 
-## Run it
+![Dashboard](docs/screenshots/dashboard.png)
+
+## Screenshots
+
+| | |
+|---|---|
+| **Mapper**: devices and links, colored by medium, status as line style + text ![Mapper](docs/screenshots/mapper.png) | **Incident Investigator**: incidents from abnormal collector events ![Incident Investigator](docs/screenshots/investigator.png) |
+| **Analyzer**: "what if" change impact simulation ![Analyzer](docs/screenshots/analyzer.png) | **Chat AI**: questions about the network, with sources ![Chat AI](docs/screenshots/chat-ai.png) |
+| **Catchup**: packet capture investigation ![Catchup](docs/screenshots/catchup.png) | **Dark theme** ![Dashboard, dark theme](docs/screenshots/dashboard-dark.png) |
+| **Admin > Data sources**: collectors and the devices they poll ![Admin data sources](docs/screenshots/admin-data-sources.png) | **Admin > MCP**: tools for Chat AI and Monicomm's own MCP server ![Admin MCP](docs/screenshots/admin-mcp.png) |
+| **Admin > Access and AI**: model, users, LDAP and SSO ![Admin access](docs/screenshots/admin-access.png) | **Login** (Hebrew) ![Login](docs/screenshots/login.png) |
+
+The screenshots use demo data (every device name starts with `DEMO-`).
+
+## Quick start (demo data, one machine)
+
+Needs Docker. Everything stays on your machine.
 
 ```powershell
 copy .env.example .env
+```
+
+In `.env` set `MONICOMM_ENV=dev` and `MONICOMM_DEMO_DATA=true`, then:
+
+```powershell
 docker compose up -d --build
 ```
-Open http://localhost:8080. Add the local LLM with `docker compose --profile llm up -d`.
+
+Open http://localhost:8080. The Dashboard, Mapper and Analyzer show fabricated demo data, labelled DEMO.
+Login is off, so the Admin page is hidden; turn it on with step 4 of the setup guide.
+
+## Setup guide (closed network)
+
+Monicomm is three Docker deployments: this stack, a syslog collector VM and an SNMP collector VM.
+Only the collectors talk to network devices; Monicomm is firewalled off from them.
+Nothing needs the internet at runtime.
+
+### 1. Prepare
+
+- A Linux VM for Monicomm with Docker Engine and Compose, on the closed network.
+- The two collector VMs, set up with [docs/runbooks/collector-servers-setup.md](docs/runbooks/collector-servers-setup.md).
+- Images: build them on a connected build machine (`docker compose build`), carry them in with `docker save` /
+  `docker load` or push them to your internal registry (PROJECT.md section 5). The local AI model's weights come the
+  same way.
+
+### 2. Configure
+
+```bash
+cp .env.example .env
+```
+
+Edit `.env`. Every setting is explained in `.env.example`; these are the ones to set first:
+
+| Setting | Set it to |
+|---|---|
+| `MONICOMM_ENV` | `prod` (never `dev` on a real site: it unlocks demo data and dev-only options) |
+| `POSTGRES_PASSWORD` | a long random password |
+| `MONICOMM_SECRET_KEY` | a Fernet key: `python3 -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`. It encrypts stored MCP tokens; keep a copy outside the server |
+| `MONICOMM_INVESTIGATOR_INGEST_DIR` | `/ingest`, and mount the collectors' ingest folder there (see the comment in `docker-compose.yml`) |
+| `MONICOMM_CHAT_BACKEND` | `api` so Chat AI uses the local model (`mock` = the in-browser demo) |
+| `MONICOMM_INTERNAL_DOMAINS` | your internal DNS domains, e.g. `corp.example`, so LDAP, SSO and MCP servers under them count as inside the closed network |
+
+### 3. Start
+
+```bash
+docker compose --profile llm up -d --build
+```
+
+Add override files with `-f`, or list them once in `.env` as
+`COMPOSE_FILE=docker-compose.yml:docker-compose.traefik.yml:docker-compose.directory.yml`:
+
+| File | When |
+|---|---|
+| `docker-compose.traefik.yml` | Behind Traefik. Set `MONICOMM_HOSTNAME`, `MONICOMM_HTTP_BIND=127.0.0.1` and `MONICOMM_COOKIE_SECURE=true`. Only `web` joins Traefik's `proxy` network; everything else stays on `monicomm-internal` |
+| `docker-compose.directory.yml` | When the api must reach the LAN: LDAP / Active Directory, the SSO identity provider or MCP servers |
+
+Check: `curl http://localhost:8080/api/v1/health` answers `{"status":"ok",...}` and `docker compose ps` shows every
+service healthy.
+
+### 4. Turn on login and make the first admin
+
+In `.env` set `MONICOMM_AUTH_PROVIDER=local`, run `docker compose up -d`, then:
+
+```bash
+docker compose exec api python -m app.create_user admin
+```
+
+Sign in. The account shows at the bottom of the side menu. This local admin always works, also when the directory
+is down.
+
+### 5. Connect users (optional)
+
+On **Admin > Access and AI**:
+
+- **LDAP / Active Directory**: server address, base DN, service account, user filter, and the groups that make
+  someone an admin or a technician. Use **Test connection** (it can also look up a user and show their role).
+- **SSO (OpenID Connect)**: issuer, client ID and secret; register the callback address the panel shows at your
+  identity provider (AD FS, Keycloak). SAML isn't supported.
+- **Chat AI connection**: the local model (`MONICOMM_LLM_MODEL`, default `qwen2.5:7b`); **Test connection** asks it
+  one question.
+
+### 6. Connect the collectors
+
+On **Admin > Data sources**:
+
+1. **Add a collector** for each VM, with the same ID as its `COLLECTOR_ID`. Once one is listed, data from unlisted
+   collectors is ignored. Copy the token shown for the SNMP collector: it's shown only once.
+2. **Add the devices to poll** and pick the SNMP collector and its credential profile name. The credentials stay on
+   the collector.
+3. On the SNMP collector VM, set `MONICOMM_TARGETS_URL=https://<monicomm>/api/v1/collectors/targets` in `.env` and
+   `MONICOMM_TARGETS_TOKEN=<token>` in `secrets/snmp_ro.env`, then `docker compose up -d poller`. It picks up
+   changes within 5 minutes; `inventory/devices.csv` stays the fallback.
+
+Each collector and device shows when data last arrived.
+
+### 7. MCP (optional)
+
+On **Admin > MCP**:
+
+- **MCP servers for Chat AI**: add a server inside the closed network, **Test connection**, **Refresh tools**, then
+  turn on the tools Chat AI may use. Only tools the server marks read-only can be turned on.
+- **Monicomm as an MCP server**: make a token for each AI client. They connect to the endpoint the panel shows
+  (`/api/v1/mcp`) and get read-only tools for devices, events, incidents and the network map.
 
 ## Modules
 
 | Module | Status | Code |
 |---|---|---|
-| Dashboard | Built, on demo data | `api/app/modules/dashboard/`, `web/src/features/dashboard/` |
-| Chat AI (ChatIAF) | Built: in-browser prototype, plus a live API backend | `api/app/modules/chat/`, `web/src/features/chat/` |
-| Analyzer | Built: change impact ("what if") simulation, on demo topology | `api/app/modules/analyzer/`, `web/src/features/analyzer/` |
+| Dashboard | Built: demo or live data from the SNMP collector | `api/app/modules/dashboard/`, `web/src/features/dashboard/` |
+| Chat AI (ChatIAF) | Built: in-browser demo, or the local model with MCP tools (`MONICOMM_CHAT_BACKEND=api`) | `api/app/modules/chat/`, `web/src/features/chat/` |
+| Analyzer | Built: change impact ("what if") simulation, demo or live topology | `api/app/modules/analyzer/`, `web/src/features/analyzer/` |
 | Incident Investigator | Built: live incident analyzer, with predicted and recommended rerouting | `api/app/modules/investigator/`, `web/src/features/investigator/` |
-| Mapper | Built, on demo data | `api/app/modules/mapper/`, `web/src/features/mapper/` |
+| Mapper | Built: demo or live LLDP links | `api/app/modules/mapper/`, `web/src/features/mapper/` |
 | Catchup (PCAP) | Built | `api/app/modules/pcap/`, `web/src/features/pcap/` |
-| Login and Admin (platform) | Built: local users, dev-only model settings page | `api/app/core/auth.py`, `api/app/modules/admin/`, `web/src/features/{auth,admin}/` |
+| Login and Admin (platform) | Built: local users, LDAP/AD, SSO; data sources; MCP | `api/app/core/`, `api/app/modules/admin/`, `web/src/features/{auth,admin}/` |
 
 The collectors (syslog and SNMP servers) are separate deployments in `collector/`, each with its own README.
-
-- **Chat AI backend:** the page runs on the in-browser mock by default. Build the web with `VITE_CHAT_BACKEND=api`
-  to use `POST /api/v1/chat` (the local LLM over current Monicomm data).
-- **Incident Investigator input:** set `MONICOMM_INVESTIGATOR_INGEST_DIR` and mount the collectors' dev-ingest
-  directory in `docker-compose.yml` (see the comment there). Empty = listener off.
-- **Login:** off by default (`MONICOMM_AUTH_PROVIDER=none`). For local users set it to `local` and create the first
-  admin with `docker compose exec api python -m app.create_user admin`. LDAP / Active Directory and SSO (OpenID Connect)
-  are set on the Admin page (with Test connection) or in `.env`; start with
-  `docker compose -f docker-compose.yml -f docker-compose.directory.yml up -d` so the api can reach them.
-- **Shared code:** graph and link-load logic for the Analyzer and Investigator is in `api/app/core/graph.py`;
-  web API calls go through `web/src/lib/api.ts`.
-- **Language:** English by default; the top bar switches to Hebrew. All UI text lives in `web/src/i18n/`.
+UI text lives in `web/src/i18n/` (English by default; the top bar switches to Hebrew).
 
 ## Develop
 
@@ -57,8 +163,8 @@ cd api; uv sync; cd ..\web; npm ci; cd ..
 ```
 The first command turns on the required pre-push hook: every `git push` runs the tests and is cancelled if they fail.
 
-To see the Dashboard and the Mapper without a network, set `MONICOMM_ENV=dev` and `MONICOMM_DEMO_DATA=true` in `.env` and run the API with
-`uv run --env-file ../.env uvicorn app.main:app --reload`. The data is fabricated and labelled DEMO.
+To see the Dashboard and the Mapper without a network, set `MONICOMM_ENV=dev` and `MONICOMM_DEMO_DATA=true` in `.env`
+and run the API with `uv run --env-file ../.env uvicorn app.main:app --reload`. The data is fabricated and labelled DEMO.
 
 ## Before you push
 

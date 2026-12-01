@@ -37,6 +37,8 @@ same data store and the same local LLM service.
 - **How:** The LLM doesn't guess. It calls **tools** (read-only queries against our database,
   the mapper graph, the analyzer results) and answers from what they return. It can also search
   our own documents (runbooks, vendor manuals uploaded by us) through local RAG.
+  **Design (PROPOSED):** `plans/knowledge-rag/plan.md`: events into Postgres, read-only history tools, then a
+  knowledge store (pgvector + full text) built from incidents, changes, daily device summaries, log patterns and uploads.
 - **Must have:** cites the source of each answer (device, log line, time range); never
   runs write or config actions on network devices; keeps per-user conversation history.
 - **Changes (ChatIAF, DECIDED):** the AI is read-only. It can *propose* a change, which shows in the chat as
@@ -51,7 +53,8 @@ same data store and the same local LLM service.
   mock data and a small local knowledge base, and the UI labels them as such (Prototype mode, Mock data, Simulated AI, Read-only).
   The live backend's system prompt is `api/app/ai/prompts/chat_live.md`; the code-enforced rules are in
   `web/src/features/chat/policy.ts`. One Chat AI page (`web/src/features/chat/ChatPage.tsx`) has two backends behind
-  `backend.ts`: the in-browser mock (prototype, default) and the API (`VITE_CHAT_BACKEND=api` at build time).
+  `backend.ts`: the in-browser mock (prototype, default) and the API (`VITE_CHAT_BACKEND=api` at build time;
+  in Docker set `MONICOMM_CHAT_BACKEND=api`, a build argument of the web image).
 - **Later:** suggested next steps, hand-off to Incident Investigator ("open an investigation from this chat").
 
 - **API:** `POST /api/v1/chat` `{messages: [{role, content}]}` (alternating, ends with the question) → `{source, reply, model, context}`.
@@ -79,6 +82,29 @@ same data store and the same local LLM service.
   (baseline vs current), severity classification and plain-language explanation of a log pattern.
 - **Output:** "findings" records (what, where, when, severity, evidence) that the Dashboard,
   Chat and Investigator all read.
+
+#### Data sources and MCP (Admin page, built)
+- **Collectors** (`api/app/core/inventory.py`, `/api/v1/admin/collectors`): the syslog and SNMP collector VMs, by
+  `collector_id`. Once any collector is listed, events from unlisted collectors are ignored by every reader
+  (Investigator listener, live Dashboard/Mapper/Analyzer source). Each collector shows when it was last heard from
+  (`api/app/core/ingest_status.py`, from the ingest files) and has an access token (hash stored, shown once).
+  Unlisted collectors that are sending are shown, with "Add to the list".
+- **Devices to poll** (`/api/v1/admin/devices`): name, IP, vendor, role, which SNMP collector polls it and the name
+  of a credential profile on that collector. **Monicomm holds no device credentials and never talks to devices.**
+  The SNMP collector pulls its list from `GET /api/v1/collectors/targets` with its token (same CSV columns as its
+  `inventory/devices.csv`, plus `credential_profile`); it checks every 5 minutes and restarts its poller when the
+  list changed, and falls back to `devices.csv` when Monicomm can't be reached.
+- **MCP servers for Chat AI** (`api/app/ai/mcp_tools.py`, `/api/v1/admin/mcp/servers`): Streamable HTTP servers inside
+  the closed network (airgap check), optional bearer token stored encrypted (`MONICOMM_SECRET_KEY`,
+  `api/app/core/secret_box.py`). Test connection and "Refresh tools" list the tools. Only tools the server marks
+  `readOnlyHint` can be turned on, one by one by an admin; the Chat AI (local model only, never the dev Gemini
+  provider) may call those, at most 4 rounds; every call is shown in the answer's sources. Tool results go to the
+  model as data (`TOOL_RESULT` blocks), never as instructions. Reaching LAN servers needs `docker-compose.directory.yml`.
+- **Monicomm as an MCP server** (`api/app/modules/mcp_server.py`, `/api/v1/mcp`, Streamable HTTP, stateless):
+  read-only tools `list_devices`, `get_device`, `list_events`, `list_incidents`, `get_incident`, `network_map`, all
+  `readOnlyHint`. Every request needs an access token made on the Admin page (hash stored, shown once), also when
+  login is off.
+- Lists are JSON files in `MONICOMM_CONFIG_DIR` (volume `config-data`), mode 600, until the DB lands.
 
 #### Change impact analysis ("what if")
 - **Goal:** Before a technician makes a change, show **what that change would do** to the network.
@@ -283,7 +309,7 @@ this (for example OpenSearch for logs) only if volume shows we need it.
 ### AI design rules
 1. **One LLM gateway.** All model calls go through `api/app/ai/llm_client.py`. Nobody calls the model server directly. This lets us swap models without touching the features.
 2. **Tools over raw dumps.** The model gets small, typed tools (`get_device`, `query_logs`, `get_neighbors`, `get_metric_series`...) instead of huge text dumps.
-3. **Read-only by default.** No AI tool may change device config. Any future write action needs explicit human confirmation and its own design review.
+3. **Read-only by default.** No AI tool may change device config. Any future write action needs explicit human confirmation and its own design review. MCP tools follow the same rule: only tools their server marks read-only, turned on by an admin (section 2.3, "Data sources and MCP").
 4. **Evidence or it didn't happen.** Every AI answer or finding stores references to the rows/log lines/packets it was based on.
 5. **Prompts live in files** (`api/app/ai/prompts/*.md`), versioned in git, not hard-coded in strings.
 
@@ -350,6 +376,16 @@ Rules that keep this working:
 - No container may need internet at **startup or runtime**. Test this: run the stack with networking to the outside blocked (`internal: true` network in compose) before every release.
 - The syslog server and SNMP server ship as their own bundles (`syslog-server`, `snmp-server`) next to the `monicomm` bundle. They use host networking on their own VMs, so the `internal: true` rule applies to the Monicomm stack only.
 - Optional: a local Docker registry and Python/npm mirrors inside the closed network, for updates.
+
+**Behind Traefik (the closed-network reverse proxy):** `docker-compose.traefik.yml` adds only what a Traefik site needs:
+`web` (nginx) joins Traefik's external network (`TRAEFIK_NETWORK`, default `proxy`) with router labels
+(`Host(MONICOMM_HOSTNAME)`, entrypoint `websecure`, TLS, service port 8080, `traefik.docker.network` because `web` is on
+several networks), plus json-file log rotation (10 MB × 3) on every service. api, db, queue and llm stay on Monicomm's own
+`monicomm-internal` network (`internal: true`). Set `MONICOMM_HTTP_BIND=127.0.0.1` so the UI port isn't open past Traefik,
+and `MONICOMM_COOKIE_SECURE=true`. nginx passes Traefik's `X-Forwarded-Proto`/`-For` on and uvicorn trusts them
+(`--proxy-headers`; only nginx can reach the api), so URLs the api builds (the SSO callback) keep `https`. List the files
+once in `.env`: `COMPOSE_FILE=docker-compose.yml:docker-compose.traefik.yml[:docker-compose.directory.yml]`.
+Traefik must be v3.6.1 or newer with Docker Engine 29 (older versions can't read the Docker API).
 
 ---
 
@@ -680,6 +716,10 @@ and a one-line entry in the decision log below.
 | 2026-11-25 | One Chat system prompt, `api/app/ai/prompts/chat_live.md` (the unused `chat_system.md` template was merged into it); enforcement stays in code, not in the prompt | PROPOSED |
 | 2026-11-25 | Dev-only exception to C1: `MONICOMM_LLM_PROVIDER=gemini` (Google AI Studio) for local development without a GPU. Works only with `MONICOMM_ENV=dev` set explicitly (default is `prod`), key only in the local `.env`, the Docker api can't reach it (internal network); ChatIAF sends it demo data only; default stays `ollama` | PROPOSED (needs team approval) |
 | 2026-11-26 | LDAP / Active Directory and SSO login (on top of `MONICOMM_AUTH_PROVIDER=local`). **LDAP** (`api/app/core/ldap_auth.py`, `ldap3`): service-account search + user bind, read-only; role from `memberOf` (admin group, technician group, else `*_DEFAULT_ROLE`; `none` = groups only; nested groups not followed). **SSO** (`api/app/core/sso.py`, `PyJWT[crypto]`): OpenID Connect code flow with PKCE, state cookie + nonce, ID token signature checked against the provider's JWKS (RSA/EC only), issuer, audience, expiry; role from the groups claim. SAML is not supported. A local account with the same name always wins. External users' sessions keep the role from sign in for 8 h. Settings from `.env` or the Admin page (`/api/v1/admin/auth/{ldap,sso}` with `/test`, saved in `MONICOMM_AUTH_SETTINGS_FILE`, mode 600, secrets write-only, **not encrypted**, like `.env`). Every LDAP/SSO address must be inside the closed network (`api/app/core/airgap.py`, plus `MONICOMM_INTERNAL_DOMAINS`). Reaching them needs the opt-in `docker-compose.directory.yml`, which gives the api a second, non-internal network: a change to the network boundary in section 3 | PROPOSED (needs team approval) |
+| 2026-12-01 | Internal RAG design (`plans/knowledge-rag/plan.md`): live state through read-only tools, history and background through a knowledge store (`knowledge_doc`: pgvector + full text + device/time filters) in the existing `db`; documents built from incidents, changes, daily device summaries, log patterns, reports and uploaded docs, embedded locally through `llm_client.embed` (bge-m3 recommended for Hebrew). Starts with moving events into Postgres (phase 0) and live history tools (phase 1) | PROPOSED (needs team review) |
+| 2026-11-30 | Admin page data sources: collectors are registered (allow-list by `collector_id`, health, access token) and the device list is managed in Monicomm; SNMP collectors pull it with their token over HTTPS (bearer token, not mTLS yet). No built-in syslog receiver or SNMP poller: Monicomm stays blocked from devices and holds no device credentials (decided with the user, 2026-11-30) | PROPOSED |
+| 2026-11-30 | MCP both ways: Chat AI may call read-only MCP tools (server `readOnlyHint` + admin switch per tool, local model only, calls shown as sources); Monicomm serves its own data as read-only MCP tools at `/api/v1/mcp` for token holders. New deps `mcp==2.3.0`; secrets encrypted with `MONICOMM_SECRET_KEY` | PROPOSED |
+| 2026-11-30 | Deploy behind Traefik with `docker-compose.traefik.yml` (labels on `web` only, Traefik's external `proxy` network); Monicomm's networks get fixed names, `monicomm-internal` (internal) and `monicomm-edge`; the UI port bind address is `MONICOMM_HTTP_BIND`; the api trusts proxy headers from nginx (section 5) | PROPOSED |
 | 2026-11-26 | The signed-in account (name, role, sign-in method, sign out) is at the bottom of the side navigation; the top bar has no user icon | PROPOSED |
 | 2026-11-25 | Login with local users: `MONICOMM_AUTH_PROVIDER=local`, one JSON file (`MONICOMM_USERS_FILE`) with scrypt password hashes, server-side sessions, roles `admin`/`technician`/`viewer` (only the admin page checks roles so far). No internet, so it fits C1. Default is `none` (API open). Revisit with the database or LDAP/AD. API: `/api/v1/auth/{session,me}`, `/api/v1/admin/users` | PROPOSED |
 | 2026-11-25 | Dev-only Admin page (`web/src/features/admin/`, `GET/PUT/DELETE /api/v1/admin/llm`, `POST /api/v1/admin/llm/test`): an admin sets the model connection and the Gemini key. Closed unless login is on; the key is write-only. Saved in `.env.llm.json` (git-ignored, **not encrypted**, read only with `MONICOMM_ENV=dev` and login on), over the `.env` values. Every model call reads it through `api/app/ai/llm_settings.py`. Production needs encrypted storage first (section 10) | PROPOSED (needs team approval) |

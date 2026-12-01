@@ -14,14 +14,38 @@ if [ ! -r "$SECRET_FILE" ]; then
   echo "poller: missing secret $SECRET_FILE" >&2
   exit 1
 fi
-if [ ! -r "$INVENTORY" ]; then
-  echo "poller: missing $INVENTORY (copy inventory/devices.example.csv and edit)" >&2
-  exit 1
-fi
 set -a
 # shellcheck disable=SC1090
 . "$SECRET_FILE"
 set +a
+
+# Optional: the device list from Monicomm's Admin page (Data sources > Devices to poll).
+# MONICOMM_TARGETS_URL in .env, MONICOMM_TARGETS_TOKEN (this collector's token from the Admin page)
+# in the snmp_ro secret. Without them, or when Monicomm can't be reached, inventory/devices.csv is used.
+PULLED=/tmp/devices.from-monicomm.csv
+HEADERS=/tmp/monicomm-auth
+TOKEN="${MONICOMM_TARGETS_TOKEN:-}"
+unset MONICOMM_TARGETS_TOKEN  # Telegraf doesn't need it
+pull() {
+  [ -n "${MONICOMM_TARGETS_URL:-}" ] && [ -n "$TOKEN" ] || return 1
+  (umask 077 && printf 'Authorization: Bearer %s\n' "$TOKEN" > "$HEADERS")  # not on the command line
+  if [ -n "${MONICOMM_TARGETS_CA:-}" ]; then set -- "$1" --cacert "$MONICOMM_TARGETS_CA"; fi
+  out="$1"
+  shift
+  curl -fsS --max-time 20 "$@" -H @"$HEADERS" "$MONICOMM_TARGETS_URL" -o "$out.tmp" \
+    && head -n 1 "$out.tmp" | grep -q '^name,ip,vendor,role' \
+    && mv "$out.tmp" "$out"
+}
+if pull "$PULLED"; then
+  INVENTORY="$PULLED"
+  echo "poller: device list from Monicomm ($(($(wc -l < "$PULLED") - 1)) device(s))"
+elif [ -n "${MONICOMM_TARGETS_URL:-}" ]; then
+  echo "poller: can't get the device list from Monicomm, using $INVENTORY" >&2
+fi
+if [ ! -r "$INVENTORY" ]; then
+  echo "poller: missing $INVENTORY (copy inventory/devices.example.csv and edit)" >&2
+  exit 1
+fi
 : "${SNMP_USER:?set SNMP_USER in the snmp_ro secret}"
 : "${SNMP_AUTH_PASS:?set SNMP_AUTH_PASS in the snmp_ro secret}"
 : "${SNMP_PRIV_PASS:?set SNMP_PRIV_PASS in the snmp_ro secret}"
@@ -83,4 +107,23 @@ if [ "$total" -eq 0 ]; then
   exit 1
 fi
 
-exec telegraf --config /etc/telegraf/telegraf.conf --config-directory "$OUT"
+if [ "$INVENTORY" != "$PULLED" ]; then
+  exec telegraf --config /etc/telegraf/telegraf.conf --config-directory "$OUT"
+fi
+
+# Pulled from Monicomm: check every 5 minutes. When the list changed, stop; the restart policy
+# starts the poller again with the new list. Polling never stops because Monicomm is away.
+telegraf --config /etc/telegraf/telegraf.conf --config-directory "$OUT" &
+TELEGRAF=$!
+trap 'kill -TERM "$TELEGRAF" 2>/dev/null' TERM INT
+while kill -0 "$TELEGRAF" 2>/dev/null; do
+  sleep 300 &
+  wait $! || true
+  if pull "$PULLED.new" && ! cmp -s "$PULLED.new" "$PULLED"; then
+    echo "poller: the device list changed in Monicomm, restarting"
+    kill -TERM "$TELEGRAF"
+    wait "$TELEGRAF" || true
+    exit 0
+  fi
+done
+wait "$TELEGRAF"

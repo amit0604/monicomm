@@ -1,4 +1,4 @@
-# OPT-IN: lets the api reach the LDAP server and the SSO identity provider on the LAN.
+# OPT-IN: lets the api reach the LDAP server, the SSO identity provider and MCP servers on the LAN.
 #
 # By default the api is only on the `backend` network (internal: true) and reaches nothing outside
 # Docker. LDAP login and the SSO token exchange need the directory / identity provider, so this

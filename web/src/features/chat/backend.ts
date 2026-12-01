@@ -51,6 +51,7 @@ interface ApiReply {
   reply: string;
   model: string;
   context: { collected_at: string; included: Counts; totals: Counts };
+  tools?: { server: string; tool: string; ok: boolean }[]; // MCP tools the model called
 }
 
 const API_ERRORS = ["no_data_source", "not_allowed", "llm_unavailable"] as const;
@@ -115,6 +116,15 @@ export function createHttpBackend(t: Translate, fetcher: typeof fetch = fetch): 
         source("devices", "inventory"),
         source("alerts", "alert"),
         source("events", "log"),
+        ...(body.tools ?? []).map(
+          (call, i): Source => ({
+            id: `tool-${i}`,
+            kind: "tool",
+            label: `${call.server} · ${call.tool}`,
+            detail: call.ok ? "" : t("chat.tool_failed"),
+            mock: false,
+          }),
+        ),
       ];
       yield { type: "sources", sources };
     },

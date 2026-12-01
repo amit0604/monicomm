@@ -9,10 +9,12 @@ RUN uv sync --frozen --no-dev --no-install-project
 
 COPY app ./app
 # Named volumes take this directory's owner, so the app user can write to them.
-RUN useradd --system --uid 10001 monicomm  && mkdir -p /data/pcap /data/investigator /data/analyzer /data/auth && chown monicomm /data/pcap /data/investigator /data/analyzer /data/auth
+RUN useradd --system --uid 10001 monicomm  && mkdir -p /data/pcap /data/investigator /data/analyzer /data/auth /data/config && chown monicomm /data/pcap /data/investigator /data/analyzer /data/auth /data/config
 USER monicomm
 ENV PATH="/srv/.venv/bin:$PATH"
 EXPOSE 8000
 HEALTHCHECK --interval=10s --timeout=3s --retries=5 \
   CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health')"
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+# Proxy headers from nginx (the only thing that can reach the api, on the internal network), so
+# URLs the api builds keep https behind Traefik.
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips", "*"]

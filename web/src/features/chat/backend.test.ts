@@ -90,3 +90,26 @@ describe("createHttpBackend", () => {
     await expect(backend.applyApproved({} as never, "id", [])).rejects.toThrow();
   });
 });
+
+describe("MCP tools in an answer", () => {
+  it("lists each tool the model called as a source, and says when one failed", async () => {
+    const body = {
+      ...reply("NetBox says it is in rack 4", "live"),
+      tools: [
+        { server: "NetBox", tool: "find_device", ok: true },
+        { server: "NetBox", tool: "rack_of", ok: false },
+      ],
+    };
+    const { fn } = fakeFetch([200, body]);
+    const events = await collect(
+      createHttpBackend(t, fn).ask("where?", new AbortController().signal),
+    );
+    const sources = events.find((e) => e.type === "sources");
+    const tools =
+      sources?.type === "sources" ? sources.sources.filter((s) => s.kind === "tool") : [];
+    expect(tools.map((s) => [s.label, s.detail])).toEqual([
+      ["NetBox · find_device", ""],
+      ["NetBox · rack_of", "The tool call failed"],
+    ]);
+  });
+});

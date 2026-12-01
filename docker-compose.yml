@@ -1,17 +1,25 @@
 # Monicomm stack. Start everything with:  docker compose up -d --build
 #
 # Networks enforce the air gap:
-#   backend  internal: true  -> api, db, queue, llm can NOT reach the internet (or anything outside)
-#   edge                     -> only `web` sits here, to publish the UI port to the closed network
+#   backend (monicomm-internal)  internal: true -> api, db, queue, llm can NOT reach anything outside
+#   edge    (monicomm-edge)                     -> only `web` sits here, to publish the UI port
 # The CI smoke test checks that the api container really has no way out.
+#
+# Optional override files (combine with -f, or list them in COMPOSE_FILE in .env):
+#   docker-compose.traefik.yml    behind Traefik: web joins the proxy network, with router labels
+#   docker-compose.directory.yml  lets the api reach the LDAP server / SSO identity provider
 
 name: monicomm
 
 services:
   web:
-    build: ./web
+    build:
+      context: ./web
+      args:
+        VITE_CHAT_BACKEND: ${MONICOMM_CHAT_BACKEND:-mock}   # api = Chat AI uses the local model
     ports:
-      - "${MONICOMM_HTTP_PORT:-8080}:8080"
+      # Behind Traefik, set MONICOMM_HTTP_BIND=127.0.0.1 so this port is reachable only from the host
+      - "${MONICOMM_HTTP_BIND:-0.0.0.0}:${MONICOMM_HTTP_PORT:-8080}:8080"
     depends_on:
       api:
         condition: service_healthy
@@ -29,6 +37,7 @@ services:
     volumes:
       - pcap-data:/data/pcap   # Catchup captures + analyses (MONICOMM_PCAP_DATA_DIR)
       - auth-data:/data/auth
+      - config-data:/data/config   # Admin page: collectors, devices, MCP servers and tokens
       - investigator-data:/data/investigator
       - analyzer-data:/data/analyzer   # change impact reports (MONICOMM_ANALYZER_DATA_DIR)
       # Incident Investigator input: the collectors' dev-ingest directory, read-only.
@@ -73,8 +82,10 @@ services:
 
 networks:
   backend:
+    name: monicomm-internal   # Monicomm's own network; nothing else joins it
     internal: true
-  edge: {}
+  edge:
+    name: monicomm-edge
 
 volumes:
   db-data: {}
@@ -83,3 +94,4 @@ volumes:
   investigator-data: {}
   analyzer-data: {}
   auth-data: {}
+  config-data: {}
