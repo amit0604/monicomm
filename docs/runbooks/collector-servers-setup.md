@@ -254,7 +254,7 @@ checklist in §5.4 of the plan for each device, then add it to `inventory/device
 
 | Task | How |
 |---|---|
-| Add / remove devices | Edit `inventory/devices.csv`, then `docker compose restart poller` |
+| Add / remove devices | On Monicomm's Admin page (Data sources > Devices to poll) when the poller pulls its list from Monicomm (`MONICOMM_TARGETS_URL`); it picks changes up within 5 minutes. Otherwise edit `inventory/devices.csv`, then `docker compose restart poller` |
 | Upgrade | Snapshot the VM in vSphere, unpack the new bundle, re-run `install-collector.sh <role>` (keeps `.env`, secrets, certs, inventory), `docker compose up -d`. Delete the snapshot after a day. |
 | Certificates | Valid 825 days. Re-run `make-certs.sh` with the same CA before expiry and replace the files; `docker compose restart`. |
 | Disk | `df -h /srv/monicomm`. Grow the data VMDK in vSphere, then `sudo resize2fs /dev/sdb`. |
