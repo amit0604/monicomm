@@ -1,0 +1,128 @@
+# Monicomm CD. The closed network can't reach GitHub, so delivery ends in artifacts, not a deploy:
+#   - every merge to main: api and web images to GitHub's container registry (ghcr.io), tagged
+#     main and sha-<commit>, after CI passed on that commit
+#   - a version tag (v1.2.0): the images tagged v1.2.0, the offline bundle (images + compose files +
+#     checksums) and a GitHub Release with the bundle, once the owner approves the "release" environment
+# Install inside the closed network with deploy/offline/install-monicomm.sh (README, setup guide).
+name: CD
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+concurrency:
+  group: cd-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  IMAGE_PREFIX: ghcr.io/${{ github.repository_owner }}/monicomm
+
+jobs:
+  images:
+    name: Publish images
+    # after a green CI on main, on a version tag, or by hand
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      - id: v
+        name: Version
+        run: |
+          sha="$(git rev-parse --short=12 HEAD)"
+          if [ "${GITHUB_REF_TYPE}" = tag ]; then version="${GITHUB_REF_NAME}"; else version="sha-$sha"; fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "sha=sha-$sha" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: api image
+        uses: docker/build-push-action@v6
+        with:
+          context: api
+          push: true
+          tags: |
+            ${{ env.IMAGE_PREFIX }}-api:${{ steps.v.outputs.version }}
+            ${{ env.IMAGE_PREFIX }}-api:${{ steps.v.outputs.sha }}
+            ${{ github.ref_type != 'tag' && format('{0}-api:main', env.IMAGE_PREFIX) || '' }}
+          labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+          cache-from: type=gha,scope=api
+          cache-to: type=gha,scope=api,mode=max
+      - name: web image (Chat AI on the local model)
+        uses: docker/build-push-action@v6
+        with:
+          context: web
+          push: true
+          build-args: VITE_CHAT_BACKEND=api
+          tags: |
+            ${{ env.IMAGE_PREFIX }}-web:${{ steps.v.outputs.version }}
+            ${{ env.IMAGE_PREFIX }}-web:${{ steps.v.outputs.sha }}
+            ${{ github.ref_type != 'tag' && format('{0}-web:main', env.IMAGE_PREFIX) || '' }}
+          labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+          cache-from: type=gha,scope=web
+          cache-to: type=gha,scope=web,mode=max
+
+  bundle:
+    name: Offline bundle
+    needs: images
+    if: github.ref_type == 'tag' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build the bundle
+        env:
+          MONICOMM_IMAGE_PREFIX: ${{ env.IMAGE_PREFIX }}
+          MONICOMM_VERSION: ${{ needs.images.outputs.version }}
+        run: bash deploy/offline/build-monicomm-bundle.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: monicomm-${{ needs.images.outputs.version }}
+          path: deploy/offline/dist/monicomm-*
+          retention-days: 14
+
+  release:
+    name: GitHub Release
+    needs: [images, bundle]
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    # Settings > Environments > release: required reviewer = the repository owner
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: monicomm-${{ needs.images.outputs.version }}
+          path: dist
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --title "Monicomm $TAG" --generate-notes \
+            --notes "Offline bundle: check with sha256sum -c, join the parts, then run install-monicomm.sh (README, setup guide)."

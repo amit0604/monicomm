@@ -1,0 +1,12 @@
+{
+  "name": "monicomm-e2e",
+  "private": true,
+  "description": "Runs the whole Monicomm stack in a real browser (used by scripts/e2e.sh and CI).",
+  "type": "module",
+  "scripts": {
+    "e2e": "node run.mjs"
+  },
+  "devDependencies": {
+    "puppeteer-core": "24.10.0"
+  }
+}
