@@ -1,0 +1,48 @@
+# Monicomm behind Traefik, the reverse proxy on the closed network.
+#
+#   docker compose -f docker-compose.yml -f docker-compose.traefik.yml up -d
+#
+# or once, in .env (Linux; on Windows separate with ;):
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.traefik.yml
+# (add :docker-compose.directory.yml when LDAP or SSO is used).
+#
+# Only `web` (nginx) joins Traefik's network. api, db, queue and llm stay on monicomm-internal,
+# which is internal: true, so Traefik and the other apps on the proxy network can't reach them.
+# Needs in .env: MONICOMM_HOSTNAME, and for HTTPS MONICOMM_COOKIE_SECURE=true. Set
+# MONICOMM_HTTP_BIND=127.0.0.1 so the UI is reached only through Traefik.
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  web:
+    networks: [edge, backend, proxy]
+    labels:
+      - "traefik.enable=true"
+      # web is on several networks: tell Traefik which one to use, or it may pick the internal one
+      - "traefik.docker.network=${TRAEFIK_NETWORK:-proxy}"
+      - "traefik.http.routers.monicomm.rule=Host(`${MONICOMM_HOSTNAME:?set MONICOMM_HOSTNAME in .env}`)"
+      - "traefik.http.routers.monicomm.entrypoints=${TRAEFIK_ENTRYPOINT:-websecure}"
+      - "traefik.http.routers.monicomm.tls=true"
+      - "traefik.http.services.monicomm.loadbalancer.server.port=8080"
+    logging: *logging
+
+  api:
+    logging: *logging
+
+  db:
+    logging: *logging
+
+  queue:
+    logging: *logging
+
+  llm:
+    logging: *logging
+
+networks:
+  proxy:
+    external: true   # created by the Traefik deployment
+    name: ${TRAEFIK_NETWORK:-proxy}

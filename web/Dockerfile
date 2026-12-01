@@ -4,6 +4,9 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
 COPY . .
+# mock = Chat AI runs the in-browser demo; api = it asks the local model through POST /api/v1/chat
+ARG VITE_CHAT_BACKEND=mock
+ENV VITE_CHAT_BACKEND=$VITE_CHAT_BACKEND
 RUN npm run build
 
 FROM nginx:1.27.3-alpine
