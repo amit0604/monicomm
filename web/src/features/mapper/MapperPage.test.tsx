@@ -153,6 +153,8 @@ describe("Mapper page", () => {
     respond(200, TOPOLOGY);
     renderPage();
     await screen.findByRole("table");
+    // the table can render before the map has registered its handlers when the suite runs under load
+    await waitFor(() => expect(graph.handlers["tap node"]).toBeTypeOf("function"));
     act(() => graph.handlers["tap node"]({ target: { id: () => "lonely" } }));
     const device = screen.getByRole("heading", { level: 2, name: "lonely-1" }).closest("section")!;
     expect(device).toHaveTextContent("No known links");
