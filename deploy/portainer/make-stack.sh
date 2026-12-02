@@ -18,11 +18,16 @@ render() {
 # docker-compose.directory.yml and deploy/portainer/portainer.override.yml. Don't edit by hand.
 #
 # Monicomm for Portainer, behind Traefik, with LDAP/SSO reachable: Stacks > Add stack > Web editor, paste this.
-# Under "Environment variables" (Advanced mode) paste your whole .env (README, setup guide step 2); Portainer
-# saves them as stack.env, which the api reads. At least:
-#   MONICOMM_IMAGE_PREFIX=ghcr.io/amit0604/monicomm   MONICOMM_VERSION=v1.0.0   (the loaded images)
-#   MONICOMM_HOSTNAME=monicomm.<your-domain>          TRAEFIK_NETWORK=proxy (must exist)
-#   MONICOMM_HTTP_BIND=127.0.0.1                      MONICOMM_COOKIE_SECURE=true
+# Everything else has a default for a site behind Traefik (login on, HTTPS cookies, UI port on 127.0.0.1), and
+# LDAP/SSO are set on the Admin page. Under "Environment variables" set only these (Portainer saves them as
+# stack.env, which the api reads):
+#   MONICOMM_IMAGE_PREFIX=ghcr.io/amit0604/monicomm   (or your registry, e.g. nexus.example.internal:5000/monicomm)
+#   MONICOMM_VERSION=v1.0.0
+#   MONICOMM_HOSTNAME=monicomm.<your-domain>
+#   POSTGRES_PASSWORD=<a long random password>
+#   MONICOMM_SECRET_KEY=<Fernet key: see .env.example>
+#   MONICOMM_INTERNAL_DOMAINS=<your-domain>          (so LDAP/SSO addresses there count as inside the network)
+# Optional: TRAEFIK_NETWORK (default proxy), TRAEFIK_ENTRYPOINT (default websecure), any setting in .env.example.
 # Models: see README, "Portainer".
 EOF
   docker compose \

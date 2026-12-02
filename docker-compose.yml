@@ -34,6 +34,9 @@ services:
     image: ${MONICOMM_IMAGE_PREFIX:-monicomm}-api:${MONICOMM_VERSION:-dev}
     build: ./api
     env_file: ${MONICOMM_ENV_FILE:-.env}
+    environment:
+      # built from the db settings, so the password is set once (POSTGRES_PASSWORD)
+      MONICOMM_DATABASE_URL: postgresql://${POSTGRES_USER:-monicomm}:${POSTGRES_PASSWORD:-monicomm}@db:5432/${POSTGRES_DB:-monicomm}
     depends_on:
       db:
         condition: service_healthy

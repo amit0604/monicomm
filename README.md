@@ -88,7 +88,7 @@ Add override files with `-f`, or list them once in `.env` as
 
 | File | When |
 |---|---|
-| `docker-compose.traefik.yml` | Behind Traefik. Set `MONICOMM_HOSTNAME`, `MONICOMM_HTTP_BIND=127.0.0.1` and `MONICOMM_COOKIE_SECURE=true`. Only `web` joins Traefik's `proxy` network; everything else stays on `monicomm-internal` |
+| `docker-compose.traefik.yml` | Behind Traefik. Set `MONICOMM_HOSTNAME`; the rest defaults to a real site (UI port on `127.0.0.1`, HTTPS-only cookies, login on with local users). Only `web` joins Traefik's `proxy` network; everything else stays on `monicomm-internal` |
 | `docker-compose.directory.yml` | When the api must reach the LAN: LDAP / Active Directory, the SSO identity provider or MCP servers |
 
 Check: `curl http://localhost:8080/api/v1/health` answers `{"status":"ok",...}` and `docker compose ps` shows every
@@ -186,10 +186,21 @@ and the `llm` service starts with the stack.
 1. On the host: `docker load -i monicomm-images-v1.0.0.tar` (or the `.tar.gz` from the bundle). Traefik's network
    must already exist.
 2. Stacks > Add stack, name it `monicomm`, Web editor: paste `monicomm-stack.yml`.
-3. Environment variables > Advanced mode: paste your whole `.env` (setup guide step 2). Portainer saves them as
-   `stack.env`, which the api reads. At least `MONICOMM_IMAGE_PREFIX=ghcr.io/amit0604/monicomm`,
-   `MONICOMM_VERSION=v1.0.0`, `MONICOMM_HOSTNAME`, `TRAEFIK_NETWORK`, `MONICOMM_HTTP_BIND=127.0.0.1`,
-   `MONICOMM_COOKIE_SECURE=true`.
+3. Environment variables: only what is specific to your site. Everything else has a default for a site behind
+   Traefik (login on, HTTPS-only cookies, UI port on 127.0.0.1), and LDAP/SSO are set on the Admin page with
+   **Test connection**:
+
+   ```
+   MONICOMM_IMAGE_PREFIX=ghcr.io/amit0604/monicomm   # or your registry, e.g. nexus.example.internal:5000/monicomm
+   MONICOMM_VERSION=v1.0.0
+   MONICOMM_HOSTNAME=monicomm.example.internal
+   POSTGRES_PASSWORD=<a long random password>
+   MONICOMM_SECRET_KEY=<Fernet key, see .env.example>
+   MONICOMM_INTERNAL_DOMAINS=example.internal       # LDAP/SSO servers under it count as inside the network
+   ```
+
+   Portainer saves them as `stack.env`, which the api reads; any other setting from `.env.example` can be added
+   the same way. Create the first admin from the api container's console: `python -m app.create_user admin`.
 4. Deploy. Then load a model pack into the stack's model volume and restart `llm`:
 
    ```bash

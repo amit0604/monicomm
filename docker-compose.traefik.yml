@@ -8,8 +8,9 @@
 #
 # Only `web` (nginx) joins Traefik's network. api, db, queue and llm stay on monicomm-internal,
 # which is internal: true, so Traefik and the other apps on the proxy network can't reach them.
-# Needs in .env: MONICOMM_HOSTNAME, and for HTTPS MONICOMM_COOKIE_SECURE=true. Set
-# MONICOMM_HTTP_BIND=127.0.0.1 so the UI is reached only through Traefik.
+# Needs in .env: MONICOMM_HOSTNAME. Behind Traefik the defaults are those of a real site: the UI port is bound to
+# 127.0.0.1 (reached only through Traefik), cookies are HTTPS-only and login is on (local users; add LDAP/SSO on the
+# Admin page). Each can still be changed in .env (MONICOMM_HTTP_BIND, MONICOMM_COOKIE_SECURE, MONICOMM_AUTH_PROVIDER).
 
 x-logging: &logging
   driver: json-file
@@ -19,6 +20,8 @@ x-logging: &logging
 
 services:
   web:
+    ports: !override
+      - "${MONICOMM_HTTP_BIND:-127.0.0.1}:${MONICOMM_HTTP_PORT:-8080}:8080"
     networks: [edge, backend, proxy]
     labels:
       - "traefik.enable=true"
@@ -31,6 +34,9 @@ services:
     logging: *logging
 
   api:
+    environment:
+      MONICOMM_COOKIE_SECURE: ${MONICOMM_COOKIE_SECURE:-true}
+      MONICOMM_AUTH_PROVIDER: ${MONICOMM_AUTH_PROVIDER:-local}
     logging: *logging
 
   db:
