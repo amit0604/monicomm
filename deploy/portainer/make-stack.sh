@@ -5,12 +5,19 @@
 # files, then run this again.
 #
 #   bash deploy/portainer/make-stack.sh           write the stack file
-#   bash deploy/portainer/make-stack.sh --check   fail if it's out of date (CI)
+#   bash deploy/portainer/make-stack.sh --check   fail if it's out of date (CI). Compares content, not text:
+#                                                 Compose versions format the same file differently.
 set -euo pipefail
 
 ROOT="$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
 OUT="$ROOT/deploy/portainer/monicomm-stack.yml"
 cd "$ROOT"
+
+SOURCES=(-f docker-compose.yml -f docker-compose.traefik.yml -f docker-compose.directory.yml
+  -f deploy/portainer/portainer.override.yml)
+
+# The same Compose reads both, so only a real difference shows.
+as_json() { docker compose "$@" config --no-interpolate --no-path-resolution --format json; }
 
 render() {
   cat <<'EOF'
@@ -30,14 +37,11 @@ render() {
 # Optional: TRAEFIK_NETWORK (default proxy), TRAEFIK_ENTRYPOINT (default websecure), any setting in .env.example.
 # Models: see README, "Portainer".
 EOF
-  docker compose \
-    -f docker-compose.yml -f docker-compose.traefik.yml -f docker-compose.directory.yml \
-    -f deploy/portainer/portainer.override.yml \
-    config --no-interpolate --no-normalize --no-path-resolution
+  docker compose "${SOURCES[@]}" config --no-interpolate --no-normalize --no-path-resolution
 }
 
 if [ "${1:-}" = --check ]; then
-  if ! diff -u "$OUT" <(render); then
+  if ! diff -u <(as_json --project-directory . -f "$OUT") <(as_json "${SOURCES[@]}"); then
     echo "deploy/portainer/monicomm-stack.yml is out of date: run bash deploy/portainer/make-stack.sh" >&2
     exit 1
   fi
