@@ -176,6 +176,31 @@ The first command turns on the required pre-push hook: every `git push` runs the
 To see the Dashboard and the Mapper without a network, set `MONICOMM_ENV=dev` and `MONICOMM_DEMO_DATA=true` in `.env`
 and run the API with `uv run --env-file ../.env uvicorn app.main:app --reload`. The data is fabricated and labelled DEMO.
 
+## Portainer
+
+Portainer's Stacks > Web editor takes a single compose file, so
+[deploy/portainer/monicomm-stack.yml](deploy/portainer/monicomm-stack.yml) is the whole stack in one file:
+`docker-compose.yml` + Traefik + directory (LDAP/SSO), merged by Compose. It has no `build` (load the images first),
+and the `llm` service starts with the stack.
+
+1. On the host: `docker load -i monicomm-images-v1.0.0.tar` (or the `.tar.gz` from the bundle). Traefik's network
+   must already exist.
+2. Stacks > Add stack, name it `monicomm`, Web editor: paste `monicomm-stack.yml`.
+3. Environment variables > Advanced mode: paste your whole `.env` (setup guide step 2). Portainer saves them as
+   `stack.env`, which the api reads. At least `MONICOMM_IMAGE_PREFIX=ghcr.io/amit0604/monicomm`,
+   `MONICOMM_VERSION=v1.0.0`, `MONICOMM_HOSTNAME`, `TRAEFIK_NETWORK`, `MONICOMM_HTTP_BIND=127.0.0.1`,
+   `MONICOMM_COOKIE_SECURE=true`.
+4. Deploy. Then load a model pack into the stack's model volume and restart `llm`:
+
+   ```bash
+   docker run --rm -i -v monicomm_llm-models:/root/.ollama --entrypoint tar ollama/ollama:0.5.7      -C /root/.ollama -xf - < monicomm-models-qwen2.5-7b.tar
+   ```
+
+   (`monicomm_` is the stack name.) Set `MONICOMM_LLM_MODEL` to the model's name.
+
+Don't edit the stack file: change the compose files and run `bash deploy/portainer/make-stack.sh`. CI fails if
+they differ.
+
 ## CI and CD
 
 - **CI** (`.github/workflows/ci.yml`, every push and PR): air-gap check, API and web lint + tests, the Docker smoke

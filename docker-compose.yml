@@ -8,6 +8,8 @@
 # Optional override files (combine with -f, or list them in COMPOSE_FILE in .env):
 #   docker-compose.traefik.yml    behind Traefik: web joins the proxy network, with router labels
 #   docker-compose.directory.yml  lets the api reach the LDAP server / SSO identity provider
+# Portainer takes one file: deploy/portainer/monicomm-stack.yml is all three merged
+# (bash deploy/portainer/make-stack.sh after changing any of them; CI checks it).
 
 name: monicomm
 
