@@ -692,7 +692,8 @@
           <tr><td>Air-gap guard</td><td><code>check_airgap.py</code> + Docker test that the API can't reach out</td><td class="v">—</td><td><span class="pill built">Built</span></td></tr>
           <tr><td>CI</td><td>GitHub Actions, four jobs, plus a required pre-push hook</td><td class="v">—</td><td><span class="pill built">Built</span></td></tr>
           <tr><td>Collector delivery</td><td><code>build-collector-bundle.sh</code> and <code>install-collector.sh</code>, end-to-end test in <code>collector/test/e2e.sh</code></td><td class="v">—</td><td><span class="pill built">Built</span></td></tr>
-          <tr><td>Monicomm delivery</td><td><code>docker save</code> bundle + models + SHA-256 checksums</td><td class="v">—</td><td><span class="pill decided">Decided</span></td></tr>
+          <tr><td>Monicomm delivery</td><td><code>build-monicomm-bundle.sh</code> (images incl. Ollama + SHA-256 checksums, built by CD on a version tag) and <code>install-monicomm.sh</code></td><td class="v">—</td><td><span class="pill built">Built</span></td></tr>
+          <tr><td>Model delivery</td><td>Model packs apart from the bundle: <code>pack-model.sh</code> and <code>load-model.sh</code>, any Ollama model</td><td class="v">—</td><td><span class="pill built">Built</span></td></tr>
         </tbody>
       </table>
     </div>
@@ -708,7 +709,7 @@
       <li><h3>GitHub Actions</h3><p>Same checks, then the Docker smoke test with the no-internet probe.</p><span class="gate">Red: can't merge</span></li>
       <li><h3>Pull request</h3><p>One reviewer. UI changes need light and dark screenshots.</p></li>
       <li><h3>main</h3><p>Always deployable. Squash-merged.</p></li>
-      <li><h3>Offline bundle</h3><p>Images, models and checksums carried in on approved media, then <code>docker load</code> and <code>compose up</code>.</p></li>
+      <li><h3>Offline bundle</h3><p>Images and checksums carried in on approved media, then <code>docker load</code> and <code>compose up</code>. The AI model comes as its own pack, so it can be swapped without a new release.</p></li>
     </ol>
   </section>
 

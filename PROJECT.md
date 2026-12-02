@@ -364,11 +364,18 @@ monicomm/
 
 Development can happen on machines with internet. **Deployment cannot.** So:
 
-1. **Build on a connected build machine**: `docker compose build`, then pull the model weights.
-2. **Bundle**: `deploy/offline/bundle.sh` runs `docker save` on all images into a `.tar`, copies model
-   files, `docker-compose.yml` and `.env.example`, and writes a checksum file (SHA-256).
-3. **Transfer** the bundle into the closed network (approved media/process).
-4. **Install**: `deploy/offline/install.sh` runs `docker load`, places the models, then `docker compose up -d`.
+1. **Build on a connected build machine**, or let CD do it for a version tag (section 7).
+2. **Bundle**: `deploy/offline/build-monicomm-bundle.sh` runs `docker save` on all images (api, web, db, queue, and
+   the Ollama image with `WITH_LLM=1`, which CD sets), copies the compose files, `.env.example` and the install
+   scripts, and writes SHA-256 checksums.
+3. **Model pack, separate from the bundle**: `deploy/offline/pack-model.sh qwen2.5:7b [bge-m3 ...]` pulls the models
+   with the same Ollama image and packs Ollama's model files into `monicomm-models-<names>.tar` + `.sha256`. Models
+   are interchangeable, so they don't ride along with every app release: pick one for the hardware (section 3,
+   "Models") and swap it with a new pack.
+4. **Transfer** the bundle and the model pack into the closed network (approved media/process).
+5. **Install**: `install-monicomm.sh` runs `docker load` and `docker compose up -d`; `load-model.sh` adds a model
+   pack to the `llm` volume (models already there stay) and lists the models. Then set `COMPOSE_PROFILES=llm` and
+   `MONICOMM_LLM_MODEL` in `.env`.
 
 Rules that keep this working:
 - Pin **every** version: base images by tag *and* digest, Python deps in a lock file, npm `package-lock.json` committed.
@@ -719,6 +726,7 @@ and a one-line entry in the decision log below.
 | 2026-11-25 | One Chat system prompt, `api/app/ai/prompts/chat_live.md` (the unused `chat_system.md` template was merged into it); enforcement stays in code, not in the prompt | PROPOSED |
 | 2026-11-25 | Dev-only exception to C1: `MONICOMM_LLM_PROVIDER=gemini` (Google AI Studio) for local development without a GPU. Works only with `MONICOMM_ENV=dev` set explicitly (default is `prod`), key only in the local `.env`, the Docker api can't reach it (internal network); ChatIAF sends it demo data only; default stays `ollama` | PROPOSED (needs team approval) |
 | 2026-11-26 | LDAP / Active Directory and SSO login (on top of `MONICOMM_AUTH_PROVIDER=local`). **LDAP** (`api/app/core/ldap_auth.py`, `ldap3`): service-account search + user bind, read-only; role from `memberOf` (admin group, technician group, else `*_DEFAULT_ROLE`; `none` = groups only; nested groups not followed). **SSO** (`api/app/core/sso.py`, `PyJWT[crypto]`): OpenID Connect code flow with PKCE, state cookie + nonce, ID token signature checked against the provider's JWKS (RSA/EC only), issuer, audience, expiry; role from the groups claim. SAML is not supported. A local account with the same name always wins. External users' sessions keep the role from sign in for 8 h. Settings from `.env` or the Admin page (`/api/v1/admin/auth/{ldap,sso}` with `/test`, saved in `MONICOMM_AUTH_SETTINGS_FILE`, mode 600, secrets write-only, **not encrypted**, like `.env`). Every LDAP/SSO address must be inside the closed network (`api/app/core/airgap.py`, plus `MONICOMM_INTERNAL_DOMAINS`). Reaching them needs the opt-in `docker-compose.directory.yml`, which gives the api a second, non-internal network: a change to the network boundary in section 3 | PROPOSED (needs team approval) |
+| 2026-12-02 | Local AI models ship as model packs apart from the app bundle (`deploy/offline/pack-model.sh` / `load-model.sh`, section 5): any Ollama model, packed with the same Ollama image the stack runs, loaded into the `llm` volume. The release bundle now carries the Ollama image (`WITH_LLM=1` in CD) but no weights | PROPOSED |
 | 2026-12-01 | CI gains an end-to-end job (real browser, demo data); CD publishes images to ghcr.io on every green `main` and an offline-bundle GitHub Release on version tags, gated by the `release` environment. Only the repository owner may merge into `main` (repository ruleset: restrict updates, bypass for the admin on pull requests; required CI checks) | PROPOSED |
 | 2026-12-01 | Internal RAG design (`plans/knowledge-rag/plan.md`): live state through read-only tools, history and background through a knowledge store (`knowledge_doc`: pgvector + full text + device/time filters) in the existing `db`; documents built from incidents, changes, daily device summaries, log patterns, reports and uploaded docs, embedded locally through `llm_client.embed` (bge-m3 recommended for Hebrew). Starts with moving events into Postgres (phase 0) and live history tools (phase 1) | PROPOSED (needs team review) |
 | 2026-11-30 | Admin page data sources: collectors are registered (allow-list by `collector_id`, health, access token) and the device list is managed in Monicomm; SNMP collectors pull it with their token over HTTPS (bearer token, not mTLS yet). No built-in syslog receiver or SNMP poller: Monicomm stays blocked from devices and holds no device credentials (decided with the user, 2026-11-30) | PROPOSED |
