@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { I18nProvider } from "../../i18n";
 import { AdminPage } from "./AdminPage";
 
@@ -10,16 +10,23 @@ const view = {
   gemini_model: "gemini-2.5-flash",
   key_source: "none",
   saved: false,
+  dev: true,
 };
+const prodView = { ...view, provider: "ollama", dev: false };
 let replies: Record<string, () => Response>;
+const route = (url: string, method = "GET") =>
+  url.endsWith("/test") ? "TEST" : url.endsWith("/models") ? "MODELS" : method;
 const fetchMock = vi.fn(async (url: string, init?: RequestInit) =>
-  replies[url.endsWith("/test") ? "TEST" : (init?.method ?? "GET")](),
+  replies[route(url, init?.method)](),
 );
 
 beforeEach(() => {
   localStorage.setItem("lang", "en");
   fetchMock.mockClear();
-  replies = { GET: () => json(view) };
+  replies = {
+    GET: () => json(view),
+    MODELS: () => json({ models: ["llama3:8b", "qwen2.5:7b"], error: null }),
+  };
   vi.stubGlobal("fetch", fetchMock);
 });
 afterEach(() => vi.unstubAllGlobals());
@@ -35,6 +42,10 @@ const typeKey = async () =>
   fireEvent.change(await screen.findByLabelText("API key"), { target: { value: " k-1 " } });
 const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
 const sent = () => JSON.parse(String(fetchMock.mock.lastCall?.[1]?.body));
+const sentTo = (kind: string) =>
+  fetchMock.mock.calls
+    .filter(([url, init]) => route(url, init?.method) === kind)
+    .map(([, init]) => JSON.parse(String(init?.body)));
 
 describe("AdminPage", () => {
   it("saves the key, hides it, and empties the field", async () => {
@@ -79,6 +90,56 @@ describe("AdminPage", () => {
     click("Delete saved settings");
     expect(await screen.findByText(/Using \.env/)).toBeInTheDocument();
     expect(screen.getByText("No key set")).toBeInTheDocument();
+  });
+
+  it("in production: the local model only, chosen from the models on the server", async () => {
+    replies.GET = () => json(prodView);
+    replies.PUT = () => json({ ...prodView, model: "llama3:8b", saved: true });
+    open();
+    expect(await screen.findByText(/Chat AI uses it right away/)).toBeInTheDocument();
+    expect(screen.queryByLabelText("AI provider")).toBeNull();
+    expect(screen.queryByLabelText("API key")).toBeNull();
+    expect(
+      await screen.findByText("2 models on this server. Choose one or type its name."),
+    ).toBeInTheDocument();
+    const model = screen.getByLabelText("Model");
+    const options = within(document.getElementById("admin-models")!).getAllByRole("option", {
+      hidden: true,
+    });
+    expect(options.map((o) => o.getAttribute("value"))).toEqual(["llama3:8b", "qwen2.5:7b"]);
+    expect(model).toHaveAttribute("list", "admin-models");
+    fireEvent.change(model, { target: { value: "llama3:8b" } });
+    click("Save");
+    expect(await screen.findByText(/Saved\. Chat AI/)).toBeInTheDocument();
+    expect(sentTo("PUT")[0]).toMatchObject({
+      provider: "ollama",
+      model: "llama3:8b",
+      api_key: null,
+    });
+  });
+
+  it("lists the models again for a new server address, and says when it can't", async () => {
+    replies.GET = () => json(prodView);
+    open();
+    await screen.findByText(/2 models on this server/);
+    replies.MODELS = () => json({ models: [], error: "unavailable" });
+    const url = screen.getByLabelText("Server address");
+    fireEvent.change(url, { target: { value: "http://ai.lab.internal:11434" } });
+    fireEvent.blur(url);
+    expect(
+      await screen.findByText("Could not list the models on this server."),
+    ).toBeInTheDocument();
+    expect(sentTo("MODELS").map((b) => b.base_url)).toEqual([
+      "http://llm:11434",
+      "http://ai.lab.internal:11434",
+    ]);
+  });
+
+  it("says when the server has no models yet", async () => {
+    replies.GET = () => json(prodView);
+    replies.MODELS = () => json({ models: [], error: null });
+    open();
+    expect(await screen.findByText(/no models yet/)).toBeInTheDocument();
   });
 
   it("tells a user without access to sign in", async () => {
