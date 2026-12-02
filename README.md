@@ -47,8 +47,18 @@ Nothing needs the internet at runtime.
 - A Linux VM for Monicomm with Docker Engine and Compose, on the closed network.
 - The two collector VMs, set up with [docs/runbooks/collector-servers-setup.md](docs/runbooks/collector-servers-setup.md).
 - Images: build them on a connected build machine (`docker compose build`), carry them in with `docker save` /
-  `docker load` or push them to your internal registry (PROJECT.md section 5). The local AI model's weights come the
-  same way.
+  `docker load` or push them to your internal registry (PROJECT.md section 5).
+- The local AI model: it ships apart from the app, as a model pack, so you can pick any Ollama model that fits your
+  hardware and swap it later without a new Monicomm release. On a connected machine:
+
+  ```bash
+  deploy/offline/pack-model.sh qwen2.5:7b      # the .env.example default; add bge-m3 later for the RAG plan
+  ```
+
+  Carry `deploy/offline/dist/models/monicomm-models-qwen2.5-7b.tar` and its `.sha256` in, then on the Monicomm VM:
+  `sudo ./load-model.sh monicomm-models-qwen2.5-7b.tar /srv/monicomm`. Set `COMPOSE_PROFILES=llm` and
+  `MONICOMM_LLM_MODEL` (the model's name, as `load-model.sh` lists it) in `.env`. To switch models, load another
+  pack and change `MONICOMM_LLM_MODEL`.
 
 ### 2. Configure
 
@@ -180,7 +190,8 @@ and run the API with `uv run --env-file ../.env uvicorn app.main:app --reload`. 
 
   CD builds the offline bundle and, once the owner approves, publishes it as a GitHub Release. Inside the closed
   network: `sha256sum -c monicomm-v1.0.0.sha256`, `cat monicomm-v1.0.0.tar.gz.part-* | tar -xzf -`, then
-  `sudo ./monicomm-v1.0.0/install-monicomm.sh /srv/monicomm`.
+  `sudo ./monicomm-v1.0.0/install-monicomm.sh /srv/monicomm`. The bundle carries the Ollama image but no model:
+  load a model pack with `load-model.sh` (setup guide, step 1).
 - Only the repository owner can merge into `main`; everyone else opens pull requests.
 
 ## Before you push

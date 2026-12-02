@@ -1,8 +1,8 @@
 # Monicomm CD. The closed network can't reach GitHub, so delivery ends in artifacts, not a deploy:
 #   - every merge to main: api and web images to GitHub's container registry (ghcr.io), tagged
 #     main and sha-<commit>, after CI passed on that commit
-#   - a version tag (v1.2.0): the images tagged v1.2.0, the offline bundle (images + compose files +
-#     checksums) and a GitHub Release with the bundle, once the owner approves the "release" environment
+#   - a version tag (v1.2.0): the images tagged v1.2.0, the offline bundle (images incl. Ollama + compose files +
+#     checksums; AI models ship apart, deploy/offline/pack-model.sh) and a GitHub Release with the bundle, once the owner approves the "release" environment
 # Install inside the closed network with deploy/offline/install-monicomm.sh (README, setup guide).
 name: CD
 
@@ -98,6 +98,8 @@ jobs:
         env:
           MONICOMM_IMAGE_PREFIX: ${{ env.IMAGE_PREFIX }}
           MONICOMM_VERSION: ${{ needs.images.outputs.version }}
+          # the Ollama image comes along; the models ship as separate packs (pack-model.sh)
+          WITH_LLM: "1"
         run: bash deploy/offline/build-monicomm-bundle.sh
       - uses: actions/upload-artifact@v6
         with:

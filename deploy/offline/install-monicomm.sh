@@ -34,3 +34,4 @@ echo "== starting Monicomm $version"
 cd "$DEST"
 docker compose up -d --no-build --pull never --wait
 docker compose ps
+echo "Local AI: load a model pack with ./load-model.sh monicomm-models-<name>.tar $DEST (README, setup guide step 1)"

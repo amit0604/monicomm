@@ -8,7 +8,7 @@
 #   MONICOMM_IMAGE_PREFIX  where the api and web images come from, e.g. ghcr.io/amit0604/monicomm
 #                          (empty = build them here)
 #   MONICOMM_VERSION       image tag and bundle name, e.g. v1.2.0
-#   WITH_LLM=1             also carry the Ollama image (models are added separately: PROJECT.md §5)
+#   WITH_LLM=1             also carry the Ollama image (the models come separately: pack-model.sh)
 set -euo pipefail
 
 ROOT="$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
@@ -18,11 +18,11 @@ DIST="$ROOT/deploy/offline/dist"
 NAME="monicomm-$VERSION"
 STAGE="$DIST/$NAME"
 
-# the image of a top-level service (two-space indent), not a depends_on entry of the same name
-image_of() { awk -v svc="$1" '$0 == "  " svc ":" {found=1} found && $1 == "image:" {print $2; exit}' "$ROOT/docker-compose.yml"; }
-DB_IMAGE="$(image_of db)"
-QUEUE_IMAGE="$(image_of queue)"
-LLM_IMAGE="$(image_of llm)"
+# shellcheck source=deploy/offline/lib.sh
+. "$ROOT/deploy/offline/lib.sh"
+DB_IMAGE="$(image_of "$ROOT/docker-compose.yml" db)"
+QUEUE_IMAGE="$(image_of "$ROOT/docker-compose.yml" queue)"
+LLM_IMAGE="$(image_of "$ROOT/docker-compose.yml" llm)"
 
 rm -rf "$STAGE" "$DIST/$NAME".*
 mkdir -p "$STAGE/images"
@@ -50,7 +50,7 @@ printf '%s\n' "${IMAGES[@]}" > "$STAGE/images/IMAGES"
 
 echo "== deployment files (no .env, no secrets)"
 cp "$ROOT"/docker-compose*.yml "$ROOT/.env.example" "$ROOT/README.md" "$STAGE/"
-cp "$ROOT/deploy/offline/install-monicomm.sh" "$STAGE/"
+cp "$ROOT/deploy/offline/install-monicomm.sh" "$ROOT/deploy/offline/load-model.sh" "$STAGE/"
 cat > "$STAGE/RELEASE" <<EOF
 version=$VERSION
 image_prefix=$PREFIX
