@@ -60,8 +60,8 @@ cp "$ROOT/docs/runbooks/collector-servers-setup.md" "$ROOT/docs/plans/syslog-snm
 
 echo "== checksums"
 (cd "$STAGE" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
-tar -C "$DIST" -cf "$DIST/$NAME.tar" "$NAME"
-(cd "$DIST" && sha256sum "$NAME.tar" > "$NAME.tar.sha256")
+# Relative archive name: GNU tar reads "C:/..." (Git Bash on Windows) as a remote host:path.
+(cd "$DIST" && tar -cf "$NAME.tar" "$NAME" && sha256sum "$NAME.tar" > "$NAME.tar.sha256")
 rm -rf "$STAGE"
 
 echo "done: $DIST/$NAME.tar"
