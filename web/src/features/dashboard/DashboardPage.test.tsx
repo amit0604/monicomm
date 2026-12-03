@@ -14,7 +14,24 @@ const device = {
   serial: null,
   site: null,
   last_poll_at: null,
+  reachable: false,
+  ping_ms: null,
+  ping_loss_pct: 100,
+  last_ping_at: new Date().toISOString(),
+  down_since: new Date(Date.now() - 5 * 60_000).toISOString(),
 };
+const slowFirewall = {
+  ...device,
+  id: "d2",
+  name: "DEMO-fw-1",
+  type: "firewall",
+  status: "warning",
+  reachable: true,
+  ping_ms: 250,
+  ping_loss_pct: 0,
+  down_since: null,
+};
+const notPinged = { ...slowFirewall, id: "d3", name: "DEMO-x-1", reachable: null, ping_ms: null };
 const event = {
   id: "e1",
   kind: "syslog",
@@ -40,12 +57,13 @@ function reply(url: string): unknown {
   if (url.includes("/devices/d1"))
     return {
       source: "demo",
+      ping_warn_ms: 200,
       device: { ...device, interfaces: [], metrics: noMetrics },
       events: [event],
     };
   if (url.includes("/devices")) {
-    const items = url.includes("q=zzz") ? [] : [device];
-    return { source: "demo", total: 1, vendors: ["Cisco"], items };
+    const items = url.includes("q=zzz") ? [] : [device, slowFirewall, notPinged];
+    return { source: "demo", total: 3, ping_warn_ms: 200, vendors: ["Cisco"], items };
   }
   return { source: "demo", total: 1, items: [event] };
 }
@@ -82,6 +100,25 @@ describe("DashboardPage", () => {
     expect(await screen.findByText("Device information")).toBeInTheDocument();
     expect(screen.getAllByText("No data")).toHaveLength(3);
     expect(screen.getByText("Unassigned")).toBeInTheDocument();
+  });
+
+  it("shows ping like the Pinger: round trip, slow as a warning, no answer and since when", async () => {
+    fireEvent.click(tab("Devices"));
+    const row = (name: string) =>
+      screen.getByRole("button", { name }).closest("tr") as HTMLTableRowElement;
+    await screen.findByRole("button", { name: "DEMO-sw-1" });
+    expect(row("DEMO-sw-1")).toHaveTextContent(/No answer\s*since 5 minutes ago/);
+    expect(within(row("DEMO-fw-1")).getByText("250 ms")).toBeInTheDocument();
+    expect(row("DEMO-fw-1").querySelector("[data-status='warning']")).not.toBeNull();
+    expect(row("DEMO-x-1")).toHaveTextContent("Not pinged");
+  });
+
+  it("shows packet loss, last ping and down since on the device page", async () => {
+    fireEvent.click(tab("Devices"));
+    fireEvent.click(await screen.findByRole("button", { name: "DEMO-sw-1" }));
+    expect(await screen.findByText("Packet loss")).toBeInTheDocument();
+    expect(screen.getByText("100%")).toBeInTheDocument();
+    expect(screen.getByText("Down since")).toBeInTheDocument();
   });
 
   it("opens the device list filtered from a status row", async () => {

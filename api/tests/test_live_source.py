@@ -335,3 +335,81 @@ def test_analyzer_model_view(monkeypatch):
         assert analyzer_service.for_model(live) is live
     finally:
         get_settings.cache_clear()
+
+
+# ICMP reachability (Telegraf ping rows from the SNMP collector)
+
+
+def ping(ip, name, t, ms=None, loss=0.0, code=0):
+    fields = {"result_code": code, "percent_packet_loss": loss, "packets_transmitted": 3}
+    if ms is not None:
+        fields["average_response_ms"] = ms
+    return rec(ip, name, "ping", fields, t=t)
+
+
+def system(ip, name, t):
+    return rec(ip, name, "snmp_system", {"sysUpTime": 100}, t=t)
+
+
+def test_ping_gives_latency_and_down_since():
+    lines = [
+        system(CISCO, "sw1", NOW - 30),
+        ping(CISCO, "sw1", NOW - 120, ms=3.0),
+        ping(CISCO, "sw1", NOW - 60, ms=4.5),
+        # A ping-only host that stopped answering two checks ago, after answering before.
+        ping("10.0.0.9", "printer", NOW - 300, ms=1.0),
+        ping("10.0.0.9", "printer", NOW - 180, ms=1.0),
+        ping("10.0.0.9", "printer", NOW - 120, loss=100.0, code=0),
+        ping("10.0.0.9", "printer", NOW - 60, loss=100.0, code=1),
+    ]
+    by_ip = {d.ip: d for d in live_snmp.build(lines, now=NOW)}
+    sw = by_ip[CISCO]
+    assert (sw.reachable, sw.ping_ms, sw.ping_loss_pct, sw.down_since) == (True, 4.5, 0.0, None)
+    printer = by_ip["10.0.0.9"]
+    assert printer.name == "printer" and not printer.snmp_seen
+    assert printer.reachable is False and printer.ping_ms is None
+    assert printer.down_since.timestamp() == NOW - 120
+    assert printer.last_ping_at.timestamp() == NOW - 60
+
+
+def test_a_ping_too_old_is_unknown_not_down():
+    (d,) = live_snmp.build([ping(CISCO, "sw1", NOW - 600, loss=100.0)], now=NOW)
+    assert d.reachable is None and d.down_since is None and d.last_ping_at is not None
+
+
+@pytest.mark.parametrize(
+    ("lines", "status"),
+    [
+        ([system(CISCO, "sw1", NOW), ping(CISCO, "sw1", NOW, ms=2.0)], "online"),
+        ([system(CISCO, "sw1", NOW), ping(CISCO, "sw1", NOW, ms=450.0)], "warning"),  # slow
+        ([ping(CISCO, "sw1", NOW, ms=2.0)], "online"),  # ping-only host
+        (
+            [system(CISCO, "sw1", NOW - 900), ping(CISCO, "sw1", NOW, ms=2.0)],
+            "warning",
+        ),  # SNMP gone
+        ([system(CISCO, "sw1", NOW - 900), ping(CISCO, "sw1", NOW, loss=100.0)], "offline"),
+        ([system(CISCO, "sw1", NOW - 900)], "offline"),  # no ping at all: as before
+    ],
+)
+def test_dashboard_status_from_snmp_and_ping(lines, status, monkeypatch):
+    from app.modules.dashboard import live as dashboard_live
+
+    monkeypatch.setattr(live_snmp, "_clock", lambda: NOW)
+    (d,) = live_snmp.build(lines, now=NOW)
+    assert dashboard_live.status(d) == status
+    assert dashboard_live.to_device(d).status == status
+
+
+def test_device_list_carries_the_ping_warn_threshold(monkeypatch):
+    monkeypatch.setenv("MONICOMM_PING_WARN_MS", "150")
+    get_settings.cache_clear()
+    try:
+        from app.modules.dashboard import service
+
+        assert service.list_devices(DemoSource()).ping_warn_ms == 150
+        slow = [d for d in DemoSource().devices() if d.ping_ms and d.ping_ms >= 200]
+        down = [d for d in DemoSource().devices() if d.reachable is False]
+        assert slow and all(d.status == "warning" for d in slow)
+        assert down and all(d.down_since and d.down_since <= d.last_ping_at for d in down)
+    finally:
+        get_settings.cache_clear()

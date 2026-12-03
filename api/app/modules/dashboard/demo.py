@@ -140,6 +140,23 @@ def _unreachable(status: DeviceStatus) -> bool:
     return status in POLL_AGE_MINUTES
 
 
+def _ping(i: int, row: Row) -> dict:
+    """Ping fields as the collector would report them: down devices since their last poll."""
+    if row.type == "unknown":
+        return {}  # not in the ping list
+    if _unreachable(row.status):
+        down = POLL_AGE_MINUTES[row.status]
+        return {
+            "reachable": False,
+            "ping_loss_pct": 100.0,
+            "last_ping_at": _ago(0.4),
+            "down_since": _ago(down - 1),
+        }
+    slow = row.status == "warning" and row.type == "firewall"
+    ms = 240.0 + round(_noise(i, 7) * 60) if slow else round(0.4 + _noise(i, 6) * 18, 1)
+    return {"reachable": True, "ping_ms": ms, "ping_loss_pct": 0.0, "last_ping_at": _ago(0.4)}
+
+
 def _device(i: int, row: Row) -> Device:
     return Device(
         id=_id(i),
@@ -153,6 +170,7 @@ def _device(i: int, row: Row) -> Device:
         serial=f"DEMO{1000 + i * 37}" if row.model else None,
         site=row.site,
         last_poll_at=_ago(POLL_AGE_MINUTES.get(row.status, 0.5)),
+        **_ping(i, row),
     )
 
 

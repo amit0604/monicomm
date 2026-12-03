@@ -3,6 +3,7 @@
 from datetime import UTC, datetime
 
 from app.core import data_sources
+from app.core.config import get_settings
 from app.modules.dashboard.demo import DemoSource
 from app.modules.dashboard.live import CombinedSource, LiveSource
 from app.modules.dashboard.models import (
@@ -75,7 +76,13 @@ def list_devices(
         and (not q or _matches(q, d.name, d.ip, d.vendor, d.model))
     ]
     vendors = sorted({d.vendor for d in devices if d.vendor})
-    return DeviceList(source=source.source, total=len(devices), vendors=vendors, items=items)
+    return DeviceList(
+        source=source.source,
+        total=len(devices),
+        ping_warn_ms=get_settings().ping_warn_ms,
+        vendors=vendors,
+        items=items,
+    )
 
 
 def device_view(source: DataSource, device_id: str) -> DeviceView | None:
@@ -84,7 +91,10 @@ def device_view(source: DataSource, device_id: str) -> DeviceView | None:
         return None
     events = [e for e in source.events() if e.device_id == device_id]
     return DeviceView(
-        source=source.source, device=device, events=newest_first(events)[:DEVICE_EVENTS]
+        source=source.source,
+        ping_warn_ms=get_settings().ping_warn_ms,
+        device=device,
+        events=newest_first(events)[:DEVICE_EVENTS],
     )
 
 
