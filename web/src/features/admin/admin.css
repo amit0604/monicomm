@@ -2,7 +2,6 @@
 
 .admin {
   max-width: 720px;
-  padding: var(--space-4);
 }
 
 .admin__form,
@@ -32,6 +31,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
+  align-items: center;
 }
 
 .admin__list {
@@ -67,34 +67,6 @@
 }
 
 /* Tabs: Access and AI / Data sources / MCP */
-.admin__tabs {
-  display: flex;
-  gap: var(--space-1);
-  padding: var(--space-4) var(--space-4) 0;
-  border-block-end: 1px solid var(--border);
-}
-
-.admin__tab {
-  padding: var(--space-2) var(--space-3);
-  border: 0;
-  border-block-end: 2px solid transparent;
-  background: transparent;
-  color: var(--text-muted);
-  font-size: var(--text-base);
-  line-height: var(--leading-base);
-  font-weight: var(--weight-semibold);
-  cursor: pointer;
-}
-
-.admin__tab[aria-selected="true"] {
-  color: var(--text);
-  border-block-end-color: var(--primary);
-}
-
-.admin__tab:hover {
-  color: var(--text);
-}
-
 .admin--wide,
 .admin:has(.admin__table) {
   max-width: 960px;

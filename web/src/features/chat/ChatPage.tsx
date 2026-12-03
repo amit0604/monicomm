@@ -9,11 +9,14 @@ import {
 } from "lucide-react";
 import { useMemo } from "react";
 import { toast } from "sonner";
-import { Button, EmptyState, Tag } from "../../components/ui";
+import { Button, EmptyState, StatusPill, Tag } from "../../components/ui";
 import { useI18n } from "../../i18n";
+import { useSession } from "../auth/session";
 import { createBackend, SUGGESTIONS } from "./backend";
 import type { ChatBackend } from "./backend";
+import { ChatHistory } from "./ChatHistory";
 import { Composer } from "./Composer";
+import { useChatMemory } from "./memory";
 import { MessageList } from "./MessageList";
 import { useChat } from "./useChat";
 import "./chat.css";
@@ -22,6 +25,8 @@ export function ChatPage({ backend: injected }: { backend?: ChatBackend }) {
   const { t } = useI18n();
   const backend = useMemo(() => injected ?? createBackend(t), [injected, t]);
   const chat = useChat(backend);
+  // Chat memory needs a signed-in user: with login off there is nobody to remember a chat for.
+  const memory = useChatMemory(chat, useSession() !== null);
 
   const handlers = useMemo(
     () => ({
@@ -45,7 +50,7 @@ export function ChatPage({ backend: injected }: { backend?: ChatBackend }) {
   );
 
   return (
-    <div className="chat">
+    <div className="glass chat">
       <header className="chat__header">
         <span className="chat__avatar" aria-hidden="true">
           <Bot size={20} />
@@ -83,7 +88,15 @@ export function ChatPage({ backend: injected }: { backend?: ChatBackend }) {
             </Tag>
           </li>
         </ul>
-        <Button variant="ghost" onClick={chat.reset} disabled={chat.messages.length === 0}>
+        {memory.enabled && memory.failed && (
+          <StatusPill status="warning" label={t("chat.history.notSaved")} />
+        )}
+        {memory.enabled && <ChatHistory memory={memory} disabled={chat.busy} />}
+        <Button
+          variant="ghost"
+          onClick={memory.enabled ? memory.startNew : chat.reset}
+          disabled={chat.messages.length === 0}
+        >
           <MessageSquarePlus size={16} aria-hidden="true" />
           {t("chat.newChat")}
         </Button>

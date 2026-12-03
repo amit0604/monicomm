@@ -8,9 +8,10 @@ export interface LLMView {
   gemini_model: string;
   key_source: "none" | "env" | "saved";
   saved: boolean;
+  dev: boolean; // Gemini and its key can be chosen (developer machines only)
 }
 
-export interface LLMForm extends Omit<LLMView, "key_source" | "saved"> {
+export interface LLMForm extends Omit<LLMView, "key_source" | "saved" | "dev"> {
   api_key: string | null; // null = keep the current key
 }
 
@@ -88,6 +89,8 @@ export const llmApi = {
   save: (form: LLMForm) => call<LLMView>("PUT", LLM, form),
   reset: () => call<LLMView>("DELETE", LLM),
   test: (form: LLMForm) => call<CheckResult>("POST", `${LLM}/test`, form),
+  models: (base_url: string) =>
+    call<{ models: string[]; error: "unavailable" | null }>("POST", `${LLM}/models`, { base_url }),
 };
 
 // Login methods (LDAP, SSO). The view holds every setting except the secret.

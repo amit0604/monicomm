@@ -20,6 +20,7 @@ __all__ = [
     "LLMUnavailable",
     "chat",
     "chat_with_tools",
+    "list_models",
     "model_name",
     "validate_llm_url",
 ]
@@ -59,6 +60,18 @@ async def chat(messages: list[dict], settings: Settings | None = None) -> str:
     if settings.llm_provider != "ollama":
         raise LLMUnavailable(f"Unknown LLM provider {settings.llm_provider!r}")
     return (await _ollama(messages, settings))["content"]
+
+
+async def list_models(base_url: str) -> list[str]:
+    """The models an Ollama server has, for the Admin page to choose from."""
+    url = f"{validate_llm_url(base_url).rstrip('/')}/api/tags"  # guard runs before any request
+    try:
+        async with httpx.AsyncClient(timeout=10) as client:
+            resp = await client.get(url)
+            resp.raise_for_status()
+            return sorted(str(m["name"]) for m in resp.json()["models"])
+    except (httpx.HTTPError, KeyError, TypeError, ValueError) as e:
+        raise LLMUnavailable(f"Listing models failed: {type(e).__name__}") from e
 
 
 async def chat_with_tools(messages: list[dict], tools: list[dict]) -> dict:

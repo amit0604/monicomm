@@ -19,7 +19,8 @@ body {
   font-size: var(--text-base);
   line-height: var(--leading-base);
   color: var(--text);
-  background: var(--bg);
+  background: var(--backdrop);
+  background-attachment: fixed;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -64,12 +65,27 @@ select {
   white-space: nowrap;
 }
 
+/* Glass pane: the one look for panels, cards and the shell. Use the .glass class (or a .panel)
+   instead of giving a feature its own translucent background. */
+.glass,
 .panel {
-  padding: var(--space-4);
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-1);
+  background: var(--glass-fill);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--glass-edge), var(--glass-shadow);
+  backdrop-filter: var(--glass-blur);
+}
+
+.panel {
+  padding: var(--space-5);
+}
+
+/* A page's top-level stack: sections with the same gap on every page */
+.page {
+  display: grid;
+  gap: var(--page-gap);
+  align-content: start;
+  min-width: 0;
 }
 
 .status-pill {

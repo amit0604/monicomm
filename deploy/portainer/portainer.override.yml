@@ -1,0 +1,13 @@
+# What changes for Portainer, applied last by make-stack.sh on top of
+# docker-compose.yml + docker-compose.traefik.yml + docker-compose.directory.yml:
+#   - no build: the images come from docker load (release bundle) or the registry
+#   - the api reads the stack's environment variables from stack.env, the file Portainer writes them to
+#   - llm starts with the stack (no profile)
+services:
+  web:
+    build: !reset null
+  api:
+    build: !reset null
+    env_file: !override [stack.env]
+  llm:
+    profiles: !reset []
