@@ -71,6 +71,10 @@ services:
         target: /data/analyzer
         type: volume
         volume: {}
+      - source: chat-data
+        target: /data/chat
+        type: volume
+        volume: {}
   db:
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-monicomm}
@@ -158,6 +162,7 @@ services:
 volumes:
   analyzer-data: {}
   auth-data: {}
+  chat-data: {}
   config-data: {}
   db-data: {}
   investigator-data: {}

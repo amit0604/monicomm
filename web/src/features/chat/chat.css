@@ -791,3 +791,78 @@
   height: 40px;
   border-radius: var(--radius-pill);
 }
+
+/* Chat memory: the signed-in user's saved conversations, a menu under the History button */
+.chat-history {
+  position: relative;
+}
+
+.chat-history__panel {
+  position: absolute;
+  inset-block-start: calc(100% + var(--space-2));
+  inset-inline-end: 0;
+  z-index: 10;
+  width: min(360px, 80vw);
+  max-height: 420px;
+  padding: var(--space-2);
+  overflow-y: auto;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-2);
+}
+
+.chat-history__empty {
+  padding: var(--space-3);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+
+.chat-history__list {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chat-history__item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.chat-history__open {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  text-align: start;
+  cursor: pointer;
+}
+
+.chat-history__open:hover {
+  background: var(--surface-2);
+}
+
+.chat-history__open[aria-current="true"] {
+  background: var(--primary-soft);
+}
+
+.chat-history__title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  font-weight: var(--weight-semibold);
+}
+
+.chat-history__when {
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
+}

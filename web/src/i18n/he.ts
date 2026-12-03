@@ -3,6 +3,10 @@ import type { Messages } from "./en";
 // Hebrew UI strings. Keys missing here fall back to English (module names stay in English).
 export const he: Partial<Messages> = {
   "topbar.language": "English",
+  "chat.history": "שיחות",
+  "chat.history.empty": "אין עדיין שיחות שמורות. השיחות שלך נשמרות כאן, רק בשבילך.",
+  "chat.history.delete": 'מחיקת "{title}"',
+  "chat.history.notSaved": "לא נשמר",
   "dash.sections": "חלקי לוח הבקרה",
   "dash.overview": "סקירה",
   "dash.devices": "מכשירים",

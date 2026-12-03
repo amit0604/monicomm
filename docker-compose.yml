@@ -48,6 +48,7 @@ services:
       - config-data:/data/config   # Admin page: collectors, devices, MCP servers and tokens
       - investigator-data:/data/investigator
       - analyzer-data:/data/analyzer   # change impact reports (MONICOMM_ANALYZER_DATA_DIR)
+      - chat-data:/data/chat   # each user's saved conversations (MONICOMM_CHAT_DATA_DIR)
       # Incident Investigator input: the collectors' dev-ingest directory, read-only.
       # Uncomment and set MONICOMM_INVESTIGATOR_INGEST_DIR=/ingest in .env:
       # - ./dev-ingest:/ingest:ro
@@ -103,3 +104,4 @@ volumes:
   analyzer-data: {}
   auth-data: {}
   config-data: {}
+  chat-data: {}
