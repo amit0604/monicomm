@@ -63,6 +63,7 @@ class Settings(BaseSettings):
     investigator_poll_s: float = 5.0
     link_util_warn: float = 0.8  # link load warning (Analyzer, Investigator, Mapper); critical 1.0
     analyzer_data_dir: str = "/data/analyzer"
+    chat_data_dir: str = "/data/chat"  # each signed-in user's saved conversations (chat memory)
     investigator_ref_bw_mbps: float = 100000.0  # estimated link cost = ref_bw / ifHighSpeed
 
 
