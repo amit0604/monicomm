@@ -55,7 +55,7 @@ beforeEach(() => {
   vi.stubGlobal("fetch", fetchMock);
 });
 afterEach(() => {
-  vi.useRealTimers();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
@@ -107,13 +107,23 @@ describe("Notifications", () => {
   });
 
   it("toasts a critical alert that opens while the app is open, not the ones already open", async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
+    // Catch the 30-second refresh and run it by hand (fake timers hang this test on Linux CI).
+    const refreshes: Array<() => void> = [];
+    const realSetInterval = globalThis.setInterval;
+    vi.spyOn(globalThis, "setInterval").mockImplementation(((fn: () => void, ms?: number) => {
+      if (ms === 30_000) {
+        refreshes.push(fn);
+        return 0 as unknown as ReturnType<typeof setInterval>;
+      }
+      return realSetInterval(fn, ms);
+    }) as typeof setInterval);
     renderBell();
     await screen.findByRole("button", { name: "Alerts: 2 new" });
     expect(toast.error).not.toHaveBeenCalled();
+    expect(refreshes).toHaveLength(1);
 
     alerts = [down, hot, portDown];
-    await act(() => vi.advanceTimersByTimeAsync(30_000));
+    act(() => refreshes[0]());
     await screen.findByRole("button", { name: "Alerts: 3 new" });
     expect(toast.error).toHaveBeenCalledTimes(1);
     expect(toast.error).toHaveBeenCalledWith(
