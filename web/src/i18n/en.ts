@@ -312,6 +312,11 @@ export const en = {
   "admin.title": "Chat AI connection",
   "admin.dev":
     "Development only. The key is kept in a local file on the server and is not encrypted.",
+  "admin.prod":
+    "The local model Chat AI uses. Saved on the server; Chat AI uses it right away. Add models with model packs (load-model.sh).",
+  "admin.models_found": "{n} models on this server. Choose one or type its name.",
+  "admin.models_none": "This server has no models yet. Load a model pack first.",
+  "admin.models_error": "Could not list the models on this server.",
   "admin.provider": "AI provider",
   "admin.gemini": "Google Gemini (development only)",
   "admin.ollama": "Local model (Ollama)",
@@ -340,7 +345,7 @@ export const en = {
   "admin.error.unavailable": "The model could not be reached.",
   "admin.error.external_url": "The address must be inside the closed network.",
   "admin.error.invalid": "One of the values is not valid.",
-  "admin.error.dev_only": "The AI connection can be changed here only in development.",
+  "admin.error.dev_only": "Google Gemini and API keys can be used only in development.",
   "admin.error.access": "Sign in as an admin to use this page.",
   "admin.error.failed": "The request failed. Try again.",
   "account.title": "Account",

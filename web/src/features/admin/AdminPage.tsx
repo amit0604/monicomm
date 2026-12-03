@@ -13,18 +13,45 @@ const KEY_LABEL: Record<LLMView["key_source"], MessageKey> = {
   saved: "admin.key_saved",
 };
 
+interface Models {
+  names: string[];
+  error: boolean;
+}
+
 export function AdminPage() {
   const { t } = useI18n();
   const [view, setView] = useState<LLMView | null>(null);
   const [loadError, setLoadError] = useState<MessageKey | null>(null);
   const [apiKey, setApiKey] = useState("");
+  // the Ollama server whose models are listed: the saved one, then whatever address was typed
+  const [modelsAt, setModelsAt] = useState("");
+  const [models, setModels] = useState<Models | null>(null);
   const { busy, notice, setNotice, run } = useAction<"test" | "save" | "reset">();
 
   const load = useCallback(() => {
     setLoadError(null);
-    llmApi.read().then(setView, (e: unknown) => setLoadError(errorKey(e)));
+    llmApi.read().then(
+      (v) => {
+        setView(v);
+        setModelsAt(v.base_url);
+      },
+      (e: unknown) => setLoadError(errorKey(e)),
+    );
   }, []);
   useEffect(load, [load]);
+
+  useEffect(() => {
+    if (!modelsAt) return;
+    let current = true;
+    setModels(null);
+    llmApi.models(modelsAt).then(
+      ({ models: names, error }) => current && setModels({ names, error: error !== null }),
+      () => current && setModels({ names: [], error: true }),
+    );
+    return () => {
+      current = false;
+    };
+  }, [modelsAt]);
 
   if (loadError)
     return <ErrorState message={t(loadError)} onRetry={load} retryLabel={t("dash.retry")} />;
@@ -81,21 +108,23 @@ export function AdminPage() {
         }
       >
         <form className="admin__form" onSubmit={save}>
-          <p className="muted">{t("admin.dev")}</p>
+          <p className="muted">{t(view.dev ? "admin.dev" : "admin.prod")}</p>
           {import.meta.env.VITE_CHAT_BACKEND !== "api" && <p>{t("admin.mock")}</p>}
           {/* Locked while a request runs, so what is on screen is what was sent. */}
           <fieldset className="admin__fields" disabled={busy !== null}>
-            <label className="field">
-              {t("admin.provider")}
-              <select
-                className="admin__control"
-                value={view.provider}
-                onChange={(e) => change({ provider: e.target.value as LLMView["provider"] })}
-              >
-                <option value="gemini">{t("admin.gemini")}</option>
-                <option value="ollama">{t("admin.ollama")}</option>
-              </select>
-            </label>
+            {view.dev && (
+              <label className="field">
+                {t("admin.provider")}
+                <select
+                  className="admin__control"
+                  value={view.provider}
+                  onChange={(e) => change({ provider: e.target.value as LLMView["provider"] })}
+                >
+                  <option value="gemini">{t("admin.gemini")}</option>
+                  <option value="ollama">{t("admin.ollama")}</option>
+                </select>
+              </label>
+            )}
             {gemini ? (
               <label className="field">
                 {t("admin.key")}
@@ -125,6 +154,7 @@ export function AdminPage() {
                   maxLength={300}
                   value={view.base_url}
                   onChange={(e) => change({ base_url: e.target.value })}
+                  onBlur={() => setModelsAt(view.base_url.trim())}
                 />
               </label>
             )}
@@ -135,12 +165,30 @@ export function AdminPage() {
                 dir="ltr"
                 required
                 maxLength={100}
+                list={gemini ? undefined : "admin-models"}
+                aria-describedby={gemini ? undefined : "admin-models-hint"}
                 value={gemini ? view.gemini_model : view.model}
                 onChange={(e) =>
                   change(gemini ? { gemini_model: e.target.value } : { model: e.target.value })
                 }
               />
             </label>
+            {!gemini && models && (
+              <>
+                <datalist id="admin-models">
+                  {models.names.map((name) => (
+                    <option key={name} value={name} />
+                  ))}
+                </datalist>
+                <p id="admin-models-hint" className="muted">
+                  {models.error
+                    ? t("admin.models_error")
+                    : models.names.length
+                      ? t("admin.models_found", { n: models.names.length })
+                      : t("admin.models_none")}
+                </p>
+              </>
+            )}
             <div className="admin__actions">
               <Button variant="primary" type="submit">
                 <Save size={16} aria-hidden="true" />

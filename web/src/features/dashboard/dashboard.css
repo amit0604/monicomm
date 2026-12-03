@@ -1,6 +1,6 @@
 .dash {
   display: grid;
-  gap: var(--space-4);
+  gap: var(--page-gap);
 }
 
 .dash__bar {
@@ -18,8 +18,8 @@
 
 .dash__columns {
   display: grid;
-  grid-template-columns: 7fr 5fr;
-  gap: var(--space-4);
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  gap: var(--page-gap);
 }
 
 .push {
@@ -54,28 +54,6 @@
   --tone: var(--accent-strong);
 }
 
-.tabs {
-  display: flex;
-  gap: var(--space-1);
-  border-block-end: 1px solid var(--border);
-}
-
-.tabs__item {
-  padding: var(--space-2) var(--space-4);
-  font: inherit;
-  color: var(--text-muted);
-  cursor: pointer;
-  background: none;
-  border: 0;
-  border-block-end: 3px solid transparent;
-}
-
-.tabs__item[aria-current="page"] {
-  font-weight: var(--weight-semibold);
-  color: var(--text);
-  border-block-end-color: var(--accent-dashboard);
-}
-
 .demo-badge {
   display: inline-flex;
   gap: var(--space-2);
@@ -100,22 +78,35 @@
 .tiles {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--space-4);
+  gap: var(--page-gap);
 }
 
 .tile {
   display: grid;
   gap: var(--space-1);
-  padding: var(--space-4);
+  position: relative;
+  padding: var(--space-5);
   font: inherit;
   color: var(--text);
   text-align: start;
   cursor: pointer;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-block-start: 3px solid var(--tone);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-1);
+  overflow: hidden;
+  transition: background-color var(--motion-fast);
+}
+
+/* The tile's tone: a short bar along the top edge, inside the rounded corner */
+.tile::before {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: var(--space-5);
+  height: 3px;
+  content: "";
+  background: var(--tone);
+  border-radius: 0 0 var(--radius-pill) var(--radius-pill);
+}
+
+.tile:hover {
+  background: var(--glass-fill-strong);
 }
 
 .tile__value {

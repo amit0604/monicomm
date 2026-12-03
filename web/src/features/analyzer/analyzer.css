@@ -3,13 +3,13 @@
 .analyzer {
   display: grid;
   grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
-  gap: var(--space-4);
+  gap: var(--page-gap);
   align-items: start;
 }
 
 .analyzer__main {
   display: grid;
-  gap: var(--space-4);
+  gap: var(--page-gap);
 }
 
 .analyzer__form {
