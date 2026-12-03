@@ -20,17 +20,29 @@ export function SideNav({
   const { t } = useI18n();
   const isAdmin = useSession()?.role === "admin";
   const ToggleIcon = collapsed ? PanelLeftOpen : PanelLeftClose;
+  const toggle = (
+    <button
+      type="button"
+      className="sidenav__toggle"
+      onClick={onToggle}
+      aria-label={collapsed ? t("nav.expand") : t("nav.collapse")}
+      title={collapsed ? t("nav.expand") : t("nav.collapse")}
+    >
+      <ToggleIcon size={20} aria-hidden="true" className="flip-rtl" />
+    </button>
+  );
 
   return (
     <aside className={collapsed ? "sidenav sidenav--collapsed" : "sidenav"}>
-      <nav className="sidenav__nav" aria-label="Modules">
-        <div className="sidenav__brand">
-          <span className="sidenav__logo" aria-hidden="true">
-            <Radar size={20} />
-          </span>
-          {!collapsed && <span className="sidenav__name">{t("app.name")}</span>}
-        </div>
+      <div className="sidenav__brand">
+        <span className="sidenav__logo" aria-hidden="true">
+          <Radar size={20} />
+        </span>
+        {!collapsed && <span className="sidenav__name">{t("app.name")}</span>}
+        {!collapsed && toggle}
+      </div>
 
+      <nav className="sidenav__nav" aria-label="Modules">
         <ul className="sidenav__list">
           {MODULE_LIST.map(({ id, label, icon: Icon }) => (
             <li key={id}>
@@ -75,14 +87,7 @@ export function SideNav({
 
       <div className="sidenav__footer">
         <Account collapsed={collapsed} />
-        <button
-          type="button"
-          className="sidenav__toggle"
-          onClick={onToggle}
-          aria-label={collapsed ? t("nav.expand") : t("nav.collapse")}
-        >
-          <ToggleIcon size={20} aria-hidden="true" className="flip-rtl" />
-        </button>
+        {collapsed && toggle}
       </div>
     </aside>
   );

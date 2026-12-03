@@ -1,8 +1,9 @@
-import { Bell, Languages, Moon, Sun } from "lucide-react";
+import { Languages, Moon, Sun } from "lucide-react";
 import { useI18n } from "../../i18n";
 import type { MessageKey } from "../../i18n/en";
 import { Button } from "../ui";
 import type { Theme } from "../../lib/theme";
+import { Notifications } from "./Notifications";
 
 const RANGES: MessageKey[] = ["time.15m", "time.1h", "time.6h", "time.24h", "time.7d"];
 
@@ -49,9 +50,7 @@ export function TopBar({
             <Moon size={16} aria-hidden="true" />
           )}
         </Button>
-        <Button variant="ghost" iconOnly aria-label={t("topbar.alerts")} title={t("topbar.alerts")}>
-          <Bell size={16} aria-hidden="true" />
-        </Button>
+        <Notifications />
       </div>
     </header>
   );
