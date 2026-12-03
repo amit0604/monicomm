@@ -89,6 +89,15 @@ const tab = (name: string) =>
   });
 
 describe("DashboardPage", () => {
+  it("opens the device an alert link points to (#/dashboard/device/<id>)", async () => {
+    window.location.hash = "/dashboard/device/d1";
+    expect(await screen.findByText("Device information")).toBeInTheDocument();
+    // Back to the list drops the device from the address, so the same link works again.
+    fireEvent.click(tab("Devices"));
+    expect(window.location.hash).toBe("#/dashboard");
+    expect(await screen.findByRole("button", { name: "DEMO-sw-1" })).toBeInTheDocument();
+  });
+
   it("labels demo data and shows the counts", async () => {
     expect(await screen.findByText("DEMO")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Total devices/ })).toHaveTextContent("1");

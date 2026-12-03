@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useText } from "./text";
 import { DeviceDetail } from "./DeviceDetail";
 import { Devices } from "./Devices";
@@ -14,9 +14,39 @@ export type View =
 
 const TABS = ["overview", "devices", "events"] as const;
 
+/** #/dashboard/device/<id> opens a device (the top bar's alert list links there). */
+function deviceFromHash(): string | null {
+  const m = /^#\/?dashboard\/device\/([^/]+)$/.exec(window.location.hash);
+  if (!m) return null;
+  try {
+    return decodeURIComponent(m[1]);
+  } catch {
+    return null;
+  }
+}
+
 export function DashboardPage() {
   const { t } = useText();
-  const [view, setView] = useState<View>({ tab: "overview" });
+  const [view, setView] = useState<View>(() => {
+    const id = deviceFromHash();
+    return id ? { tab: "device", id } : { tab: "overview" };
+  });
+
+  useEffect(() => {
+    const onHash = () => {
+      const id = deviceFromHash();
+      if (id) setView({ tab: "device", id });
+    };
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
+
+  // Leaving the device drops it from the URL, so the same alert link works again.
+  useEffect(() => {
+    if (view.tab !== "device" && deviceFromHash()) {
+      history.replaceState(null, "", "#/dashboard");
+    }
+  }, [view]);
   const openDevice = (id: string) => setView({ tab: "device", id });
   const active = view.tab === "device" ? "devices" : view.tab;
 

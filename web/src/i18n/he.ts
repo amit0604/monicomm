@@ -3,6 +3,14 @@ import type { Messages } from "./en";
 // Hebrew UI strings. Keys missing here fall back to English (module names stay in English).
 export const he: Partial<Messages> = {
   "topbar.language": "English",
+  "topbar.alerts": "התראות",
+  "notify.title": "התראות פתוחות",
+  "notify.count": "{n} פתוחות",
+  "notify.label_new": "התראות: {n} חדשות",
+  "notify.loading": "טוען התראות…",
+  "notify.error": "לא ניתן לטעון התראות מלוח הבקרה כרגע.",
+  "notify.view_dashboard": "הצג הכול בלוח הבקרה",
+  "notify.open": "פתח",
   "chat.history": "שיחות",
   "chat.history.empty": "אין עדיין שיחות שמורות. השיחות שלך נשמרות כאן, רק בשבילך.",
   "chat.history.delete": 'מחיקת "{title}"',

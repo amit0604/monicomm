@@ -146,12 +146,19 @@
 .sidenav__toggle {
   display: grid;
   place-items: center;
+  flex: none;
   height: 40px;
   border: 0;
   border-radius: var(--radius-md);
   background: transparent;
   color: var(--text-muted);
   cursor: pointer;
+}
+
+.sidenav__brand .sidenav__toggle {
+  width: 32px;
+  height: 32px;
+  margin-inline-start: auto;
 }
 
 .sidenav__toggle:hover {
@@ -161,6 +168,9 @@
 
 /* Top bar */
 .topbar {
+  /* Above the page: the alerts popover opens from here, and the blur makes a stacking context. */
+  position: relative;
+  z-index: 10;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -256,4 +266,127 @@
 /* Icons with a direction (arrows, panel toggles) mirror in RTL. */
 [dir="rtl"] .flip-rtl {
   transform: scaleX(-1);
+}
+
+/* Notifications: the bell's badge and its list of open alerts */
+.notify {
+  position: relative;
+}
+
+.notify__bell {
+  position: relative;
+}
+
+.notify__badge {
+  position: absolute;
+  inset-block-start: calc(-1 * var(--space-1));
+  inset-inline-end: calc(-1 * var(--space-1));
+  min-width: 18px;
+  padding-inline: var(--space-1);
+  border: 1px solid var(--critical-strong);
+  border-radius: var(--radius-pill);
+  background: var(--critical-soft);
+  color: var(--critical-strong);
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
+  font-weight: var(--weight-semibold);
+  text-align: center;
+}
+
+.notify__panel {
+  position: absolute;
+  inset-block-start: calc(100% + var(--space-2));
+  inset-inline-end: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  width: min(420px, calc(100vw - 2 * var(--gutter)));
+  max-height: min(520px, 70vh);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-lg);
+  background: var(--glass-fill-strong);
+  box-shadow: var(--glass-edge), var(--shadow-2);
+  backdrop-filter: var(--glass-blur);
+}
+
+.notify__head,
+.notify__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+}
+
+.notify__head {
+  border-block-end: 1px solid var(--border);
+}
+
+.notify__foot {
+  border-block-start: 1px solid var(--border);
+}
+
+.notify__title {
+  font-size: var(--text-md);
+  line-height: var(--leading-md);
+  font-weight: var(--weight-semibold);
+}
+
+.notify__empty {
+  padding: var(--space-4);
+  color: var(--text-muted);
+}
+
+.notify__list {
+  flex: 1;
+  padding: 0;
+  margin: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.notify__item {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  width: 100%;
+  padding: var(--space-2) var(--space-4);
+  font: inherit;
+  color: var(--text);
+  text-align: start;
+  cursor: pointer;
+  background: none;
+  border: 0;
+  border-block-end: 1px solid var(--border);
+}
+
+.notify__item:hover,
+.notify__item:focus-visible {
+  background: var(--glass-hover);
+}
+
+.notify__text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  justify-items: start;
+  overflow-wrap: anywhere;
+}
+
+.notify__time {
+  white-space: nowrap;
+}
+
+.notify__link {
+  padding: 0;
+  font: inherit;
+  font-weight: var(--weight-semibold);
+  color: var(--primary);
+  cursor: pointer;
+  background: none;
+  border: 0;
+}
+
+.notify__link:hover {
+  text-decoration: underline;
 }

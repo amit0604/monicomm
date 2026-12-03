@@ -1,9 +1,5 @@
 /* Admin page layout. Tokens only (see styles/tokens.css). */
 
-.admin {
-  max-width: 720px;
-}
-
 .admin__form,
 .admin__fields {
   display: grid;
@@ -64,12 +60,6 @@
   overflow-wrap: anywhere;
   font-size: var(--text-sm);
   line-height: var(--leading-sm);
-}
-
-/* Tabs: Access and AI / Data sources / MCP */
-.admin--wide,
-.admin:has(.admin__table) {
-  max-width: 960px;
 }
 
 .admin__table {
