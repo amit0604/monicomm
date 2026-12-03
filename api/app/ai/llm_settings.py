@@ -1,8 +1,9 @@
 """The model connection: .env values, plus what an admin saved on the Admin page.
 
-DEV-ONLY (PROJECT.md decision log): the saved values, including the API key, are in a local
-git-ignored file that is not encrypted, like .env. The file is ignored unless MONICOMM_ENV=dev and
-login is on.
+Saved in MONICOMM_LLM_SETTINGS_FILE (mode 600), used only while login is on (an admin made them).
+In every environment an admin can set the local model's address and name: no secrets.
+DEV-ONLY (PROJECT.md decision log): the Gemini provider and its API key, which is saved in the same
+file, not encrypted, like .env. Outside dev those saved values are ignored.
 """
 
 import os
@@ -24,7 +25,12 @@ class SavedLLM(BaseModel):
 
 
 def enabled(settings: Settings) -> bool:
-    return settings.env == "dev" and settings.auth_provider != "none"
+    return settings.auth_provider != "none"
+
+
+def dev(settings: Settings) -> bool:
+    """Gemini and its key are allowed: a developer machine only."""
+    return settings.env == "dev"
 
 
 def load(settings: Settings) -> SavedLLM | None:
@@ -50,6 +56,10 @@ def reset(settings: Settings) -> None:
 
 
 def merge(settings: Settings, saved: SavedLLM) -> Settings:
+    if not dev(settings):
+        # outside dev only the local model applies, whatever a dev session saved
+        update = {"llm_provider": "ollama", "llm_base_url": saved.llm_base_url}
+        return settings.model_copy(update=update | {"llm_model": saved.llm_model})
     update = saved.model_dump()
     if not saved.gemini_api_key:
         del update["gemini_api_key"]
