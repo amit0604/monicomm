@@ -34,6 +34,10 @@ type ErrorCode =
   | "not_read_only"
   | "secret_key_missing"
   | "damaged"
+  | "invalid_relay"
+  | "relay_in_use"
+  | "unknown_collector"
+  | "unknown_device"
   | "failed";
 
 const PASSED_ON: ErrorCode[] = [
@@ -47,6 +51,10 @@ const PASSED_ON: ErrorCode[] = [
   "not_read_only",
   "secret_key_missing",
   "damaged",
+  "invalid_relay",
+  "relay_in_use",
+  "unknown_collector",
+  "unknown_device",
 ];
 
 export class AdminError extends Error {
@@ -165,6 +173,47 @@ export const devicesApi = {
   update: (id: string, form: DeviceForm) =>
     call<Device>("PUT", `${ADMIN}/devices/${encodeURIComponent(id)}`, form),
   remove: (id: string) => call<void>("DELETE", `${ADMIN}/devices/${encodeURIComponent(id)}`),
+};
+
+// Providers (api/app/modules/admin/providers.py)
+export interface HostMapping {
+  host: string;
+  device_id: string;
+}
+export interface UnmatchedHost {
+  ip: string;
+  hostname: string;
+  last_seen: string;
+  events: number;
+}
+export interface Provider {
+  id: string;
+  name: string;
+  type: "checkmk" | "syslog_relay";
+  relays: string[];
+  collector: string;
+  notes: string;
+  enabled: boolean;
+  mappings: HostMapping[];
+  last_seen: string | null;
+  events: number;
+  health: Health;
+  hosts: number;
+  unmatched: UnmatchedHost[];
+  unmatched_total: number;
+}
+export type ProviderForm = Pick<
+  Provider,
+  "name" | "type" | "relays" | "collector" | "notes" | "enabled"
+>;
+export const providersApi = {
+  list: () => call<{ providers: Provider[]; ingest: boolean }>("GET", `${ADMIN}/providers`),
+  add: (form: ProviderForm) => call<Provider>("POST", `${ADMIN}/providers`, form),
+  update: (id: string, form: ProviderForm) =>
+    call<Provider>("PUT", `${ADMIN}/providers/${encodeURIComponent(id)}`, form),
+  setMappings: (id: string, mappings: HostMapping[]) =>
+    call<Provider>("PUT", `${ADMIN}/providers/${encodeURIComponent(id)}/mappings`, { mappings }),
+  remove: (id: string) => call<void>("DELETE", `${ADMIN}/providers/${encodeURIComponent(id)}`),
 };
 
 // MCP (api/app/modules/admin/mcp.py)

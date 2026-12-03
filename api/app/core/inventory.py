@@ -1,4 +1,4 @@
-"""Collectors and devices an admin manages on the Admin page ("Data sources", PROJECT.md 2.3).
+"""Collectors, devices and providers an admin manages (Admin > Data sources, PROJECT.md 2.3).
 
 Monicomm stays blocked from network devices: only the collectors talk to them.
 - Collectors: the syslog / SNMP collector VMs that send events to Monicomm. Once any collector is
@@ -6,6 +6,10 @@ Monicomm stays blocked from network devices: only the collectors talk to them.
   token (stored as a hash, shown once) to pull its device list.
 - Devices: what the SNMP collectors poll. Monicomm keeps only a credential profile name; the
   credentials themselves live only on the SNMP server.
+- Providers: third-party systems the devices already report to (Checkmk, a central syslog server).
+  Phase 1 (plans/third-party-providers/plan.md): a provider relays syslog to a syslog collector,
+  which takes the original device address from a message only from the provider's listed relays.
+  Monicomm keeps no provider credentials.
 """
 
 import hashlib
@@ -53,8 +57,43 @@ class Device(BaseModel):
         return str(ipaddress.ip_address(value.strip()))
 
 
+ProviderType = Literal["checkmk", "syslog_relay"]
+MAX_RELAYS = 20
+MAX_MAPPINGS = 500
+
+
+class HostMapping(BaseModel):
+    """A provider host the identity rule can't match on its own, mapped by an admin to a device."""
+
+    host: str = Field(min_length=1, max_length=253)  # the provider's name or address for the host
+    device_id: str = Field(min_length=1, max_length=40)
+
+
+class Provider(BaseModel):
+    id: str = Field(default_factory=lambda: uuid.uuid4().hex[:12])
+    name: str = Field(min_length=1, max_length=80)
+    type: ProviderType = "checkmk"
+    relays: list[str] = Field(
+        default_factory=list, max_length=MAX_RELAYS
+    )  # trusted relay addresses
+    collector: str = Field(default="", max_length=63)  # the syslog collector it relays to
+    notes: str = Field(default="", max_length=500)
+    enabled: bool = True
+    mappings: list[HostMapping] = Field(default_factory=list, max_length=MAX_MAPPINGS)
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+
+    @field_validator("relays")
+    @classmethod
+    def valid_relays(cls, value: list[str]) -> list[str]:
+        out = [str(ipaddress.ip_address(v.strip())) for v in value]
+        if len(set(out)) != len(out):
+            raise ValueError("duplicate relay address")
+        return out
+
+
 collectors = Store("collectors.json", Collector)
 devices = Store("devices.json", Device)
+providers = Store("providers.json", Provider)
 
 
 def _hash(token: str) -> str:

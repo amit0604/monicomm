@@ -37,6 +37,7 @@ OPEN_PATHS = (
     f"{SSO_PATH}/start",
     f"{SSO_PATH}/callback",
     "/api/v1/collectors/targets",  # a collector's own token, not a session
+    "/api/v1/collectors/relays",  # the same
     "/api/v1/mcp",  # MCP clients use their own token (app.modules.mcp_server)
 )
 

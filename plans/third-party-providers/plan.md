@@ -216,7 +216,7 @@ This uses the RAG plan, with providers as one more input:
 | Phase | What | Depends on |
 |---|---|---|
 | 0 | Events and metrics into Postgres (RAG plan phase 0) | — |
-| 1 | Provider registry in the Admin page, `provider` fields in the contract, identity rule, relay mode for **syslog** in the syslog collector, rsyslog snippet for the Checkmk host | 0 for storing; relay mode can ship first on files |
+| 1 (**built** 2026-12-03, on files) | Provider registry in the Admin page, `provider` fields in the contract, identity rule, relay mode for **syslog** in the syslog collector, rsyslog snippet for the Checkmk host | 0 for storing; relay mode can ship first on files |
 | 2 | Relay mode for traps; de-duplication | 1 |
 | 3 | `collector/provider/` service and the Checkmk poller adapter (`monicomm.state.v1`); Dashboard and Investigator use states | 1 |
 | 4 | Chat AI: `provider` filter and `provider_problems` tool; provider data in knowledge documents | RAG phases 1 and 3 |

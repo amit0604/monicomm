@@ -11,6 +11,8 @@ from app.core.config import get_settings
 from app.modules import mcp_server
 from app.modules.admin.auth_methods import router as admin_auth_router
 from app.modules.admin.mcp import router as admin_mcp_router
+from app.modules.admin.providers import relay_router
+from app.modules.admin.providers import router as admin_providers_router
 from app.modules.admin.router import router as admin_router
 from app.modules.admin.sources import collector_router
 from app.modules.admin.sources import router as admin_sources_router
@@ -81,6 +83,8 @@ app.include_router(admin_users_router)
 app.include_router(admin_auth_router)
 app.include_router(admin_sources_router)
 app.include_router(collector_router)
+app.include_router(admin_providers_router)
+app.include_router(relay_router)
 app.include_router(admin_mcp_router)
 app.include_router(mapper_router)
 app.mount(mcp_server.PATH, mcp_server.endpoint)

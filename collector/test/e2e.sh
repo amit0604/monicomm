@@ -6,7 +6,8 @@
 #
 # Checks: syslog (UDP + TCP) reaches ingest and the raw archive; a v3 inform with the fixed
 # engine ID reaches ingest; Telegraf polls the device over SNMPv3; events sent while ingest is
-# down are buffered and delivered after it comes back.
+# down are buffered and delivered after it comes back. Relay mode: a provider's relay (Checkmk) is
+# trusted for the [origin ip] of its devices; the same claim from a device is ignored.
 set -euo pipefail
 export MSYS_NO_PATHCONV=1   # Git Bash on Windows: don't rewrite container paths
 
@@ -24,7 +25,7 @@ hostpath() { if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else e
 W="$(hostpath "$WORK")"
 
 cleanup() {
-  docker rm -f "$P-ingest" "$P-syslog" "$P-snmp" "$P-trapd" "$P-poller" "$P-device" >/dev/null 2>&1 || true
+  docker rm -f "$P-ingest" "$P-syslog" "$P-snmp" "$P-trapd" "$P-poller" "$P-device" "$P-relay" >/dev/null 2>&1 || true
   docker network rm "$NET" >/dev/null 2>&1 || true
   if [[ "${KEEP_WORK:-}" == 1 ]]; then echo "work dir kept: $WORK"; else rm -rf "$WORK"; fi
 }
@@ -82,9 +83,15 @@ docker run -d --name "$P-ingest" --network "$NET" --network-alias ingest \
   -v "$W/ingest-data:/data" \
   "$VECTOR_IMAGE" --config /etc/vector/vector.yaml >/dev/null
 
+echo "== start a provider relay (stands in for the Checkmk host's rsyslog)"
+docker run -d --name "$P-relay" --network "$NET" "$DEVICE_IMAGE" >/dev/null
+RELAY_IP="$(docker inspect -f "{{(index .NetworkSettings.Networks \"$NET\").IPAddress}}" "$P-relay")"
+RELAYED_IP=10.77.0.9   # a device only the provider reaches
+
 echo "== start syslog server"
 docker run -d --name "$P-syslog" --network "$NET" \
   -e VECTOR_DANGEROUSLY_ALLOW_ENV_VAR_INTERPOLATION=true -e COLLECTOR_ID=e2e-syslog -e MONICOMM_INGEST_ADDRESS=ingest:6000 \
+  -e TRUSTED_RELAYS="$RELAY_IP=e2e-provider" \
   -e FORWARD_BUFFER_BYTES=268435488 -e UDP_RECEIVE_BUFFER_BYTES=1048576 \
   -v "$(hostpath "$HERE/syslog-server/vector"):/etc/vector:ro" \
   -v "$W/pki/syslog-server:/etc/monicomm/certs:ro" \
@@ -118,7 +125,7 @@ docker run -d --name "$P-poller" --network "container:$P-snmp" \
   "$TELEGRAF_IMAGE" /etc/telegraf/entrypoint.sh >/dev/null
 
 sleep 8
-for c in ingest syslog snmp trapd poller device; do
+for c in ingest syslog snmp trapd poller device relay; do
   [[ "$(docker inspect -f '{{.State.Running}}' "$P-$c")" == true ]] || { docker logs "$P-$c"; fail "container $c is not running"; }
 done
 pass "all containers running"
@@ -141,6 +148,26 @@ wait_for 30 "$WORK/ingest-data/$day/syslog.jsonl" "SNMP_TRAP_LINK_DOWN" || fail 
 pass "TCP syslog reached ingest"
 grep -q '"source_ip":"'"$DEVICE_IP"'"' "$WORK/ingest-data/$day/syslog.jsonl" || fail "syslog source_ip is not the device IP"
 pass "syslog source_ip is the device IP ($DEVICE_IP)"
+
+echo "== relay mode"
+docker exec "$P-relay" logger -n "$P-syslog" -P 514 -T --rfc5424 -t sshd \
+  --sd-id origin --sd-param "ip=\"$RELAYED_IP\"" "RELAY-TEST from a provider's device"
+docker exec "$P-device" logger -n "$P-syslog" -P 514 -T --rfc5424 -t sshd \
+  --sd-id origin --sd-param 'ip="10.77.0.10"' "SPOOF-TEST a device claiming another address"
+docker exec "$P-relay" logger -n "$P-syslog" -P 514 -T --rfc5424 -t cmk "NO-ORIGIN-TEST relayed without [origin]"
+wait_for 60 "$WORK/ingest-data/$day/syslog.jsonl" "NO-ORIGIN-TEST" || fail "relayed syslog did not reach ingest"
+wait_for 30 "$WORK/ingest-data/$day/syslog.jsonl" "SPOOF-TEST" || fail "device syslog with [origin] did not reach ingest"
+line() { grep -- "$1" "$WORK/ingest-data/$day/syslog.jsonl" | head -1; }
+line RELAY-TEST | grep -q '"source_ip":"'"$RELAYED_IP"'"' || fail "relay: source_ip is not the [origin] address: $(line RELAY-TEST)"
+line RELAY-TEST | grep -q '"relayed_by":"'"$RELAY_IP"'"' || fail "relay: relayed_by missing"
+line RELAY-TEST | grep -q '"provider_id":"e2e-provider"' || fail "relay: provider_id missing"
+pass "a trusted relay's [origin ip] names the device ($RELAYED_IP via $RELAY_IP)"
+line SPOOF-TEST | grep -q '"source_ip":"'"$DEVICE_IP"'"' || fail "untrusted [origin] was believed: $(line SPOOF-TEST)"
+if line SPOOF-TEST | grep -q relayed_by; then fail "an untrusted sender was marked as a relay"; fi
+pass "[origin ip] from an untrusted sender is ignored"
+line NO-ORIGIN-TEST | grep -q '"source_ip":"'"$RELAY_IP"'"' || fail "relay without origin: source_ip is not the relay"
+line NO-ORIGIN-TEST | grep -q '"origin_missing":true' || fail "relay without origin: not flagged"
+pass "a relayed message without [origin] is kept under the relay and flagged"
 wait_for 60 "$WORK/ingest-data/$day/trap.jsonl" '"trap_oid":".1.3.6.1.6.3.1.1.5.3"' || fail "inform did not reach ingest"
 pass "inform reached ingest as linkDown"
 
@@ -148,6 +175,9 @@ sleep 65   # let the gzip archive file close (idle_timeout_secs: 60)
 docker run --rm -v "$W/archive:/a:ro" debian:trixie-20261104-slim@sha256:a72b4433de1cf7d6bae0c4cee74d0547f58601a643b3375f070c51600d63b6b2 \
   sh -c "zcat /a/*/$DEVICE_IP.log.gz | grep -q LINK-3-UPDOWN" || fail "raw archive missing the syslog line"
 pass "raw archive has the syslog line"
+docker run --rm -v "$W/archive:/a:ro" debian:trixie-20261104-slim@sha256:a72b4433de1cf7d6bae0c4cee74d0547f58601a643b3375f070c51600d63b6b2 \
+  sh -c "zcat /a/*/$RELAYED_IP.log.gz | grep -q 'via $RELAY_IP .*RELAY-TEST'" || fail "raw archive: relayed line not filed under its device"
+pass "raw archive files a relayed line under its device"
 
 wait_for 120 "$WORK/ingest-data/$day/snmp_metric.jsonl" '"measurement":"snmp_interface"' || { docker logs --tail 30 "$P-poller"; fail "no SNMP interface metrics"; }
 pass "SNMPv3 polling: interface metrics reached ingest"

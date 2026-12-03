@@ -1,5 +1,5 @@
 import { KeyRound, Pencil, Plus, Power, Trash2 } from "lucide-react";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import {
   Button,
   EmptyState,
@@ -10,7 +10,6 @@ import {
   Tag,
 } from "../../components/ui";
 import { useI18n } from "../../i18n";
-import type { MessageKey } from "../../i18n/en";
 import {
   collectorsApi,
   devicesApi,
@@ -20,8 +19,9 @@ import {
   type Device,
   type DeviceForm,
 } from "./api";
-import { HealthPill, TokenOnce } from "./parts";
-import { errorKey, NoticeLine, useAction } from "./useAction";
+import { HealthPill, TokenOnce, useLoaded } from "./parts";
+import { Providers } from "./Providers";
+import { NoticeLine, useAction } from "./useAction";
 import "./admin.css";
 
 const VENDORS: Device["vendor"][] = ["cisco", "juniper", "other"];
@@ -42,17 +42,6 @@ const NEW_DEVICE: DeviceForm = {
   credential_profile: "",
   enabled: true,
 };
-
-function useLoaded<T>(load: () => Promise<T>) {
-  const [data, setData] = useState<T | null>(null);
-  const [error, setError] = useState<MessageKey | null>(null);
-  const reload = useCallback(() => {
-    setError(null);
-    load().then(setData, (e: unknown) => setError(errorKey(e)));
-  }, [load]);
-  useEffect(reload, [reload]);
-  return { data, error, reload };
-}
 
 /** The syslog and SNMP collector VMs that send data to Monicomm. */
 export function Collectors({ onChange }: { onChange?: () => void }) {
@@ -162,19 +151,17 @@ export function Collectors({ onChange }: { onChange?: () => void }) {
                     <HealthPill health={c.health} lastSeen={c.last_seen} />
                   </td>
                   <td className="admin__row-actions">
-                    {c.kind === "snmp" && (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        iconOnly
-                        aria-label={t("sources.new_token", { name: c.name })}
-                        title={t("sources.new_token", { name: c.name })}
-                        disabled={busy !== null}
-                        onClick={() => newToken(c)}
-                      >
-                        <KeyRound size={16} aria-hidden="true" />
-                      </Button>
-                    )}
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      iconOnly
+                      aria-label={t("sources.new_token", { name: c.name })}
+                      title={t("sources.new_token", { name: c.name })}
+                      disabled={busy !== null}
+                      onClick={() => newToken(c)}
+                    >
+                      <KeyRound size={16} aria-hidden="true" />
+                    </Button>
                     <Button
                       size="sm"
                       variant="ghost"
@@ -540,13 +527,17 @@ export function Devices({ version }: { version: number }) {
   );
 }
 
-/** Admin tab: collectors and the device list together (adding an SNMP collector updates the list). */
+/**
+ * Admin tab: collectors, the device list and providers together (adding a collector updates the
+ * collector choices below it).
+ */
 export function DataSources() {
   const [version, setVersion] = useState(0);
   return (
     <div className="admin">
       <Collectors onChange={() => setVersion((v) => v + 1)} />
       <Devices version={version} />
+      <Providers version={version} />
     </div>
   );
 }

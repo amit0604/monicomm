@@ -161,6 +161,9 @@ def delete_collector(collector_id: str, admin: AdminDep) -> None:
         for d in _load(inventory.devices):  # a device still polled by it would be orphaned
             if d.poller == collector_id:
                 raise HTTPException(409, "in_use")
+        for p in _load(inventory.providers):  # nor a provider relaying through it
+            if p.collector == collector_id:
+                raise HTTPException(409, "in_use")
 
     _changed(inventory.collectors, remove)
     log.info("admin: %s removed collector %s", admin.name, collector_id)
