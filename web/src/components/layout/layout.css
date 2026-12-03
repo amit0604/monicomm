@@ -1,7 +1,11 @@
+/* Floating glass panes: the side nav and the top bar sit --gutter from the window edges and
+   from each other. Page content lines up with the top bar's edges. */
 .shell {
   display: grid;
   grid-template-columns: var(--nav-width) minmax(0, 1fr);
+  gap: var(--gutter);
   height: 100%;
+  padding: var(--gutter);
   transition: grid-template-columns var(--motion-base);
 }
 
@@ -12,13 +16,19 @@
 .shell__main {
   display: flex;
   flex-direction: column;
+  gap: var(--gutter);
   min-width: 0;
   min-height: 0;
 }
 
+/* Scrolls the page. The padding (taken back by the negative margin) leaves room for the panels'
+   shadows and focus rings, so they aren't clipped, while panel edges still line up with the top bar. */
 .shell__content {
   flex: 1;
   min-height: 0;
+  margin: calc(-1 * var(--gutter));
+  margin-block-start: 0;
+  padding: 0 var(--gutter) var(--gutter);
   overflow: auto;
 }
 
@@ -28,8 +38,11 @@
   flex-direction: column;
   gap: var(--space-2);
   padding: var(--space-3) var(--space-2);
-  background: var(--surface);
-  border-inline-end: 1px solid var(--border);
+  background: var(--glass-fill-strong);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--glass-edge), var(--glass-shadow);
+  backdrop-filter: var(--glass-blur);
   overflow: hidden;
 }
 
@@ -91,12 +104,13 @@
 }
 
 .sidenav__item:hover {
-  background: var(--surface-2);
+  background: var(--glass-hover);
   color: var(--text);
 }
 
 .sidenav__item--active {
   background: var(--primary-soft);
+  box-shadow: var(--glass-edge);
   color: var(--text);
   font-weight: var(--weight-semibold);
 }
@@ -141,7 +155,7 @@
 }
 
 .sidenav__toggle:hover {
-  background: var(--surface-2);
+  background: var(--glass-hover);
   color: var(--text);
 }
 
@@ -151,10 +165,14 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-4);
+  flex: none;
   height: var(--topbar-height);
-  padding-inline: var(--space-6);
-  background: var(--surface);
-  border-block-end: 1px solid var(--border);
+  padding-inline: var(--space-5) var(--space-3);
+  background: var(--glass-fill-strong);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--glass-edge), var(--glass-shadow);
+  backdrop-filter: var(--glass-blur);
 }
 
 .topbar__title {
@@ -173,9 +191,9 @@
   height: 32px;
   padding-inline: var(--space-2);
   margin-inline-end: var(--space-2);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--surface-2);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-md);
+  background: var(--glass-fill);
   font-size: var(--text-sm);
 }
 
@@ -185,9 +203,10 @@
   align-items: center;
   gap: var(--space-2);
   padding: var(--space-2);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--surface-2);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-lg);
+  background: var(--glass-fill);
+  box-shadow: var(--glass-edge);
 }
 
 .account--collapsed {

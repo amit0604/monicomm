@@ -2,7 +2,7 @@
 
 .investigator {
   display: grid;
-  gap: var(--space-4);
+  gap: var(--page-gap);
   align-items: start;
 }
 

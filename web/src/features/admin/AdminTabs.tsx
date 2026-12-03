@@ -47,15 +47,15 @@ export function AdminTabs() {
   }
 
   return (
-    <>
-      <div className="admin__tabs" role="tablist" aria-label={t("nav.admin")} onKeyDown={onKey}>
+    <div className="page">
+      <div className="tabs" role="tablist" aria-label={t("nav.admin")} onKeyDown={onKey}>
         {TABS.map((x) => (
           <button
             key={x.id}
             id={`admin-tab-${x.id}`}
             type="button"
             role="tab"
-            className="admin__tab"
+            className="tabs__item"
             aria-selected={tab === x.id}
             aria-controls="admin-panel"
             tabIndex={tab === x.id ? 0 : -1}
@@ -65,9 +65,9 @@ export function AdminTabs() {
           </button>
         ))}
       </div>
-      <div id="admin-panel" role="tabpanel" aria-labelledby={`admin-tab-${tab}`}>
+      <div id="admin-panel" className="page" role="tabpanel" aria-labelledby={`admin-tab-${tab}`}>
         {content(tab)}
       </div>
-    </>
+    </div>
   );
 }

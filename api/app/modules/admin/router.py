@@ -1,6 +1,7 @@
 """Admin page API: /api/v1/admin/llm, the Chat AI model connection. Signed-in admins only.
 
-The API key is write-only: no reply ever contains it.
+Every environment: the local model's address and name, and the models that server has.
+Dev only: the Gemini provider and its API key. The key is write-only: no reply ever contains it.
 """
 
 import logging
@@ -34,16 +35,6 @@ def require_admin(request: Request) -> auth.User:
 AdminDep = Annotated[auth.User, Depends(require_admin)]
 
 
-def require_dev_admin(admin: AdminDep) -> auth.User:
-    """Outside dev the saved file is ignored, so never write a key there."""
-    if not llm_settings.enabled(get_settings()):
-        raise HTTPException(403, "dev_only")
-    return admin
-
-
-DevAdminDep = Annotated[auth.User, Depends(require_dev_admin)]
-
-
 class LLMForm(BaseModel):
     provider: Literal["ollama", "gemini"]
     base_url: str = Field(min_length=1, max_length=300)
@@ -68,6 +59,16 @@ class LLMView(BaseModel):
     gemini_model: str
     key_source: Literal["none", "env", "saved"]
     saved: bool  # False = everything comes from .env
+    dev: bool  # Gemini and its key can be chosen
+
+
+class ModelsForm(BaseModel):
+    base_url: str = Field(min_length=1, max_length=300)
+
+
+class ModelList(BaseModel):
+    models: list[str]
+    error: Literal["unavailable"] | None = None
 
 
 class CheckResult(BaseModel):
@@ -91,15 +92,22 @@ def _view() -> LLMView:
         gemini_model=now.gemini_model,
         key_source=key_source,
         saved=saved is not None,
+        dev=llm_settings.dev(get_settings()),
     )
+
+
+def _checked_url(url: str) -> str:
+    try:
+        return llm_client.validate_llm_url(url.strip()).rstrip("/")
+    except ValueError:  # ExternalEndpointError, or a URL that can't be parsed
+        raise HTTPException(400, "external_url") from None
 
 
 def _from_form(form: LLMForm) -> tuple[Settings, llm_settings.SavedLLM]:
     settings = get_settings()
-    try:
-        base_url = llm_client.validate_llm_url(form.base_url.strip()).rstrip("/")
-    except ValueError:  # ExternalEndpointError, or a URL that can't be parsed
-        raise HTTPException(400, "external_url") from None
+    if not llm_settings.dev(settings) and (form.provider == "gemini" or form.api_key):
+        raise HTTPException(403, "dev_only")  # a cloud model and its key: developer machines only
+    base_url = _checked_url(form.base_url)
     before = llm_settings.load(settings)
     key = form.api_key.get_secret_value() if form.api_key else ""
     saved = llm_settings.SavedLLM(
@@ -128,12 +136,12 @@ router = APIRouter(prefix="/api/v1/admin/llm", tags=["admin"])
 
 
 @router.get("")
-def read(_admin: DevAdminDep) -> LLMView:
+def read(_admin: AdminDep) -> LLMView:
     return _view()
 
 
 @router.put("")
-def write(form: LLMForm, admin: DevAdminDep) -> LLMView:
+def write(form: LLMForm, admin: AdminDep) -> LLMView:
     settings, saved = _from_form(form)
     if form.provider == "gemini" and not llm_settings.merge(settings, saved).gemini_api_key:
         raise HTTPException(400, "key_missing")
@@ -147,14 +155,14 @@ def write(form: LLMForm, admin: DevAdminDep) -> LLMView:
 
 
 @router.delete("")
-def reset(admin: DevAdminDep) -> LLMView:
+def reset(admin: AdminDep) -> LLMView:
     llm_settings.reset(get_settings())
     log.info("admin: %s reset the model connection to .env", admin.name)
     return _view()
 
 
 @router.post("/test")
-async def check(form: LLMForm, _admin: DevAdminDep) -> CheckResult:
+async def check(form: LLMForm, _admin: AdminDep) -> CheckResult:
     """Send one fixed message to the model with these values, without saving them."""
     settings, saved = _from_form(form)
     merged = llm_settings.merge(settings, saved)
@@ -165,3 +173,13 @@ async def check(form: LLMForm, _admin: DevAdminDep) -> CheckResult:
     except llm_client.LLMUnavailable as e:
         return _explain(e)
     return CheckResult(ok=True)
+
+
+@router.post("/models")
+async def models(form: ModelsForm, _admin: AdminDep) -> ModelList:
+    """The models the Ollama server at this address has (loaded with load-model.sh)."""
+    base_url = _checked_url(form.base_url)
+    try:
+        return ModelList(models=await llm_client.list_models(base_url))
+    except llm_client.LLMUnavailable:
+        return ModelList(models=[], error="unavailable")

@@ -3,7 +3,7 @@
 .mapper {
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
+  gap: var(--page-gap);
 }
 
 .mapper__bar,
