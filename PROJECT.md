@@ -525,9 +525,21 @@ Each module has its own pastel accent (nav icon, page header stripe, chart defau
 
 ### Shape, spacing and depth
 - **Spacing:** 4px grid. Tokens `--space-1`…`--space-8` = 4, 8, 12, 16, 20, 24, 32, 48.
-- **Radius:** `--radius-sm` 6px (inputs, small buttons) · `--radius-md` 10px (buttons, menus) · `--radius-lg` 14px (cards, panels, dialogs) · `--radius-pill` 999px (status pills, tags).
+- **Radius:** `--radius-sm` 6px (small inner elements) · `--radius-md` 10px (inputs, selects, menus) · `--radius-lg` 14px (inner cards, chat bubbles) · `--radius-xl` 20px (glass panes: panels, tiles, side nav, top bar) · `--radius-pill` 999px (buttons, status pills, tags, tabs).
 - **Shadows:** soft and low. `--shadow-1: 0 1px 2px rgba(31,36,51,.06), 0 1px 3px rgba(31,36,51,.08)` for cards; `--shadow-2: 0 8px 24px rgba(31,36,51,.12)` for menus and dialogs. No hard or dark shadows.
+- **Spacing between panes:** `--gutter` (12px) around and between the side nav, the top bar and the page; `--page-gap` (= `--gutter`) between the panels on a page. Panel padding is `--space-5` (20px). Pages never add their own outer padding: the shell gives every page the same edges, lined up with the top bar.
 - **Motion:** 150–200ms ease-out for hover and open/close. Respect `prefers-reduced-motion`. No decorative animation on data screens.
+
+### Liquid glass (the surface style)
+Every pane is **frosted glass** over a soft pastel backdrop (`--backdrop`: four blurred module-accent glows on `--bg`):
+- **Glass pane** = `--glass-fill` (white 64% light / dark 58%) + `backdrop-filter: var(--glass-blur)` + a 1px `--glass-border`,
+  a top highlight `--glass-edge` and `--glass-shadow`. Use the shared `.glass` class or a `Panel`; never invent another translucent background.
+  The side nav, top bar and composer use the denser `--glass-fill-strong`.
+- **Filled buttons** (primary, danger) carry a soft top sheen (`--primary-sheen`); secondary buttons are glass.
+- **In-page tabs** are a glass segmented control (`.tabs` / `.tabs__item` in `components/ui/ui.css`).
+- **Readability first:** text never sits on bare glass over a busy backdrop; tables, maps and inputs keep solid or near-solid fills
+  (`--surface`, `--surface-2`). Users who ask for less transparency (`prefers-reduced-transparency`) and Windows high-contrast mode get solid panes.
+- Everything is CSS: no images, no web fonts, nothing loaded from outside (air gap).
 
 ### Layout (the same app shell on every page)
 ```
@@ -546,7 +558,7 @@ Each module has its own pastel accent (nav icon, page header stripe, chart defau
 ```
 - **Side nav:** collapsible (240px → 64px icons only). The six modules in a fixed order (Dashboard, Chat AI, Analyzer, Incident Investigator, Mapper, Catchup), each with its accent color.
 - **Top bar:** the **time-range picker** is global (Grafana-style: Last 15m / 1h / 6h / 24h / 7d / custom) and every module respects it.
-- **Panels:** white card, `--radius-lg`, `--shadow-1`, 16px padding, header with title + "⋯" menu (view full screen, export CSV/PNG, open in Investigator).
+- **Panels:** glass pane, `--radius-xl`, 20px padding, header with title + "⋯" menu (view full screen, export CSV/PNG, open in Investigator).
 - **Board tables (monday-style):** rows grouped under colored group headers, a 4px colored stripe on the left of each group, full-width status pills in status columns, inline row actions on hover, sticky header, column picker, density toggle (comfortable / compact).
 - **Kiosk mode** for the Dashboard: full screen, dark theme, auto-rotating, no nav (for NOC wall screens).
 - **Screen sizes:** desktop-first. Designed for 1440px, must work down to 1280px, usable at 1024px. Mobile is out of scope.
@@ -736,6 +748,7 @@ and a one-line entry in the decision log below.
 | 2026-12-02 | Fewer settings to manage: behind Traefik, `docker-compose.traefik.yml` defaults `MONICOMM_HTTP_BIND=127.0.0.1`, `MONICOMM_COOKIE_SECURE=true` and `MONICOMM_AUTH_PROVIDER=local`; `MONICOMM_DATABASE_URL` is built from `POSTGRES_*`. A Traefik/Portainer site sets 6 values (images, version, host name, db password, secret key, internal domains); LDAP/SSO on the Admin page | PROPOSED |
 | 2026-12-02 | Portainer deployment: one generated stack file, `deploy/portainer/monicomm-stack.yml` (main + Traefik + directory + a Portainer override), kept in sync by `make-stack.sh --check` in CI (section 5) | PROPOSED |
 | 2026-12-02 | Local AI models ship as model packs apart from the app bundle (`deploy/offline/pack-model.sh` / `load-model.sh`, section 5): any Ollama model, packed with the same Ollama image the stack runs, loaded into the `llm` volume. The release bundle now carries the Ollama image (`WITH_LLM=1` in CD) but no weights | PROPOSED |
+| 2026-12-02 | UI restyled as **liquid glass** (section 6A): frosted panes over a pastel backdrop, floating side nav and top bar, pill buttons, segmented tabs, solid fallback for reduced transparency and high contrast. One shell gutter (`--gutter`) and page gap (`--page-gap`) replace each page's own outer spacing. Colors, status pairs and fonts are unchanged | PROPOSED |
 | 2026-12-02 | Admin page AI settings work in production: an admin sets the local AI server address (inside the closed network, `api/app/core/airgap.py`) and the model, chosen from the models on that server (`POST /api/v1/admin/llm/models`, Ollama `/api/tags`). The provider stays `ollama`; Gemini and API keys are refused outside `MONICOMM_ENV=dev` (403 `dev_only`), and values saved in dev for Gemini are ignored in prod. Needs login on. Saved in `MONICOMM_LLM_SETTINGS_FILE` (default `/data/auth/llm-settings.json`, the auth-data volume; holds no secret in prod) | PROPOSED |
 | 2026-12-01 | CI gains an end-to-end job (real browser, demo data); CD publishes images to ghcr.io on every green `main` and an offline-bundle GitHub Release on version tags, gated by the `release` environment. Only the repository owner may merge into `main` (repository ruleset: restrict updates, bypass for the admin on pull requests; required CI checks) | PROPOSED |
 | 2026-12-01 | Internal RAG design (`plans/knowledge-rag/plan.md`): live state through read-only tools, history and background through a knowledge store (`knowledge_doc`: pgvector + full text + device/time filters) in the existing `db`; documents built from incidents, changes, daily device summaries, log patterns, reports and uploaded docs, embedded locally through `llm_client.embed` (bge-m3 recommended for Hebrew). Starts with moving events into Postgres (phase 0) and live history tools (phase 1) | PROPOSED (needs team review) |

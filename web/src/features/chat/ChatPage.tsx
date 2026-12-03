@@ -45,7 +45,7 @@ export function ChatPage({ backend: injected }: { backend?: ChatBackend }) {
   );
 
   return (
-    <div className="chat">
+    <div className="glass chat">
       <header className="chat__header">
         <span className="chat__avatar" aria-hidden="true">
           <Bot size={20} />

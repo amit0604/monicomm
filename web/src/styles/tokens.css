@@ -41,6 +41,7 @@
   --radius-sm: 6px;
   --radius-md: 10px;
   --radius-lg: 14px;
+  --radius-xl: 20px;
   --radius-pill: 999px;
   --shadow-1: 0 1px 2px rgb(31 36 51 / 6%), 0 1px 3px rgb(31 36 51 / 8%);
   --shadow-2: 0 8px 24px rgb(31 36 51 / 12%);
@@ -49,11 +50,26 @@
   --nav-width: 240px;
   --nav-width-collapsed: 64px;
   --topbar-height: 56px;
+  --gutter: 12px; /* space around and between the shell's glass panes */
+  --page-gap: var(--gutter); /* space between the panels on a page: the same rhythm as the shell */
+
+  /* Liquid glass (PROJECT.md 6A): translucent panes over a soft pastel backdrop */
+  --glass-blur: blur(22px) saturate(180%);
+  --glass-fill: rgb(255 255 255 / 64%);
+  --glass-fill-strong: rgb(255 255 255 / 80%);
+  --glass-border: rgb(255 255 255 / 75%);
+  --glass-edge: inset 0 1px 0 rgb(255 255 255 / 85%), inset 0 -1px 0 rgb(31 36 51 / 4%);
+  --glass-shadow: 0 1px 2px rgb(31 36 51 / 5%), 0 10px 30px rgb(49 46 129 / 8%);
+  --glass-hover: rgb(255 255 255 / 55%);
+  --primary-sheen: linear-gradient(180deg, rgb(255 255 255 / 22%), rgb(255 255 255 / 0%) 60%);
+  --backdrop: radial-gradient(40% 50% at 8% 0%, rgb(195 184 255 / 55%), transparent 70%),
+    radial-gradient(35% 45% at 100% 10%, rgb(143 211 245 / 45%), transparent 70%),
+    radial-gradient(45% 55% at 85% 100%, rgb(143 224 196 / 40%), transparent 70%),
+    radial-gradient(35% 45% at 20% 100%, rgb(255 194 158 / 35%), transparent 70%), #f1f2f9;
 
   /* ChatIAF conversation */
   --bubble-user: var(--primary-soft);
-  --bubble-assistant: var(--surface);
-  --chat-wallpaper: var(--bg);
+  --bubble-assistant: var(--glass-fill-strong);
 
   /* Light theme surfaces */
   --bg: #f6f7fb;
@@ -65,6 +81,7 @@
   --primary: #5b4fd6;
   --primary-soft: #eceaff;
   --on-primary: #fff;
+  --on-danger: #fff;
 
   /* Status (soft background / strong text), WCAG AA checked */
   --ok-soft: #d9f5e7;
@@ -118,6 +135,7 @@
   --primary: #8e85f5;
   --primary-soft: rgb(142 133 245 / 18%);
   --on-primary: #14161f;
+  --on-danger: #14161f;
   --ok-soft: rgb(27 122 80 / 18%);
   --warning-soft: rgb(138 90 0 / 18%);
   --critical-soft: rgb(180 45 65 / 18%);
@@ -131,6 +149,40 @@
   --neutral-strong: #b0b5c6;
   --accent-strong: #ffb07f;
   --bubble-user: #2e2c4d;
+  --glass-fill: rgb(28 31 43 / 58%);
+  --glass-fill-strong: rgb(28 31 43 / 76%);
+  --glass-border: rgb(255 255 255 / 9%);
+  --glass-edge: inset 0 1px 0 rgb(255 255 255 / 8%), inset 0 -1px 0 rgb(0 0 0 / 20%);
+  --glass-shadow: 0 1px 2px rgb(0 0 0 / 30%), 0 12px 32px rgb(0 0 0 / 35%);
+  --glass-hover: rgb(255 255 255 / 6%);
+  --primary-sheen: linear-gradient(180deg, rgb(255 255 255 / 18%), rgb(255 255 255 / 0%) 60%);
+  --backdrop: radial-gradient(40% 50% at 8% 0%, rgb(91 79 214 / 30%), transparent 70%),
+    radial-gradient(35% 45% at 100% 10%, rgb(37 99 168 / 25%), transparent 70%),
+    radial-gradient(45% 55% at 85% 100%, rgb(27 122 80 / 18%), transparent 70%),
+    radial-gradient(35% 45% at 20% 100%, rgb(156 69 23 / 16%), transparent 70%), #11131b;
 
   color-scheme: dark;
+}
+
+/* Readers who ask for less transparency, and Windows high-contrast mode, get solid panes */
+@media (prefers-reduced-transparency: reduce) {
+  :root,
+  :root[data-theme="dark"] {
+    --glass-blur: none;
+    --glass-fill: var(--surface);
+    --glass-fill-strong: var(--surface);
+    --glass-border: var(--border);
+    --backdrop: var(--bg);
+  }
+}
+
+@media (forced-colors: active) {
+  :root,
+  :root[data-theme="dark"] {
+    --glass-blur: none;
+    --glass-fill: Canvas;
+    --glass-fill-strong: Canvas;
+    --glass-border: CanvasText;
+    --backdrop: Canvas;
+  }
 }

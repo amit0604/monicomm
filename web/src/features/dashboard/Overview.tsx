@@ -22,7 +22,7 @@ function Tile(props: {
   onClick: () => void;
 }) {
   return (
-    <button type="button" className={`tile tone--${props.tone}`} onClick={props.onClick}>
+    <button type="button" className={`glass tile tone--${props.tone}`} onClick={props.onClick}>
       <span className="muted">{props.label}</span>
       <span className="tile__value">{props.value}</span>
       <span className="tile__note">{props.note}</span>
