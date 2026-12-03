@@ -18,7 +18,12 @@ type Action =
   | { type: "assistant_end"; messageId: string }
   | { type: "append_message"; message: ChatMessage }
   | { type: "update_action"; id: string; patch: Partial<ProposedAction> }
-  | { type: "reset" };
+  | { type: "reset" }
+  | {
+      type: "restore";
+      messages: ChatMessage[];
+      actions: Record<string, ProposedAction>;
+    };
 
 const initial: State = { messages: [], actions: {}, busy: false };
 
@@ -119,6 +124,8 @@ function reducer(state: State, action: Action): State {
     }
     case "reset":
       return initial;
+    case "restore":
+      return { messages: action.messages, actions: action.actions, busy: false };
   }
 }
 
@@ -302,8 +309,18 @@ export function useChat(backend: ChatBackend) {
     dispatch({ type: "reset" });
   }, []);
 
+  /** Shows a saved conversation (chat memory); its earlier replies give follow-ups their context. */
+  const restore = useCallback(
+    (messages: ChatMessage[], actions: Record<string, ProposedAction>) => {
+      abortRef.current?.abort();
+      messagesRef.current = messages;
+      dispatch({ type: "restore", messages, actions });
+    },
+    [],
+  );
+
   return useMemo(
-    () => ({ ...state, send, stop, approve, cancel, rollback, reset }),
-    [state, send, stop, approve, cancel, rollback, reset],
+    () => ({ ...state, send, stop, approve, cancel, rollback, reset, restore }),
+    [state, send, stop, approve, cancel, rollback, reset, restore],
   );
 }

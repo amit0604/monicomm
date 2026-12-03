@@ -1,6 +1,7 @@
 # Syslog server pipeline (docs/plans/syslog-snmp-deployment.md §3.2)
-#   devices ─► UDP/TCP 514 ─┬─► raw archive (gzip per day per device)
-#                           └─► normalize ─► disk buffer ─► Monicomm ingest (mTLS)
+#   devices ─► UDP/TCP 514 ─► resolve ─┬─► raw archive (gzip per day per device)
+#                                      └─► normalize ─► disk buffer ─► Monicomm ingest (mTLS)
+# A provider (Checkmk) can relay its devices' syslog here: see relay/README.md.
 # Vendor-specific parsing (Cisco mnemonics, Junos tags) happens in Monicomm, not here.
 
 data_dir: /var/lib/vector
@@ -45,28 +46,62 @@ sources:
     scrape_interval_secs: 60
 
 transforms:
-  archive_format:
+  # Which device a message is from. Normally the sender (.host). A provider's relay sends its devices'
+  # messages with the device address in RFC 5424 structured data, [origin ip="..."]; that address is
+  # trusted only from the relays in TRUSTED_RELAYS (`relay-ip=provider-id,...`, from Monicomm via
+  # relay-sync.sh). From anyone else [origin] is ignored, so a device can't pose as another one.
+  resolve:
     type: remap
     inputs: [syslog_udp, syslog_tcp]
     source: |
       peer = to_string(.host) ?? "unknown"
+      .device_ip = peer
+      relays = parse_key_value("${TRUSTED_RELAYS}", key_value_delimiter: "=", field_delimiter: ",") ?? {}
+      provider = get(relays, [peer]) ?? null
+      if is_string(provider) && provider != "" {
+        .relayed_by = peer
+        .provider_id = provider
+        parsed, err = parse_syslog(strip_whitespace(to_string(.message) ?? ""))
+        origin = ""
+        if err == null {
+          origin = to_string(parsed.origin.ip)
+        }
+        if is_ipv4(origin) || is_ipv6(origin) {
+          .device_ip = origin
+        } else {
+          .origin_missing = true  # kept under the relay's own address, flagged
+        }
+      }
+
+  archive_format:
+    type: remap
+    inputs: [resolve]
+    source: |
       line = strip_whitespace(to_string(.message) ?? "")
-      .message = format_timestamp!(.timestamp, "%Y-%m-%dT%H:%M:%S%.3fZ") + " " + peer + " " + line
+      via = if exists(.relayed_by) { " via " + (to_string(.relayed_by) ?? "") } else { "" }
+      .message = format_timestamp!(.timestamp, "%Y-%m-%dT%H:%M:%S%.3fZ") + " " + (to_string(.device_ip) ?? "unknown") + via + " " + line
 
   normalize:
     type: remap
-    inputs: [syslog_udp, syslog_tcp]
+    inputs: [resolve]
     source: |
       raw = strip_whitespace(to_string(.message) ?? "")
       parsed, err = parse_syslog(raw)
-      . = {
+      relay = {}
+      if exists(.relayed_by) {
+        relay = {"relayed_by": .relayed_by, "provider_id": .provider_id}
+        if exists(.origin_missing) {
+          relay.origin_missing = true
+        }
+      }
+      . = merge({
         "schema": "monicomm.syslog.v1",
         "kind": "syslog",
         "collector_id": "${COLLECTOR_ID}",
-        "source_ip": .host,
+        "source_ip": .device_ip,
         "received_at": .timestamp,
         "raw": raw
-      }
+      }, relay)
       if err == null {
         .syslog = parsed
       } else {
@@ -97,7 +132,7 @@ sinks:
   archive:
     type: file
     inputs: [archive_format]
-    path: /var/lib/monicomm/syslog/%Y-%m-%d/{{ host }}.log.gz
+    path: /var/lib/monicomm/syslog/%Y-%m-%d/{{ device_ip }}.log.gz
     compression: gzip
     idle_timeout_secs: 60
     encoding:

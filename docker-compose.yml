@@ -8,6 +8,8 @@
 # Optional override files (combine with -f, or list them in COMPOSE_FILE in .env):
 #   docker-compose.traefik.yml    behind Traefik: web joins the proxy network, with router labels
 #   docker-compose.directory.yml  lets the api reach the LDAP server / SSO identity provider
+# Portainer takes one file: deploy/portainer/monicomm-stack.yml is all three merged
+# (bash deploy/portainer/make-stack.sh after changing any of them; CI checks it).
 
 name: monicomm
 
@@ -32,6 +34,9 @@ services:
     image: ${MONICOMM_IMAGE_PREFIX:-monicomm}-api:${MONICOMM_VERSION:-dev}
     build: ./api
     env_file: ${MONICOMM_ENV_FILE:-.env}
+    environment:
+      # built from the db settings, so the password is set once (POSTGRES_PASSWORD)
+      MONICOMM_DATABASE_URL: postgresql://${POSTGRES_USER:-monicomm}:${POSTGRES_PASSWORD:-monicomm}@db:5432/${POSTGRES_DB:-monicomm}
     depends_on:
       db:
         condition: service_healthy
@@ -43,6 +48,7 @@ services:
       - config-data:/data/config   # Admin page: collectors, devices, MCP servers and tokens
       - investigator-data:/data/investigator
       - analyzer-data:/data/analyzer   # change impact reports (MONICOMM_ANALYZER_DATA_DIR)
+      - chat-data:/data/chat   # each user's saved conversations (MONICOMM_CHAT_DATA_DIR)
       # Incident Investigator input: the collectors' dev-ingest directory, read-only.
       # Uncomment and set MONICOMM_INVESTIGATOR_INGEST_DIR=/ingest in .env:
       # - ./dev-ingest:/ingest:ro
@@ -98,3 +104,4 @@ volumes:
   analyzer-data: {}
   auth-data: {}
   config-data: {}
+  chat-data: {}

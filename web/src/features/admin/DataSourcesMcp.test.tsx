@@ -83,6 +83,7 @@ const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
   if (url.endsWith("/collectors")) return json(COLLECTORS);
   if (url.endsWith("/devices") && method === "POST") return json(DEVICES.devices[0], 201);
   if (url.endsWith("/devices")) return json(DEVICES);
+  if (url.endsWith("/providers")) return json({ providers: [], ingest: true });
   if (url.endsWith("/mcp/servers")) return json(MCP);
   if (url.endsWith("/mcp/test")) return json({ ok: true, tools: 2, read_only: 1 });
   if (url.includes("/tools/")) return json(MCP.servers[0]);

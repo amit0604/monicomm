@@ -76,13 +76,83 @@ def test_closed_when_login_is_off(client, monkeypatch):
     assert client.put(URL, json=FORM | {"api_key": KEY}).status_code == 403
 
 
-def test_closed_outside_dev(client, monkeypatch, tmp_path):
+OLLAMA = FORM | {
+    "provider": "ollama",
+    "base_url": "http://ai.lab.internal:11434",
+    "model": "llama3:8b",
+}
+
+
+@pytest.fixture
+def prod(client, monkeypatch):
     monkeypatch.setenv("MONICOMM_ENV", "prod")
     get_settings.cache_clear()
-    for method, path in (("GET", URL), ("PUT", URL), ("DELETE", URL), ("POST", f"{URL}/test")):
-        res = client.request(method, path, json=FORM | {"api_key": KEY})
+    return client
+
+
+def test_prod_admin_sets_the_local_model(prod):
+    assert prod.get(URL).json()["dev"] is False
+    res = prod.put(URL, json=OLLAMA)
+    assert res.status_code == 200 and res.json()["saved"] is True
+    now = llm_settings.current()
+    assert (now.llm_provider, now.llm_base_url, now.llm_model) == (
+        "ollama",
+        "http://ai.lab.internal:11434",
+        "llama3:8b",
+    )
+    assert prod.delete(URL).json()["saved"] is False
+    assert llm_settings.current().llm_model == get_settings().llm_model
+
+
+@pytest.mark.parametrize(
+    "change", [{"provider": "gemini", "api_key": KEY}, {"provider": "gemini"}, {"api_key": KEY}]
+)
+def test_prod_refuses_gemini_and_keys(prod, tmp_path, change):
+    for method, path in (("PUT", URL), ("POST", f"{URL}/test")):
+        res = prod.request(method, path, json=OLLAMA | change)
         assert (res.status_code, res.json()["detail"]) == (403, "dev_only")
     assert not (tmp_path / "llm.json").exists()
+
+
+def test_prod_ignores_gemini_saved_in_dev(client, monkeypatch):
+    client.put(URL, json=FORM | {"api_key": KEY, "model": "llama3:8b"})
+    monkeypatch.setenv("MONICOMM_ENV", "prod")
+    get_settings.cache_clear()
+    now = llm_settings.current()
+    assert (now.llm_provider, now.llm_model, now.gemini_api_key) == ("ollama", "llama3:8b", "")
+    view = client.get(URL).json()
+    assert view["provider"] == "ollama" and KEY not in str(view)
+
+
+def test_prod_connection_test_uses_the_local_model(prod, monkeypatch):
+    seen = model_replies(monkeypatch, httpx.Response(200, json={"message": {"content": "ok"}}))
+    assert prod.post(f"{URL}/test", json=OLLAMA).json() == {"ok": True, "error": None}
+    assert str(seen[0].url) == "http://ai.lab.internal:11434/api/chat"
+    assert prod.get(URL).json()["saved"] is False
+
+
+def test_lists_the_models_the_server_has(prod, monkeypatch):
+    tags = {"models": [{"name": "qwen2.5:7b"}, {"name": "bge-m3:latest"}]}
+    seen = model_replies(monkeypatch, httpx.Response(200, json=tags))
+    res = prod.post(f"{URL}/models", json={"base_url": "http://llm:11434/"})
+    assert res.json() == {"models": ["bge-m3:latest", "qwen2.5:7b"], "error": None}
+    assert str(seen[0].url) == "http://llm:11434/api/tags"
+
+
+def test_model_list_explains_an_unreachable_server(prod, monkeypatch):
+    model_replies(monkeypatch, httpx.Response(500))
+    res = prod.post(f"{URL}/models", json={"base_url": "http://llm:11434"})
+    assert res.json() == {"models": [], "error": "unavailable"}
+
+
+def test_model_list_refuses_outside_addresses(prod, monkeypatch):
+    seen = model_replies(monkeypatch, httpx.Response(200, json={"models": []}))
+    res = prod.post(f"{URL}/models", json={"base_url": "https://llm.example.com"})
+    assert (res.status_code, res.json()["detail"]) == (400, "external_url") and not seen
+
+
+def test_model_list_needs_an_admin(anonymous):
+    assert anonymous.post(f"{URL}/models", json={"base_url": "http://llm:11434"}).status_code == 401
 
 
 def test_saves_the_key_and_never_returns_it(client):
@@ -111,13 +181,12 @@ def test_key_from_env_is_used_until_one_is_saved(client, monkeypatch):
     assert llm_settings.current().gemini_api_key == "env-key"
 
 
-@pytest.mark.parametrize("key,value", [("ENV", "prod"), ("AUTH_PROVIDER", "none")])
-def test_saved_values_are_ignored_outside_dev_login(client, monkeypatch, key, value):
-    client.put(URL, json=FORM | {"api_key": KEY})
-    monkeypatch.setenv(f"MONICOMM_{key}", value)
+def test_saved_values_are_ignored_when_login_is_off(client, monkeypatch):
+    client.put(URL, json=FORM | {"api_key": KEY, "model": "llama3:8b"})
+    monkeypatch.setenv("MONICOMM_AUTH_PROVIDER", "none")
     get_settings.cache_clear()
-    assert llm_settings.current().llm_provider == "ollama"
-    assert llm_settings.current().gemini_api_key == ""
+    now = llm_settings.current()
+    assert (now.llm_provider, now.llm_model, now.gemini_api_key) == ("ollama", "qwen2.5:7b", "")
 
 
 def test_damaged_file_falls_back_to_env(client, tmp_path):

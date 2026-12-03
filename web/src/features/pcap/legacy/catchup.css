@@ -5,7 +5,7 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
+  gap: var(--page-gap);
   color: var(--text);
   font-family: var(--font-sans);
   font-size: var(--text-base);
@@ -64,15 +64,17 @@
 
 /* buttons and inputs */
 .catchup .cc-btn {
-  padding: var(--space-2) var(--space-4);
+  min-height: 36px;
+  padding: var(--space-1) var(--space-4);
   font-family: var(--font-sans);
   font-size: var(--text-sm);
   font-weight: var(--weight-semibold);
   color: var(--on-primary);
   cursor: pointer;
-  background: var(--primary);
+  background: var(--primary-sheen), var(--primary);
   border: 0;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-pill);
+  box-shadow: var(--glass-edge), var(--shadow-1);
   transition: filter var(--motion-fast);
 }
 
@@ -111,14 +113,14 @@
 }
 
 .catchup :is(input[type="text"], input[type="search"], select) {
-  min-height: var(--space-7);
-  padding: var(--space-1) var(--space-2);
+  min-height: 36px;
+  padding: var(--space-1) var(--space-3);
   font-family: var(--font-sans);
   font-size: var(--text-sm);
   color: var(--text);
-  background: var(--surface-2);
+  background: var(--glass-fill-strong);
   border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
 }
 
 .catchup .cc-field {
@@ -183,19 +185,38 @@
 }
 
 /* layout */
+
+/* Toolbar: a glass bar with the capture picker and upload button on one center line */
 .catchup .cc-toolbar {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-3);
-  align-items: flex-end;
+  align-items: center;
+  padding: var(--space-3) var(--space-5);
+  background: var(--glass-fill);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--glass-edge), var(--glass-shadow);
+  backdrop-filter: var(--glass-blur);
+}
+
+.catchup .cc-toolbar .cc-field {
+  flex-direction: row;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.catchup .cc-toolbar .cc-small {
+  font-size: var(--text-sm);
 }
 
 .catchup .cc-panel {
-  padding: var(--space-4);
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-1);
+  padding: var(--space-5);
+  background: var(--glass-fill);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--glass-edge), var(--glass-shadow);
+  backdrop-filter: var(--glass-blur);
 }
 
 .catchup .cc-panel-head {
@@ -470,13 +491,18 @@
 
 /* start screen */
 .catchup .cc-dropzone {
-  padding: var(--space-6);
+  padding: var(--space-8) var(--space-6);
   text-align: center;
   cursor: pointer;
-  background: var(--surface);
+  background: var(--glass-fill);
   border: 2px dashed var(--border);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-xl);
+  backdrop-filter: var(--glass-blur);
   transition: border-color var(--motion-fast);
+}
+
+.catchup .cc-dropzone > div {
+  margin-block-start: var(--space-1);
 }
 
 .catchup .cc-dropzone:hover,
