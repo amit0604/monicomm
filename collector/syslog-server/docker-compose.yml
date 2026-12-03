@@ -13,6 +13,8 @@ services:
     environment:
       # Vector >= 0.5x needs this to read ${VARS} from .env. .env holds no secrets (only IDs, addresses, sizes).
       VECTOR_DANGEROUSLY_ALLOW_ENV_VAR_INTERPOLATION: "true"
+      # Provider relays trusted for [origin ip] (relay-sync.sh keeps it in step with Monicomm). Empty = none.
+      TRUSTED_RELAYS: ${TRUSTED_RELAYS:-}
     cap_drop: [ALL]
     cap_add: [NET_BIND_SERVICE]
     security_opt: ["no-new-privileges:true"]

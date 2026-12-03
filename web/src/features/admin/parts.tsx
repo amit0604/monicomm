@@ -1,9 +1,10 @@
 import { Copy, KeyRound } from "lucide-react";
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Button, StatusPill, type Status } from "../../components/ui";
 import { useI18n } from "../../i18n";
 import type { MessageKey } from "../../i18n/en";
 import type { Health } from "./api";
+import { errorKey } from "./useAction";
 
 const HEALTH: Record<Health, { status: Status; label: MessageKey }> = {
   ok: { status: "ok", label: "sources.health.ok" },
@@ -61,4 +62,16 @@ export function TokenOnce({
       </div>
     </div>
   );
+}
+
+/** Loads once on mount; `reload` loads again. */
+export function useLoaded<T>(load: () => Promise<T>) {
+  const [data, setData] = useState<T | null>(null);
+  const [error, setError] = useState<MessageKey | null>(null);
+  const reload = useCallback(() => {
+    setError(null);
+    load().then(setData, (e: unknown) => setError(errorKey(e)));
+  }, [load]);
+  useEffect(reload, [reload]);
+  return { data, error, reload };
 }

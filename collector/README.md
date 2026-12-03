@@ -7,6 +7,7 @@ Sending to, querying and watching the servers: `docs/runbooks/talking-to-collect
 ```
 collector/
 ├── syslog-server/     Vector: UDP/TCP 514 → raw archive + forward to Monicomm (mTLS)
+│   └── relay/         a provider (Checkmk) relays its devices' syslog: rsyslog snippets, relay-sync.sh
 ├── snmp-server/       trapd (net-snmp) + poller (Telegraf, SNMPv3) + shipper (Vector) → Monicomm (mTLS)
 │   └── snmpq          ad-hoc read-only SNMP (get/walk/test-inform/poll-test) with the stored credentials
 ├── dev-ingest/        temporary stand-in for Monicomm `ingest` (TCP 6000, mTLS) that writes JSON files
@@ -25,11 +26,17 @@ a JSON object with `schema`, `kind` and `collector_id`. Changing a schema means 
 | Field | Type | Notes |
 |---|---|---|
 | `collector_id` | string | e.g. `moni-syslog-01` |
-| `source_ip` | string | UDP/TCP peer address = the device (use this, not the hostname in the message) |
+| `source_ip` | string | the device: the UDP/TCP peer, or for a trusted relay its `[origin ip]` (use this, not the hostname in the message) |
 | `received_at` | timestamp (UTC) | when the collector received it |
 | `raw` | string | the line as received; the same line is in the raw archive |
 | `syslog` | object | header parsed by Vector `parse_syslog` (`facility`, `severity`, `hostname`, `appname`, `procid`, `msgid`, `timestamp`, `message`, structured data). Missing when parsing failed. |
 | `parse_error` | string | present only when the header couldn't be parsed |
+| `relayed_by` | string | only on relayed messages: the relay's address (the UDP/TCP peer) |
+| `provider_id` | string | only on relayed messages: the provider on Monicomm's Admin page the relay belongs to |
+| `origin_missing` | bool | only `true`, when a relay sent no usable `[origin ip]`; `source_ip` is then the relay |
+
+The last three fields are optional and were added without a new version (2026-12-03): a consumer that ignores them
+reads the record as before. Relay trust: `syslog-server/relay/README.md`.
 
 Vendor parsing (Cisco `%FAC-SEV-MNEMONIC`, Junos event tags) is Monicomm's job (plan §3.3).
 
