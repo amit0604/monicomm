@@ -10,6 +10,8 @@ class Settings(BaseSettings):
 
     env: str = "prod"  # dev must be set explicitly (it unlocks the dev-only options below)
     demo_data: bool = False  # dashboard demo data, works only with env=dev
+    # A device that answers ping slower than this (average round trip, ms) shows as a warning
+    ping_warn_ms: int = 200
     database_url: str = "postgresql://monicomm:monicomm@db:5432/monicomm"
     redis_url: str = "redis://queue:6379/0"
     llm_base_url: str = "http://llm:11434"

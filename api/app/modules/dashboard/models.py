@@ -36,6 +36,12 @@ class Device(BaseModel):
     serial: str | None
     site: str | None
     last_poll_at: datetime | None
+    # ICMP reachability from the collector (Telegraf ping). None = not pinged.
+    reachable: bool | None = None
+    ping_ms: float | None = None  # average round trip of the last check
+    ping_loss_pct: float | None = None
+    last_ping_at: datetime | None = None
+    down_since: datetime | None = None  # first failed ping since it last answered
 
 
 class Interface(BaseModel):
@@ -100,12 +106,14 @@ class Summary(BaseModel):
 class DeviceList(BaseModel):
     source: Source
     total: int
+    ping_warn_ms: int  # a slower answer shows as a warning
     vendors: list[str]
     items: list[Device]
 
 
 class DeviceView(BaseModel):
     source: Source
+    ping_warn_ms: int
     device: DeviceDetails
     events: list[Event]
 

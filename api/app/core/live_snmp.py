@@ -4,6 +4,10 @@ Reads the tail of <ingest_dir>/<YYYY-MM-DD>/snmp_metric.jsonl (today's, plus yes
 today's is still short), keeps the newest record per (device, measurement, index) and the one
 before it for interfaces, so utilization = delta(HC octets) * 8 / dt / speed. Results are cached
 for a few seconds. A missing or empty directory is simply no live devices.
+
+Reachability comes from the collector's ICMP ping rows (measurement `ping`, Telegraf's ping input):
+the newest one gives latency, loss and whether the device answers; the failures since its last
+answer give "down since".
 """
 
 import json
@@ -70,6 +74,41 @@ class LiveDevice:
     temperature_c: float | None = None
     ports: list[Port] = field(default_factory=list)
     neighbors: list[Neighbor] = field(default_factory=list)
+    snmp_seen: bool = False  # any snmp_system row at all (a ping-only host has none)
+    reachable: bool | None = None  # newest ping answered; None = not pinged, or too long ago
+    ping_ms: float | None = None  # average round trip of the newest ping
+    ping_loss_pct: float | None = None
+    last_ping_at: datetime | None = None
+    down_since: datetime | None = None  # first failed ping since the last answered one
+
+
+@dataclass(frozen=True)
+class Ping:
+    t: float
+    ok: bool
+    ms: float | None
+    loss: float | None
+
+
+def _ping(rec: Record, t: float) -> Ping:
+    f = rec["fields"]
+    loss = _float(f.get("percent_packet_loss"))
+    ok = _int(f.get("result_code")) == 0 and (loss is None or loss < 100)
+    return Ping(t=t, ok=ok, ms=_float(f.get("average_response_ms")) if ok else None, loss=loss)
+
+
+def _reachability(dev: LiveDevice, pings: list[Ping], now: float) -> None:
+    last = max(pings, key=lambda p: p.t)
+    dev.last_ping_at = datetime.fromtimestamp(last.t, UTC)
+    dev.ping_loss_pct = last.loss
+    if now - last.t >= UP_WITHIN_S:
+        return  # the collector stopped pinging it: unknown, not down
+    dev.reachable = last.ok
+    dev.ping_ms = last.ms
+    if not last.ok:
+        last_ok = max((p.t for p in pings if p.ok), default=float("-inf"))
+        first_fail = min(p.t for p in pings if not p.ok and p.t > last_ok)
+        dev.down_since = datetime.fromtimestamp(first_fail, UTC)
 
 
 def polled_at(rec: Record) -> float | None:
@@ -216,6 +255,7 @@ def build(
     now = _clock() if now is None else now
     latest: dict[tuple[str, str, str], Record] = {}
     previous: dict[tuple[str, str, str], Record] = {}  # snmp_interface only
+    pings: dict[str, list[Ping]] = {}  # every ping row in the window, for "down since"
     for line in lines:
         try:
             rec = json.loads(line)
@@ -233,6 +273,8 @@ def build(
         if not ip or not measurement or t is None:
             continue
         rec["_t"] = t
+        if measurement == "ping":
+            pings.setdefault(ip, []).append(_ping(rec, t))
         key = (ip, measurement, _str(tags.get("index")))
         old = latest.get(key)
         if old is None or t >= old["_t"]:
@@ -265,7 +307,10 @@ def build(
             name=name or None,
             up=system is not None and now - system["_t"] < UP_WITHIN_S,
             last_poll_at=datetime.fromtimestamp((system or newest)["_t"], UTC),
+            snmp_seen=system is not None,
         )
+        if ip in pings:
+            _reachability(dev, pings[ip], now)
         if system is not None:
             ticks = _int(system["fields"].get("sysUpTime"))
             dev.uptime_seconds = ticks // 100 if ticks is not None else None  # TimeTicks = 1/100 s

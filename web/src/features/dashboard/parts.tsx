@@ -2,7 +2,7 @@ import { FlaskConical, TriangleAlert } from "lucide-react";
 import type { ReactNode } from "react";
 import { EmptyState, ErrorState, Skeleton, StatusPill, type Status } from "../../components/ui";
 import { useText } from "./text";
-import type { DeviceStatus, Loaded, NetworkEvent, SeverityGroup } from "./api";
+import type { Device, DeviceStatus, Loaded, NetworkEvent, SeverityGroup } from "./api";
 
 export const STATUS_TONE: Record<DeviceStatus, Status> = {
   online: "ok",
@@ -17,6 +17,34 @@ export const SEVERITIES: SeverityGroup[] = ["critical", "warning", "info", "neut
 export function DeviceStatusPill({ status }: { status: DeviceStatus }) {
   const { t } = useText();
   return <StatusPill status={STATUS_TONE[status]} label={t(`s_${status}`)} />;
+}
+
+/**
+ * Ping result as color + icon + text: the round trip (a warning at or above `warnMs`), or "No answer"
+ * with how long ago it stopped answering. A device the collector doesn't ping says so.
+ */
+export function PingPill({ device: d, warnMs }: { device: Device; warnMs: number }) {
+  const { t, relative, absolute } = useText();
+  if (d.reachable === null) return <span className="muted">{t("not_pinged")}</span>;
+  if (!d.reachable) {
+    return (
+      <span className="ping" title={d.down_since ? absolute(d.down_since) : undefined}>
+        <StatusPill status="critical" label={t("ping_down")} />
+        {d.down_since && (
+          <span className="muted nowrap">
+            {t("since")} {relative(d.down_since)}
+          </span>
+        )}
+      </span>
+    );
+  }
+  const ms = d.ping_ms ?? 0;
+  return (
+    <StatusPill
+      status={ms >= warnMs ? "warning" : "ok"}
+      label={`${ms < 10 ? ms.toFixed(1) : Math.round(ms)} ms`}
+    />
+  );
 }
 
 export function SeverityPill({ group }: { group: SeverityGroup }) {

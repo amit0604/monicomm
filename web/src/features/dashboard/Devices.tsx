@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useText } from "./text";
 import { query, useApi, type DeviceList, type DeviceType } from "./api";
 import { SearchField, SelectField } from "./Filters";
-import { DataView, DemoBadge, DeviceStatusPill, STATUS_TONE, STATUSES } from "./parts";
+import { DataView, DemoBadge, DeviceStatusPill, PingPill, STATUS_TONE, STATUSES } from "./parts";
 import { Refresh } from "./Refresh";
 
 const TYPES: DeviceType[] = ["router", "switch", "firewall", "server", "access_point", "unknown"];
@@ -51,7 +51,7 @@ export function Devices(props: { initialStatus?: string; onDevice: (id: string) 
         {clear}
       </div>
       <DataView loaded={loaded}>
-        {({ items, total }) => (
+        {({ items, total, ping_warn_ms }) => (
           <Panel
             flush
             title={t("devices")}
@@ -73,6 +73,7 @@ export function Devices(props: { initialStatus?: string; onDevice: (id: string) 
                       <th>{t("vendor")}</th>
                       <th>{t("model")}</th>
                       <th>{t("type")}</th>
+                      <th>{t("ping")}</th>
                       <th>{t("status")}</th>
                     </tr>
                   </thead>
@@ -90,6 +91,9 @@ export function Devices(props: { initialStatus?: string; onDevice: (id: string) 
                         <td>{d.vendor ?? unknown}</td>
                         <td className="nowrap">{d.model ? <bdi>{d.model}</bdi> : unknown}</td>
                         <td className="nowrap">{t(`t_${d.type}`)}</td>
+                        <td className="nowrap">
+                          <PingPill device={d} warnMs={ping_warn_ms} />
+                        </td>
                         <td>
                           <DeviceStatusPill status={d.status} />
                         </td>

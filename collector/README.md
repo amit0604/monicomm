@@ -48,7 +48,7 @@ Vendor parsing (Cisco `%FAC-SEV-MNEMONIC`, Junos event tags) is Monicomm's job (
 | Field | Type | Notes |
 |---|---|---|
 | `collector_id`, `source_ip` | | `source_ip` = polled device |
-| `measurement` | string | `snmp_system`, `snmp_interface`, `snmp_identity`, `snmp_lldp_neighbor`, `snmp_arp`, `snmp_entity`, `snmp_cisco_*`, `snmp_cdp_neighbor`, `snmp_juniper_operating`, `snmp_bgp_peer`, `snmp_ospf_neighbor` |
+| `measurement` | string | `ping` (ICMP: `average_response_ms`, `percent_packet_loss`, `result_code`), `snmp_system`, `snmp_interface`, `snmp_identity`, `snmp_lldp_neighbor`, `snmp_arp`, `snmp_entity`, `snmp_cisco_*`, `snmp_cdp_neighbor`, `snmp_juniper_operating`, `snmp_bgp_peer`, `snmp_ospf_neighbor` |
 | `tags` | object | `source` (polled device IP), `sysName`, `index` (table row index), plus tag columns (`ifName`, `descr`...) |
 | `fields` | object | counter/gauge/string values named after the MIB object |
 | `polled_at` | integer | Unix ms |

@@ -4,11 +4,13 @@ import re
 from datetime import UTC, datetime
 
 from app.core import live_snmp
+from app.core.config import get_settings
 from app.modules.dashboard.models import (
     Alert,
     DataSource,
     Device,
     DeviceDetails,
+    DeviceStatus,
     DeviceType,
     Event,
     Interface,
@@ -69,6 +71,16 @@ def device_type(d: live_snmp.LiveDevice) -> DeviceType:
     return "unknown"
 
 
+def status(d: live_snmp.LiveDevice) -> DeviceStatus:
+    """SNMP answering = online, unless ping is slow (warning). With SNMP silent, a host that answers
+    ping is online if it was never polled (ping-only) and a warning if SNMP stopped. Else offline.
+    """
+    slow = d.ping_ms is not None and d.ping_ms >= get_settings().ping_warn_ms
+    if d.up or (d.reachable and not d.snmp_seen):
+        return "warning" if slow else "online"
+    return "warning" if d.reachable else "offline"
+
+
 def to_device(d: live_snmp.LiveDevice) -> Device:
     return Device(
         id=device_id(d.ip),
@@ -77,11 +89,16 @@ def to_device(d: live_snmp.LiveDevice) -> Device:
         vendor=vendor(d),
         model=model(d),
         type=device_type(d),
-        status="online" if d.up else "offline",
+        status=status(d),
         os_version=os_version(d),
         serial=d.serial,
         site=d.location,
         last_poll_at=d.last_poll_at,
+        reachable=d.reachable,
+        ping_ms=d.ping_ms,
+        ping_loss_pct=d.ping_loss_pct,
+        last_ping_at=d.last_ping_at,
+        down_since=d.down_since,
     )
 
 
@@ -141,7 +158,7 @@ class LiveSource:
                 opened_at=d.last_poll_at or datetime.now(UTC),
             )
             for d in self.live_devices()
-            if not d.up
+            if status(d) == "offline"
         ]
 
 

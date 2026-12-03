@@ -18,6 +18,12 @@ export interface Device {
   serial: string | null;
   site: string | null;
   last_poll_at: string | null;
+  // ICMP reachability from the collector. reachable null = not pinged.
+  reachable: boolean | null;
+  ping_ms: number | null;
+  ping_loss_pct: number | null;
+  last_ping_at: string | null;
+  down_since: string | null;
 }
 export interface NetInterface {
   if_index: string;
@@ -68,11 +74,13 @@ export interface Summary {
 export interface DeviceList {
   source: Source;
   total: number;
+  ping_warn_ms: number;
   vendors: string[];
   items: Device[];
 }
 export interface DeviceView {
   source: Source;
+  ping_warn_ms: number;
   device: DeviceDetails;
   events: NetworkEvent[];
 }

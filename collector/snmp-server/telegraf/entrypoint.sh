@@ -107,6 +107,26 @@ if [ "$total" -eq 0 ]; then
   exit 1
 fi
 
+# ICMP reachability for the Dashboard: every device, every 60 s, 3 echoes. One input per device so
+# each row carries the device's IP (source) and name (sysName), like the SNMP rows. PING_DEVICES=false
+# turns it off. Needs CAP_NET_RAW (docker-compose.yml).
+if [ "${PING_DEVICES:-true}" != "false" ]; then
+  awk -F, '
+    NR == 1 || /^[[:space:]]*#/ || NF < 4 { next }
+    {
+      gsub(/[[:space:]\r"\\]/, "", $2)
+      name = $1
+      gsub(/["\\\r]/, "", name)
+      if ($2 == "") next
+      printf "[[inputs.ping]]\n  urls = [\"%s\"]\n  method = \"native\"\n  count = 3\n", $2
+      printf "  ping_interval = 1.0\n  deadline = 10\n  interval = \"60s\"\n"
+      printf "  [inputs.ping.tags]\n    source = \"%s\"\n    sysName = \"%s\"\n\n", $2, name
+      n++
+    }
+    END { printf "poller: ping: %d device(s)\n", n > "/dev/stderr" }
+  ' "$INVENTORY" > "$OUT/90-ping.conf"
+fi
+
 if [ "$INVENTORY" != "$PULLED" ]; then
   exec telegraf --config /etc/telegraf/telegraf.conf --config-directory "$OUT"
 fi

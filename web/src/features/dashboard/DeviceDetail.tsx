@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { StatusPill } from "../../components/ui/StatusPill";
 import { useText } from "./text";
 import { useApi, type DeviceView, type NetInterface } from "./api";
-import { DataView, DemoBadge, DeviceStatusPill, EventTable } from "./parts";
+import { DataView, DemoBadge, DeviceStatusPill, EventTable, PingPill } from "./parts";
 import { Refresh } from "./Refresh";
 
 function Fact({ label, children }: { label: string; children: ReactNode }) {
@@ -61,7 +61,7 @@ export function DeviceDetail({ id, onBack }: { id: string; onBack: () => void })
         <Refresh loaded={loaded} />
       </div>
       <DataView loaded={loaded}>
-        {({ device: d, events }) => (
+        {({ device: d, events, ping_warn_ms }) => (
           <>
             <div className="dash__bar">
               <h2 className="dash__title">
@@ -102,6 +102,22 @@ export function DeviceDetail({ id, onBack }: { id: string; onBack: () => void })
                       ? metric(null, "")
                       : `${Math.floor(d.metrics.uptime_seconds / 86_400)} ${t("days")}`}
                   </Fact>
+                  <Fact label={t("ping")}>
+                    <PingPill device={d} warnMs={ping_warn_ms} />
+                  </Fact>
+                  <Fact label={t("packet_loss")}>{metric(d.ping_loss_pct, "%")}</Fact>
+                  <Fact label={t("last_ping")}>
+                    {d.last_ping_at ? (
+                      <span title={absolute(d.last_ping_at)}>{relative(d.last_ping_at)}</span>
+                    ) : (
+                      metric(null, "")
+                    )}
+                  </Fact>
+                  {d.down_since && (
+                    <Fact label={t("down_since")}>
+                      <span title={absolute(d.down_since)}>{relative(d.down_since)}</span>
+                    </Fact>
+                  )}
                 </dl>
               </Panel>
             </div>
