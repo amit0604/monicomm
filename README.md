@@ -183,8 +183,9 @@ Portainer's Stacks > Web editor takes a single compose file, so
 `docker-compose.yml` + Traefik + directory (LDAP/SSO), merged by Compose. It has no `build` (load the images first),
 and the `llm` service starts with the stack.
 
-1. On the host: `docker load -i monicomm-images-v1.0.0.tar` (or the `.tar.gz` from the bundle). Traefik's network
-   must already exist.
+1. Images: either `docker load -i monicomm-images-v1.1.1.tar` on the host (or the `.tar.gz` from the bundle), or
+   pull every image from your registry (step 3). Traefik's network must already exist. Leave **Re-pull image** off
+   when the images were loaded by hand: Compose then uses them and never goes to Docker Hub.
 2. Stacks > Add stack, name it `monicomm`, Web editor: paste `monicomm-stack.yml`.
 3. Environment variables: only what is specific to your site. Everything else has a default for a site behind
    Traefik (login on, HTTPS-only cookies, UI port on 127.0.0.1), and LDAP/SSO are set on the Admin page with
@@ -192,11 +193,29 @@ and the `llm` service starts with the stack.
 
    ```
    MONICOMM_IMAGE_PREFIX=ghcr.io/amit0604/monicomm   # or your registry, e.g. nexus.example.internal:5000/monicomm
-   MONICOMM_VERSION=v1.0.0
+   MONICOMM_VERSION=v1.1.1
    MONICOMM_HOSTNAME=monicomm.example.internal
    POSTGRES_PASSWORD=<a long random password>
    MONICOMM_SECRET_KEY=<Fernet key, see .env.example>
    MONICOMM_INTERNAL_DOMAINS=example.internal       # LDAP/SSO servers under it count as inside the network
+   ```
+
+   **All images from your registry** (Nexus and the like, when the host can't reach Docker Hub): push the database,
+   queue and AI images there once, from a machine that has them (`docker load` the tar) and can reach the registry:
+
+   ```bash
+   R=nexus.example.internal:5000
+   for i in timescale/timescaledb-ha:pg16.6-ts2.17.2-all redis:7.4.2-alpine ollama/ollama:0.5.7; do
+     docker tag "$i" "$R/$i" && docker push "$R/$i"
+   done
+   ```
+
+   and add them to the variables:
+
+   ```
+   MONICOMM_DB_IMAGE=nexus.example.internal:5000/timescale/timescaledb-ha:pg16.6-ts2.17.2-all
+   MONICOMM_QUEUE_IMAGE=nexus.example.internal:5000/redis:7.4.2-alpine
+   MONICOMM_LLM_IMAGE=nexus.example.internal:5000/ollama/ollama:0.5.7
    ```
 
    Portainer saves them as `stack.env`, which the api reads; any other setting from `.env.example` can be added
@@ -207,7 +226,8 @@ and the `llm` service starts with the stack.
    docker run --rm -i -v monicomm_llm-models:/root/.ollama --entrypoint tar ollama/ollama:0.5.7      -C /root/.ollama -xf - < monicomm-models-qwen2.5-7b.tar
    ```
 
-   (`monicomm_` is the stack name.) Set `MONICOMM_LLM_MODEL` to the model's name.
+   (`monicomm_` is the stack name; with images from your registry, use your `MONICOMM_LLM_IMAGE` instead of
+   `ollama/ollama:0.5.7`.) Set `MONICOMM_LLM_MODEL` to the model's name.
 
 Don't edit the stack file: change the compose files and run `bash deploy/portainer/make-stack.sh`. CI fails if
 they differ.

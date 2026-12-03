@@ -29,11 +29,13 @@ render() {
 # LDAP/SSO are set on the Admin page. Under "Environment variables" set only these (Portainer saves them as
 # stack.env, which the api reads):
 #   MONICOMM_IMAGE_PREFIX=ghcr.io/amit0604/monicomm   (or your registry, e.g. nexus.example.internal:5000/monicomm)
-#   MONICOMM_VERSION=v1.0.0
+#   MONICOMM_VERSION=v1.1.1
 #   MONICOMM_HOSTNAME=monicomm.<your-domain>
 #   POSTGRES_PASSWORD=<a long random password>
 #   MONICOMM_SECRET_KEY=<Fernet key: see .env.example>
 #   MONICOMM_INTERNAL_DOMAINS=<your-domain>          (so LDAP/SSO addresses there count as inside the network)
+# Images only from your registry (the host can't reach Docker Hub): also set MONICOMM_DB_IMAGE,
+# MONICOMM_QUEUE_IMAGE and MONICOMM_LLM_IMAGE to the same images pushed there (README, "Portainer").
 # Optional: TRAEFIK_NETWORK (default proxy), TRAEFIK_ENTRYPOINT (default websecure), any setting in .env.example.
 # Models: see README, "Portainer".
 EOF
