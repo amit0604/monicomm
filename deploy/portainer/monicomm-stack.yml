@@ -6,11 +6,13 @@
 # LDAP/SSO are set on the Admin page. Under "Environment variables" set only these (Portainer saves them as
 # stack.env, which the api reads):
 #   MONICOMM_IMAGE_PREFIX=ghcr.io/amit0604/monicomm   (or your registry, e.g. nexus.example.internal:5000/monicomm)
-#   MONICOMM_VERSION=v1.0.0
+#   MONICOMM_VERSION=v1.1.1
 #   MONICOMM_HOSTNAME=monicomm.<your-domain>
 #   POSTGRES_PASSWORD=<a long random password>
 #   MONICOMM_SECRET_KEY=<Fernet key: see .env.example>
 #   MONICOMM_INTERNAL_DOMAINS=<your-domain>          (so LDAP/SSO addresses there count as inside the network)
+# Images only from your registry (the host can't reach Docker Hub): also set MONICOMM_DB_IMAGE,
+# MONICOMM_QUEUE_IMAGE and MONICOMM_LLM_IMAGE to the same images pushed there (README, "Portainer").
 # Optional: TRAEFIK_NETWORK (default proxy), TRAEFIK_ENTRYPOINT (default websecure), any setting in .env.example.
 # Models: see README, "Portainer".
 name: monicomm
@@ -87,7 +89,7 @@ services:
       test:
         - CMD-SHELL
         - pg_isready -U ${POSTGRES_USER:-monicomm}
-    image: timescale/timescaledb-ha:pg16.6-ts2.17.2-all
+    image: ${MONICOMM_DB_IMAGE:-timescale/timescaledb-ha:pg16.6-ts2.17.2-all}
     logging:
       driver: json-file
       options:
@@ -102,7 +104,7 @@ services:
         type: volume
         volume: {}
   llm:
-    image: ollama/ollama:0.5.7
+    image: ${MONICOMM_LLM_IMAGE:-ollama/ollama:0.5.7}
     logging:
       driver: json-file
       options:
@@ -124,7 +126,7 @@ services:
         - CMD
         - redis-cli
         - ping
-    image: redis:7.4.2-alpine
+    image: ${MONICOMM_QUEUE_IMAGE:-redis:7.4.2-alpine}
     logging:
       driver: json-file
       options:
