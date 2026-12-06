@@ -29,6 +29,7 @@ const SSO = {
   label: "SSO",
   redirect_url: "",
   ca_file: "",
+  roles_from_ldap: true,
   enabled: false,
   saved: false,
   secret_source: "none",
@@ -71,6 +72,7 @@ describe("Login methods on the Admin page", () => {
       await screen.findByRole("form", { name: "Single sign-on (OpenID Connect)" }),
     );
     expect(sso.getByText(SSO.callback_url)).toBeInTheDocument();
+    expect(sso.getByLabelText(/Take roles from LDAP \/ AD groups/)).toBeChecked();
   });
 
   it("never shows the secret, and keeps it when left empty", async () => {

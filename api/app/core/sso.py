@@ -50,7 +50,7 @@ class SsoUser:
     name: str
     display_name: str | None
     email: str | None
-    role: str
+    role: str | None  # None only with roles_from_ldap: the directory decides
 
 
 def _schemes() -> set[str]:
@@ -199,7 +199,7 @@ def finish(cfg: SsoSettings, code: str, state: str, redirect_uri: str) -> SsoUse
     role = role_for(
         [str(g) for g in groups], cfg.admin_group, cfg.technician_group, cfg.default_role
     )
-    if role is None:
+    if role is None and not cfg.roles_from_ldap:
         raise NotAllowed(name)
     return SsoUser(
         name=name.lower()[:64],

@@ -53,6 +53,7 @@ class Settings(BaseSettings):
     sso_label: str = "SSO"
     sso_redirect_url: str = ""  # empty = <this server>/api/v1/auth/sso/callback
     sso_ca_file: str = ""
+    sso_roles_from_ldap: bool = False  # role from the user's LDAP / AD groups, not the token
     # Admin-managed lists (collectors, devices, MCP servers), JSON files on the config volume
     config_dir: str = "/data/config"
     # Fernet key that encrypts stored MCP server tokens. Empty = they can't be saved.

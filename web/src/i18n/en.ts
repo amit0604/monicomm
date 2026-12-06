@@ -415,6 +415,8 @@ export const en = {
   "admin.sso.label": "Button label",
   "admin.sso.scopes": "Scopes",
   "admin.sso.groups_claim": "Groups claim",
+  "admin.sso.roles_from_ldap":
+    "Take roles from LDAP / AD groups (uses the LDAP settings above; the groups below apply only when the directory can't answer)",
   "admin.sso.redirect_url": "Callback address (empty = automatic)",
   "chat.tool_failed": "The tool call failed",
   "admin.tab.access": "Access and AI",

@@ -240,6 +240,24 @@ def sso_start(request: Request) -> RedirectResponse:
     return res
 
 
+def _sso_role(cfg: auth_settings.SsoSettings, found: sso.SsoUser) -> tuple[str | None, str]:
+    """The role and where it came from. With roles_from_ldap the user's LDAP / AD groups decide
+    (NotAllowed passes through); the token's groups only when the directory can't answer."""
+    ldap = auth_settings.current("ldap")
+    if not (cfg.roles_from_ldap and ldap.enabled):
+        return found.role, "token"
+    # Keycloak's AD federation sends the sAMAccountName; AD FS may send user@domain
+    name = found.name.split("@", 1)[0]
+    try:
+        person = ldap_auth.lookup(ldap, name)
+    except ldap_auth.LdapError as e:
+        log.warning("auth: SSO role from the directory failed (%s), using the token", e.code)
+        return found.role, "token"
+    if person is None:
+        return found.role, "token"
+    return person.role, "directory"
+
+
 @router.get("/sso/callback", name="sso_callback")
 def sso_callback(
     request: Request,
@@ -261,9 +279,16 @@ def sso_callback(
     except sso.SsoError as e:
         log.warning("auth: SSO sign in failed: %s", e.code)
         return _back_to_app("failed")
+    try:
+        role, source = _sso_role(cfg, found)
+    except ldap_auth.NotAllowed:
+        role, source = None, "directory"
+    if role is None:
+        log.info("auth: %s signed in with SSO but has no role (%s)", found.name, source)
+        return _back_to_app("not_allowed")
     user = User(
         name=found.name,
-        role=found.role,
+        role=role,
         display_name=found.display_name,
         email=found.email,
         source="sso",
@@ -271,7 +296,7 @@ def sso_callback(
     _close_session(request)
     res = _back_to_app()
     _set_cookie(res, open_external_session(user))
-    log.info("auth: %s signed in with SSO as %s", user.name, user.role)
+    log.info("auth: %s signed in with SSO as %s (role from the %s)", user.name, user.role, source)
     return res
 
 

@@ -42,6 +42,7 @@ const SSO_FIELDS: FieldSpec[] = [
   { name: "client_id", label: "admin.sso.client_id", required: true },
   { name: "label", label: "admin.sso.label", required: true },
   { name: "scopes", label: "admin.sso.scopes" },
+  { name: "roles_from_ldap", label: "admin.sso.roles_from_ldap", kind: "checkbox" },
   { name: "groups_claim", label: "admin.sso.groups_claim" },
   { name: "admin_group", label: "admin.auth.admin_group" },
   { name: "technician_group", label: "admin.auth.technician_group" },

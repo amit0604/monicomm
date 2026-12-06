@@ -334,3 +334,80 @@ def test_sso_test_connection_reports_an_unreachable_provider(client, monkeypatch
     admin(client)
     res = client.post("/api/v1/admin/auth/sso/test", json=SSO_FORM).json()
     assert res == {"ok": False, "error": "unreachable", "user": None}
+
+
+# SSO with the role from the LDAP / AD groups (MONICOMM_SSO_ROLES_FROM_LDAP)
+
+
+@pytest.fixture
+def from_ldap(monkeypatch, directory, idp):
+    monkeypatch.setenv("MONICOMM_SSO_ROLES_FROM_LDAP", "true")
+    get_settings.cache_clear()
+    seed = Connection(directory, client_strategy=MOCK_SYNC)
+    seed.strategy.add_entry(
+        f"cn=dana,ou=people,{BASE}",
+        {"objectClass": ["person"], "sAMAccountName": "dana", "memberOf": [TECHS]},
+    )
+    return idp
+
+
+def me(client):
+    return client.get("/api/v1/auth/me").json()
+
+
+def test_sso_role_comes_from_the_directory_groups(client, from_ldap):
+    # the token says admin, AD says technician: AD decides
+    assert sso_login(client, from_ldap).headers["location"] == "/"
+    assert me(client) | {"display_name": None} == {
+        "name": "dana",
+        "role": "technician",
+        "display_name": None,
+        "email": "dana@corp.example",
+        "source": "sso",
+    }
+
+
+def test_sso_role_from_the_directory_even_without_token_groups(client, from_ldap):
+    from_ldap.claims = {"preferred_username": "alice@corp.example", "groups": []}
+    assert sso_login(client, from_ldap).headers["location"] == "/"
+    assert me(client)["role"] == "admin"  # alice is in the admin group in AD
+
+
+def test_sso_directory_user_without_a_group_is_not_allowed(client, from_ldap):
+    from_ldap.claims = {"preferred_username": "carol"}  # token: admin group; AD: none
+    assert sso_login(client, from_ldap).headers["location"] == "/?sso=not_allowed"
+    assert client.get("/api/v1/auth/me").status_code == 401
+
+
+def test_sso_user_missing_from_the_directory_keeps_the_token_role(client, from_ldap):
+    from_ldap.claims = {"preferred_username": "zed"}
+    assert sso_login(client, from_ldap).headers["location"] == "/"
+    assert me(client)["role"] == "admin"
+    client.cookies.clear()
+    from_ldap.claims = {"preferred_username": "zed", "groups": ["staff"]}
+    assert sso_login(client, from_ldap).headers["location"] == "/?sso=not_allowed"
+
+
+def test_sso_directory_down_falls_back_to_the_token_role(client, from_ldap, monkeypatch):
+    def down(cfg):
+        raise ldap_auth.LdapError("unreachable")
+
+    monkeypatch.setattr(ldap_auth, "_make_server", down)
+    assert sso_login(client, from_ldap).headers["location"] == "/"
+    assert me(client)["role"] == "admin"
+
+
+def test_ldap_lookup_never_binds_as_the_user(directory):
+    cfg = ldap_auth.LdapSettings(
+        url="ldap://dc01",
+        base_dn=BASE,
+        bind_dn=SERVICE,
+        bind_password="svc-secret",
+        admin_group=ADMINS,
+        default_role="none",
+    )
+    found = ldap_auth.lookup(cfg, "Alice")
+    assert found and found.name == "alice" and found.role == "admin"
+    assert ldap_auth.lookup(cfg, "*") is None  # filter characters are escaped
+    with pytest.raises(ldap_auth.NotAllowed):
+        ldap_auth.lookup(cfg, "carol")

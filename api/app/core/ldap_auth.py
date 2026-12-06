@@ -142,6 +142,33 @@ def authenticate(cfg: LdapSettings, username: str, password: str) -> DirectoryUs
     )
 
 
+def lookup(cfg: LdapSettings, username: str) -> DirectoryUser | None:
+    """A user someone else already signed in (SSO): found with the service account only, never
+    bound as. None when no single entry matches, NotAllowed, or LdapError (server problem)."""
+    username = username.strip()
+    if not username or not cfg.enabled:
+        return None
+    found = _find(cfg, _make_server(cfg), username)
+    if found is None:
+        return None
+    _, attrs = found
+    groups = attrs.get("memberOf") or []
+    role = role_for(
+        groups if isinstance(groups, list) else [groups],
+        cfg.admin_group,
+        cfg.technician_group,
+        cfg.default_role,
+    )
+    if role is None:
+        raise NotAllowed(username)
+    return DirectoryUser(
+        name=username.lower(),
+        display_name=_first(attrs, "displayName") or _first(attrs, "cn"),
+        email=_first(attrs, "mail"),
+        role=role,
+    )
+
+
 def test_connection(cfg: LdapSettings, username: str = "") -> dict:
     """Service bind + read the base DN; with a user name, also look that user up (no password)."""
     if not cfg.url or not cfg.base_dn:
