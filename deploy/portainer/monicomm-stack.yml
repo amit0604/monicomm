@@ -89,7 +89,7 @@ services:
       test:
         - CMD-SHELL
         - pg_isready -U ${POSTGRES_USER:-monicomm}
-    image: ${MONICOMM_DB_IMAGE:-timescale/timescaledb-ha:pg16.6-ts2.17.2-all}
+    image: ${MONICOMM_DB_IMAGE:-timescale/timescaledb-ha:pg16.6-ts2.17.2}
     logging:
       driver: json-file
       options:
