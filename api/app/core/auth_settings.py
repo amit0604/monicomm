@@ -51,6 +51,8 @@ class SsoSettings(BaseModel):
     label: str = "SSO"
     redirect_url: str = ""
     ca_file: str = ""
+    # The role comes from the user's LDAP / AD groups (the LDAP settings), not the token's groups
+    roles_from_ldap: bool = False
 
     @property
     def enabled(self) -> bool:

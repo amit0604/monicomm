@@ -323,6 +323,8 @@ export const he: Partial<Messages> = {
   "admin.sso.label": "תווית הכפתור",
   "admin.sso.scopes": "Scopes",
   "admin.sso.groups_claim": "Claim של הקבוצות",
+  "admin.sso.roles_from_ldap":
+    "תפקידים לפי קבוצות LDAP / AD (לפי הגדרות ה-LDAP למעלה; הקבוצות שלמטה חלות רק כשהספרייה לא עונה)",
   "admin.sso.redirect_url": "כתובת חזרה (ריק = אוטומטי)",
   "chat.tool_failed": "הקריאה לכלי נכשלה",
   "admin.tab.access": "גישה ו-AI",

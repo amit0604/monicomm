@@ -112,7 +112,11 @@ On **Admin > Access and AI**:
 - **LDAP / Active Directory**: server address, base DN, service account, user filter, and the groups that make
   someone an admin or a technician. Use **Test connection** (it can also look up a user and show their role).
 - **SSO (OpenID Connect)**: issuer, client ID and secret; register the callback address the panel shows at your
-  identity provider (AD FS, Keycloak). SAML isn't supported.
+  identity provider (AD FS, Keycloak). SAML isn't supported. The role comes from the token's groups claim, or,
+  with **Take roles from LDAP / AD groups** (`MONICOMM_SSO_ROLES_FROM_LDAP=true`), from the user's AD groups
+  through the LDAP settings above: the same admin and technician groups for both sign-ins, with nothing to set up
+  in the identity provider. The user is found by the token's user name (`preferred_username`; `user@domain` is cut
+  at the `@`); when the directory can't answer or doesn't know the user, the token's groups apply.
 - **Chat AI connection**: the local model (`MONICOMM_LLM_MODEL`, default `qwen2.5:7b`); **Test connection** asks it
   one question.
 

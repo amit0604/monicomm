@@ -59,6 +59,7 @@ class SsoForm(BaseModel):
     label: str = Field(default="SSO", min_length=1, max_length=40)
     redirect_url: str = Field(default="", max_length=300)
     ca_file: str = Field(default="", max_length=300)
+    roles_from_ldap: bool = False
 
     _check_secret = field_validator("client_secret")(_secret)
 
