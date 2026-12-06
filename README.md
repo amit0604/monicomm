@@ -118,7 +118,11 @@ On **Admin > Access and AI**:
   groups claim with plain group names (Keycloak: a Group Membership mapper, Full group path off, added to the ID
   token). At the identity provider, register exactly `https://<monicomm>/api/v1/auth/sso/callback`; behind a proxy
   also put that address in **Redirect URL**, so it doesn't depend on the forwarded host and scheme. SAML isn't
-  supported.
+  supported. With **Take roles from LDAP / AD groups** (`MONICOMM_SSO_ROLES_FROM_LDAP=true`) the role comes from
+  the user's AD groups through the LDAP settings above instead: the same admin and technician groups for both
+  sign-ins, with nothing to set up in the identity provider. The user is found by the token's user name
+  (`preferred_username`; `user@domain` is cut at the `@`); when the directory can't answer or doesn't know the user,
+  the token's groups apply.
 - **Internal CA**: Monicomm always checks the LDAPS and SSO certificates (there is no "insecure" switch). Put the
   CA's PEM on the auth volume, e.g. in the api container's console `cat > /data/auth/internal-ca.pem` (paste, then
   Ctrl+D), and set **CA file** to that path. A missing CA shows up as "could not be reached".
