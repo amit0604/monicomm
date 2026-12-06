@@ -53,7 +53,7 @@ Non-goals:
 
 ## Where we are today (facts from the code, 2026-12-01)
 
-- The `db` service (`timescale/timescaledb-ha:pg16.6-ts2.17.2-all`) already has the extensions this needs:
+- The `db` service (`timescale/timescaledb-ha:pg16.6-ts2.17.2`) already has the extensions this needs:
   `timescaledb` 2.17.2, `vector` (pgvector) 0.8.0, `vectorscale` 0.5.1, `pg_trgm` 1.6. **The api does not use
   Postgres yet**: no DB driver in `api/pyproject.toml`.
 - Collector events are JSON lines in `<ingest>/<day>/{syslog,trap,snmp_metric}.jsonl`, read by

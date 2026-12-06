@@ -57,7 +57,7 @@ services:
 
   db:
     # MONICOMM_DB_IMAGE / _QUEUE_IMAGE / _LLM_IMAGE: the same image from your own registry (Nexus, ...).
-    image: ${MONICOMM_DB_IMAGE:-timescale/timescaledb-ha:pg16.6-ts2.17.2-all}
+    image: ${MONICOMM_DB_IMAGE:-timescale/timescaledb-ha:pg16.6-ts2.17.2}
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-monicomm}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-monicomm}

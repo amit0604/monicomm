@@ -46,8 +46,9 @@ Nothing needs the internet at runtime.
 
 - A Linux VM for Monicomm with Docker Engine and Compose, on the closed network.
 - The two collector VMs, set up with [docs/runbooks/collector-servers-setup.md](docs/runbooks/collector-servers-setup.md).
-- Images: build them on a connected build machine (`docker compose build`), carry them in with `docker save` /
-  `docker load` or push them to your internal registry (PROJECT.md section 5).
+- Images: take a release bundle (CI and CD below), or save them on a connected machine with
+  `deploy/portainer/save-images.sh` and carry them in for `docker load` or your internal registry ("Portainer" below,
+  PROJECT.md section 5).
 - The local AI model: it ships apart from the app, as a model pack, so you can pick any Ollama model that fits your
   hardware and swap it later without a new Monicomm release. On a connected machine:
 
@@ -111,14 +112,18 @@ On **Admin > Access and AI**:
 
 - **LDAP / Active Directory**: server address, base DN, service account, user filter, and the groups that make
   someone an admin or a technician. Use **Test connection** (it can also look up a user and show their role).
-- **SSO (OpenID Connect)**: issuer, client ID and secret; register the callback address the panel shows at your
-  identity provider (AD FS, Keycloak). SAML isn't supported. The role comes from the token's groups claim, or,
-  with **Take roles from LDAP / AD groups** (`MONICOMM_SSO_ROLES_FROM_LDAP=true`), from the user's AD groups
-  through the LDAP settings above: the same admin and technician groups for both sign-ins, with nothing to set up
-  in the identity provider. The user is found by the token's user name (`preferred_username`; `user@domain` is cut
-  at the `@`); when the directory can't answer or doesn't know the user, the token's groups apply.
-- **Chat AI connection**: the local model (`MONICOMM_LLM_MODEL`, default `qwen2.5:7b`); **Test connection** asks it
-  one question.
+  Groups are full DNs (`CN=Domain Admins,CN=Users,DC=corp,DC=example`) and only direct members count (nested
+  groups are not followed). The service account only searches; it never writes to the directory.
+- **SSO (OpenID Connect)**: issuer (for Keycloak `https://<keycloak>/realms/<realm>`), client ID and secret, and the
+  groups claim with plain group names (Keycloak: a Group Membership mapper, Full group path off, added to the ID
+  token). At the identity provider, register exactly `https://<monicomm>/api/v1/auth/sso/callback`; behind a proxy
+  also put that address in **Redirect URL**, so it doesn't depend on the forwarded host and scheme. SAML isn't
+  supported.
+- **Internal CA**: Monicomm always checks the LDAPS and SSO certificates (there is no "insecure" switch). Put the
+  CA's PEM on the auth volume, e.g. in the api container's console `cat > /data/auth/internal-ca.pem` (paste, then
+  Ctrl+D), and set **CA file** to that path. A missing CA shows up as "could not be reached".
+- **Chat AI connection**: the local AI server's address (inside the closed network) and the model, picked from the
+  models on that server. **Test connection** asks it one question.
 
 ### 6. Connect the collectors
 
@@ -134,6 +139,10 @@ On **Admin > Data sources**:
 
 Each collector and device shows when data last arrived.
 
+**Providers** (same page): a monitoring system the devices already report to, such as Checkmk, can relay their
+syslog through the syslog collector, which keeps the original device address. Add the provider and its relay
+addresses here; the collector setup is in [collector/README.md](collector/README.md) (`syslog-server/relay/`).
+
 ### 7. MCP (optional)
 
 On **Admin > MCP**:
@@ -147,13 +156,13 @@ On **Admin > MCP**:
 
 | Module | Status | Code |
 |---|---|---|
-| Dashboard | Built: demo or live data from the SNMP collector | `api/app/modules/dashboard/`, `web/src/features/dashboard/` |
-| Chat AI (ChatIAF) | Built: in-browser demo, or the local model with MCP tools (`MONICOMM_CHAT_BACKEND=api`) | `api/app/modules/chat/`, `web/src/features/chat/` |
+| Dashboard | Built: demo or live data from the SNMP collector, with ping from the collector; the top bar's bell shows open alerts | `api/app/modules/dashboard/`, `web/src/features/dashboard/` |
+| Chat AI (ChatIAF) | Built: in-browser demo, or the local model with MCP tools (`MONICOMM_CHAT_BACKEND=api`); with login on, each user's conversations are saved | `api/app/modules/chat/`, `web/src/features/chat/` |
 | Analyzer | Built: change impact ("what if") simulation, demo or live topology | `api/app/modules/analyzer/`, `web/src/features/analyzer/` |
 | Incident Investigator | Built: live incident analyzer, with predicted and recommended rerouting | `api/app/modules/investigator/`, `web/src/features/investigator/` |
 | Mapper | Built: demo or live LLDP links | `api/app/modules/mapper/`, `web/src/features/mapper/` |
 | Catchup (PCAP) | Built | `api/app/modules/pcap/`, `web/src/features/pcap/` |
-| Login and Admin (platform) | Built: local users, LDAP/AD, SSO; data sources; MCP | `api/app/core/`, `api/app/modules/admin/`, `web/src/features/{auth,admin}/` |
+| Login and Admin (platform) | Built: local users, LDAP/AD, SSO; data sources and providers; MCP; AI connection | `api/app/core/`, `api/app/modules/admin/`, `web/src/features/{auth,admin}/` |
 
 The collectors (syslog and SNMP servers) are separate deployments in `collector/`, each with its own README.
 UI text lives in `web/src/i18n/` (English by default; the top bar switches to Hebrew).
@@ -187,9 +196,16 @@ Portainer's Stacks > Web editor takes a single compose file, so
 `docker-compose.yml` + Traefik + directory (LDAP/SSO), merged by Compose. It has no `build` (load the images first),
 and the `llm` service starts with the stack.
 
-1. Images: either `docker load -i monicomm-images-v1.1.1.tar` on the host (or the `.tar.gz` from the bundle), or
-   pull every image from your registry (step 3). Traefik's network must already exist. Leave **Re-pull image** off
-   when the images were loaded by hand: Compose then uses them and never goes to Docker Hub.
+1. Images: either `docker load -i` the image files on the host, or pull every image from your registry (step 3).
+   Traefik's network must already exist. Leave **Re-pull image** off when the images were loaded by hand: Compose
+   then uses them and never goes to Docker Hub. Make the image files on a connected machine with
+   `MONICOMM_VERSION=v1.1.1 bash deploy/portainer/save-images.sh` (gzipped, `docker load` reads them as they are):
+
+   | File | Holds | Carry it |
+   |---|---|---|
+   | `monicomm-app-images-<version>.tar.gz` (~0.15 GB) | api, web | every release |
+   | `monicomm-base-images.tar.gz` (~1 GB) | database, queue | first install, and when their pins change |
+   | `monicomm-llm-image.tar.gz` (~1.3 GB, `save-images.sh llm`) | Ollama | only if you run the local LLM |
 2. Stacks > Add stack, name it `monicomm`, Web editor: paste `monicomm-stack.yml`.
 3. Environment variables: only what is specific to your site. Everything else has a default for a site behind
    Traefik (login on, HTTPS-only cookies, UI port on 127.0.0.1), and LDAP/SSO are set on the Admin page with
@@ -209,7 +225,7 @@ and the `llm` service starts with the stack.
 
    ```bash
    R=nexus.example.internal:5000
-   for i in timescale/timescaledb-ha:pg16.6-ts2.17.2-all redis:7.4.2-alpine ollama/ollama:0.5.7; do
+   for i in timescale/timescaledb-ha:pg16.6-ts2.17.2 redis:7.4.2-alpine ollama/ollama:0.5.7; do
      docker tag "$i" "$R/$i" && docker push "$R/$i"
    done
    ```
@@ -217,7 +233,7 @@ and the `llm` service starts with the stack.
    and add them to the variables:
 
    ```
-   MONICOMM_DB_IMAGE=nexus.example.internal:5000/timescale/timescaledb-ha:pg16.6-ts2.17.2-all
+   MONICOMM_DB_IMAGE=nexus.example.internal:5000/timescale/timescaledb-ha:pg16.6-ts2.17.2
    MONICOMM_QUEUE_IMAGE=nexus.example.internal:5000/redis:7.4.2-alpine
    MONICOMM_LLM_IMAGE=nexus.example.internal:5000/ollama/ollama:0.5.7
    ```
