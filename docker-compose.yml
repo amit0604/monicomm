@@ -90,12 +90,20 @@ services:
     networks: [backend]
     restart: unless-stopped
 
+# Fixed address ranges, so Docker never picks one from its fallback pool (192.168.x.x) that clashes with the
+# site's network. Change them with MONICOMM_SUBNET_* when 172.16.10-12.0/24 is taken (.env.example).
 networks:
   backend:
     name: ${MONICOMM_NETWORK_PREFIX:-monicomm}-internal   # Monicomm's own network; nothing else joins it
     internal: true
+    ipam:
+      config:
+        - subnet: ${MONICOMM_SUBNET_INTERNAL:-172.16.10.0/24}
   edge:
     name: ${MONICOMM_NETWORK_PREFIX:-monicomm}-edge
+    ipam:
+      config:
+        - subnet: ${MONICOMM_SUBNET_EDGE:-172.16.11.0/24}
 
 volumes:
   db-data: {}
