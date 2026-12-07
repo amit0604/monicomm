@@ -135,7 +135,7 @@ def can_share(actor: Actor, owner: str) -> bool:
     return actor.is_admin or (owner == actor.name and actor.can_create)
 
 
-def _summary(row, actor: Actor, starred: bool, shares) -> dict:
+def _summary(row, actor: Actor, starred: bool, shares, archived: bool = False) -> dict:
     id_, title, description, owner, sharing, version, updated_at, updated_by = row[:8]
     return {
         "id": str(id_),
@@ -147,6 +147,7 @@ def _summary(row, actor: Actor, starred: bool, shares) -> dict:
         "updated_at": updated_at,
         "updated_by": updated_by,
         "starred": starred,
+        "archived": archived,
         "can_edit": can_edit(actor, owner, shares),
         "can_share": can_share(actor, owner),
         "shared": bool(shares),
@@ -175,8 +176,10 @@ def _shares(conn, ids: list) -> dict[str, list[tuple[str, str, bool]]]:
 def list_for(conn, actor: Actor) -> list[Summary]:
     actor = resolve(conn, actor)
     rows = conn.execute(
-        f"SELECT {COLUMNS}, s.user_name IS NOT NULL FROM dashboard d"  # noqa: S608 (fixed columns)
+        f"SELECT {COLUMNS}, s.user_name IS NOT NULL, a.user_name IS NOT NULL"  # noqa: S608
+        " FROM dashboard d"
         " LEFT JOIN dashboard_star s ON s.dashboard_id = d.id AND s.user_name = %(me)s"
+        " LEFT JOIN dashboard_archive a ON a.dashboard_id = d.id AND a.user_name = %(me)s"
         " WHERE %(admin)s OR d.owner = %(me)s OR d.sharing = 'everyone' OR EXISTS ("
         "   SELECT 1 FROM dashboard_share x WHERE x.dashboard_id = d.id AND ("
         "     (x.kind = 'user' AND x.value = %(user)s)"
@@ -192,7 +195,10 @@ def list_for(conn, actor: Actor) -> list[Summary]:
         },
     ).fetchall()
     shares = _shares(conn, [r[0] for r in rows])
-    return [Summary(**_summary(r, actor, bool(r[8]), shares.get(str(r[0]), []))) for r in rows]
+    return [
+        Summary(**_summary(r, actor, bool(r[8]), shares.get(str(r[0]), []), bool(r[9])))
+        for r in rows
+    ]
 
 
 def _load(conn, actor: Actor, dashboard_id: str, lock: bool = False):
@@ -229,9 +235,12 @@ def _is_uuid(value: str) -> bool:
 def get(conn, actor: Actor, dashboard_id: str) -> Dashboard:
     actor = resolve(conn, actor)
     row, shares = _load(conn, actor, dashboard_id)
-    starred = conn.execute(
-        "SELECT 1 FROM dashboard_star WHERE dashboard_id = %s AND user_name = %s",
-        (row[0], actor.name),
+    starred, archived = conn.execute(
+        "SELECT EXISTS (SELECT 1 FROM dashboard_star WHERE dashboard_id = %(id)s"
+        "   AND user_name = %(me)s),"
+        " EXISTS (SELECT 1 FROM dashboard_archive WHERE dashboard_id = %(id)s"
+        "   AND user_name = %(me)s)",
+        {"id": row[0], "me": actor.name},
     ).fetchone()
     shown: list[Share] = []
     if can_share(actor, row[3]):
@@ -241,7 +250,7 @@ def get(conn, actor: Actor, dashboard_id: str) -> Dashboard:
             for k, v, e in shares
         ]
     return Dashboard(
-        **_summary(row, actor, starred is not None, shares),
+        **_summary(row, actor, starred, shares, archived),
         spec=Spec.model_validate(row[8]),
         shares=shown,
     )
@@ -331,21 +340,31 @@ def delete(conn, actor: Actor, dashboard_id: str) -> None:
         conn.execute("DELETE FROM dashboard WHERE id = %s", (row[0],))
 
 
-def star(conn, actor: Actor, dashboard_id: str, on: bool) -> None:
+def _mark(conn, actor: Actor, dashboard_id: str, table: str, on: bool) -> None:
+    """Set or clear a per-user mark (star, archive). Anyone who can see the dashboard may."""
     actor = resolve(conn, actor)
     with conn.transaction():
         row, _ = _load(conn, actor, dashboard_id)
         if on:
             conn.execute(
-                "INSERT INTO dashboard_star (dashboard_id, user_name) VALUES (%s, %s)"
+                f"INSERT INTO {table} (dashboard_id, user_name) VALUES (%s, %s)"  # noqa: S608
                 " ON CONFLICT DO NOTHING",
                 (row[0], actor.name),
             )
         else:
             conn.execute(
-                "DELETE FROM dashboard_star WHERE dashboard_id = %s AND user_name = %s",
+                f"DELETE FROM {table} WHERE dashboard_id = %s AND user_name = %s",  # noqa: S608
                 (row[0], actor.name),
             )
+
+
+def star(conn, actor: Actor, dashboard_id: str, on: bool) -> None:
+    _mark(conn, actor, dashboard_id, "dashboard_star", on)
+
+
+def archive(conn, actor: Actor, dashboard_id: str, on: bool) -> None:
+    """Hide the dashboard from this user's list (or bring it back). Others aren't affected."""
+    _mark(conn, actor, dashboard_id, "dashboard_archive", on)
 
 
 # --- Teams (admins keep them; anyone who can create a dashboard sees their names to share) ---

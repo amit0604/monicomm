@@ -141,6 +141,8 @@ The spec has a `schema_version`, so old dashboards can be upgraded when panels c
 > 3b built 2026-12-07: variables (device, site, vendor, type; no interface variable yet: interface names differ per
 > device), the four starter templates, export / import, kiosk with rotation, and the top bar's time picker. A link can
 > pick variable values (`?device=<id>`).
+> Added after 3b: archive per user (hides a dashboard from your own list; an Archived view brings it back) and a ⋯ More
+> menu on the dashboard for export, kiosk, archive and delete.
 
 **Who can do what:**
 
@@ -150,6 +152,7 @@ The spec has a `schema_version`, so old dashboards can be upgraded when panels c
 | Create and edit their own | — | ✓ | ✓ |
 | Edit a dashboard shared with them "can edit" | — | ✓ | ✓ |
 | Delete, change sharing | owner | owner | ✓ |
+| Star or archive (own list only) | ✓ | ✓ | ✓ |
 | Manage teams | — | — | ✓ |
 
 **Sharing a dashboard:**
@@ -194,7 +197,7 @@ for NOC wall screens).
   rule 3).
 - **No free SQL:** the query is built from the catalog, with parameters only.
 - **Limits:** time-outs, a maximum range and series caps, so one panel can't overload the database.
-- **Access check:** sharing is checked on every dashboard read, save, share, star and delete. The query API is not tied
+- **Access check:** sharing is checked on every dashboard read, save, share, star, archive and delete. The query API is not tied
   to a dashboard: any signed-in user can query catalog metrics, the same device data the Dashboard module already shows.
 - **Air gap:** no remote fonts, maps, tiles or scripts. ECharts and react-grid-layout are bundled from pinned versions.
 - **Exports:** CSV and PNG exports happen in the browser.

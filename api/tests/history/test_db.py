@@ -36,7 +36,12 @@ def all_collectors(monkeypatch):
 
 def test_migrations_run_once_and_policies_apply(pool):
     with pool.connection() as conn:
-        assert db.migrate(conn) == ["001_history.sql", "002_dashboards.sql", "003_teams.sql"]
+        assert db.migrate(conn) == [
+            "001_history.sql",
+            "002_dashboards.sql",
+            "003_teams.sql",
+            "004_dashboard_archive.sql",
+        ]
         assert db.migrate(conn) == []
         policies.apply(conn, Settings(metrics_raw_days=7))
         policies.apply(conn, Settings(metrics_raw_days=30))  # changing a policy works
@@ -153,6 +158,6 @@ def test_startup_prepares_through_the_shared_pool(pool):
     try:
         startup.prepare(Settings(database_url=URL))  # already migrated: only the policies run
         with db.pool().connection() as conn:
-            assert conn.execute("SELECT count(*) FROM schema_migration").fetchone()[0] == 3
+            assert conn.execute("SELECT count(*) FROM schema_migration").fetchone()[0] == 4
     finally:
         db.close()

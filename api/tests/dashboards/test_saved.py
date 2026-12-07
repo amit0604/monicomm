@@ -193,6 +193,17 @@ def test_private_shared_and_roles(database):
     assert viewer.delete(f"/{shared['id']}/star").status_code == 204
     assert viewer.get(f"/{shared['id']}").json()["starred"] is False
 
+    # archive is per user: it hides the dashboard from the viewer's list only
+    assert viewer.put(f"/{shared['id']}/archive").status_code == 204
+    assert viewer.put(f"/{shared['id']}/archive").status_code == 204  # twice is fine
+    archived = {d["title"]: d["archived"] for d in viewer.get().json()["items"]}
+    assert archived["Changed"] is True
+    assert viewer.get(f"/{shared['id']}").json()["archived"] is True
+    assert owner.get(f"/{shared['id']}").json()["archived"] is False
+    assert other.put(f"/{private['id']}/archive").status_code == 404  # can't see it
+    assert viewer.delete(f"/{shared['id']}/archive").status_code == 204
+    assert viewer.get(f"/{shared['id']}").json()["archived"] is False
+
     assert owner.delete(f"/{private['id']}").status_code == 204
     assert owner.get(f"/{private['id']}").status_code == 404
     assert owner.get("/not-a-uuid").status_code == 404

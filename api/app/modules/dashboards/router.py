@@ -206,6 +206,21 @@ def unstar_dashboard(dashboard_id: DashboardId, me: ActorDep) -> Response:
     return Response(status_code=204)
 
 
+@router.put("/{dashboard_id}/archive", status_code=204)
+def archive_dashboard(dashboard_id: DashboardId, me: ActorDep) -> Response:
+    """Hide the dashboard from your own list. Per user: nobody else's list changes."""
+    with connection() as conn:
+        store.archive(conn, me, dashboard_id, True)
+    return Response(status_code=204)
+
+
+@router.delete("/{dashboard_id}/archive", status_code=204)
+def unarchive_dashboard(dashboard_id: DashboardId, me: ActorDep) -> Response:
+    with connection() as conn:
+        store.archive(conn, me, dashboard_id, False)
+    return Response(status_code=204)
+
+
 @router.put("/{dashboard_id}/shares")
 def share_dashboard(dashboard_id: DashboardId, body: SharesIn, me: ActorDep) -> Dashboard:
     with connection() as conn:

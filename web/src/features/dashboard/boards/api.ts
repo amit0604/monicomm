@@ -126,6 +126,8 @@ export interface BoardSummary {
   updated_at: string;
   updated_by: string;
   starred: boolean;
+  /** Hidden from this user's list (per user, like a star). */
+  archived?: boolean;
   can_edit: boolean;
   can_share: boolean; // owner or admin: may change who sees it
   shared: boolean; // shared with a person, group or team
@@ -208,6 +210,10 @@ export const boardsApi = {
   teams: () => request<TeamName[]>(`${BASE}/teams`),
   star: (id: string, on: boolean) =>
     request<void>(`${BASE}/${encodeURIComponent(id)}/star`, { method: on ? "PUT" : "DELETE" }),
+  archive: (id: string, on: boolean) =>
+    request<void>(`${BASE}/${encodeURIComponent(id)}/archive`, {
+      method: on ? "PUT" : "DELETE",
+    }),
   query: (range: TimeRange, queries: PanelQuery[], signal?: AbortSignal) => {
     const to = new Date();
     const from = new Date(to.getTime() - RANGE_MS[range]);

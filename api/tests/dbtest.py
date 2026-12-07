@@ -14,6 +14,7 @@ TABLES = (
     "team_member",
     "team",
     "dashboard_star",
+    "dashboard_archive",
     "dashboard",
     "metric",
     "event",
