@@ -12,7 +12,15 @@ class Settings(BaseSettings):
     demo_data: bool = False  # dashboard demo data, works only with env=dev
     # A device that answers ping slower than this (average round trip, ms) shows as a warning
     ping_warn_ms: int = 200
-    database_url: str = "postgresql://monicomm:monicomm@db:5432/monicomm"
+    database_url: str = "postgresql://monicomm:monicomm@db:5432/monicomm"  # empty = no history
+    db_pool_size: int = 5
+    # Metric and event history for team dashboards (TimescaleDB), filled from the collector files
+    ingest_enabled: bool = True  # needs investigator_ingest_dir (the collectors' ingest folder)
+    ingest_poll_s: float = 10.0
+    ingest_backfill: bool = False  # first start: also read what's already on disk (else from now)
+    metrics_raw_days: int = 30  # full detail
+    metrics_hourly_days: int = 365  # hourly averages
+    events_days: int = 30  # syslog and traps
     redis_url: str = "redis://queue:6379/0"
     llm_base_url: str = "http://llm:11434"
     llm_model: str = "qwen2.5:7b"
