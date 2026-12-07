@@ -13,7 +13,7 @@ export type PanelType =
   | "status"
   | "events"
   | "text";
-export type TimeRange = "1h" | "6h" | "24h" | "7d" | "30d";
+export type TimeRange = "15m" | "1h" | "6h" | "24h" | "7d" | "30d";
 export type Sharing = "private" | "everyone";
 export type RefreshS = 0 | 30 | 60 | 300;
 
@@ -34,8 +34,9 @@ export const QUERY_PANELS: ReadonlySet<PanelType> = new Set([
   "bar",
   "table",
 ]);
-export const TIME_RANGES: TimeRange[] = ["1h", "6h", "24h", "7d", "30d"];
+export const TIME_RANGES: TimeRange[] = ["15m", "1h", "6h", "24h", "7d", "30d"];
 export const RANGE_MS: Record<TimeRange, number> = {
+  "15m": 15 * 60_000,
   "1h": 3_600_000,
   "6h": 6 * 3_600_000,
   "24h": 24 * 3_600_000,
@@ -103,10 +104,16 @@ export interface Panel {
   queries: PanelQuery[];
   options: PanelOptions;
 }
+export type VarName = "device" | "site" | "vendor" | "type";
+export interface Variable {
+  name: VarName;
+  value: string; // the default choice; "" = all
+}
 export interface Spec {
   schema_version: 1;
   time: TimeRange;
   refresh_s: RefreshS;
+  variables?: Variable[];
   panels: Panel[];
 }
 export interface BoardSummary {

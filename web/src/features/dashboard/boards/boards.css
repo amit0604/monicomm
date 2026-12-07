@@ -481,3 +481,66 @@
 .board-share__value {
   flex: 1 1 220px;
 }
+
+/* Kiosk: the dashboard alone on a wall screen, above the app's navigation */
+.board-kiosk {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  overflow: auto;
+  color: var(--text);
+  background: var(--bg);
+}
+
+.board-kiosk__bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: center;
+}
+
+/* Dashboard variables in the bar */
+.board-var {
+  display: inline-flex;
+  gap: var(--space-2);
+  align-items: center;
+  font-size: var(--text-sm);
+}
+
+/* New dashboard: blank or a starter template */
+.board-templates {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: var(--space-3);
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.board-template {
+  display: grid;
+  gap: var(--space-1);
+  width: 100%;
+  height: 100%;
+  padding: var(--space-3);
+  font: inherit;
+  color: var(--text);
+  text-align: start;
+  cursor: pointer;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.board-template:hover,
+.board-template:focus-visible {
+  border-color: var(--primary);
+}
+
+.board-template__name {
+  font-weight: 600;
+}

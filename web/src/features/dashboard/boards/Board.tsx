@@ -10,6 +10,8 @@ import { toast } from "sonner";
 import {
   ArrowLeft,
   Copy,
+  Download,
+  LogOut,
   Pencil,
   Plus,
   RotateCw,
@@ -17,6 +19,7 @@ import {
   Share2,
   Star,
   Trash2,
+  Tv,
   X,
 } from "lucide-react";
 import { ApiError } from "../../../lib/api";
@@ -28,14 +31,27 @@ import {
   TIME_RANGES,
   type Board as BoardData,
   type Catalog,
+  type Filters,
   type Panel,
   type RefreshS,
   type Spec,
   type TimeRange,
+  type Variable,
+  type VarName,
 } from "./api";
 import { PanelEditor, retype } from "./Editor";
 import { PanelFrame, useDevices, type BoardContext } from "./Panels";
-import { sharingKey } from "./format";
+import { downloadText, fileName, sharingKey } from "./format";
+import { setTimeRange, useTimeRange } from "../../../lib/timeRange";
+import { toExport } from "./transfer";
+import {
+  choicesFor,
+  resolvePanel,
+  VAR_FIELD,
+  VAR_NAMES,
+  valuesFromHash,
+  type VarValues,
+} from "./vars";
 import { ShareDialog } from "./Share";
 
 const ROW_PX = 40;
@@ -52,6 +68,22 @@ const draftOf = (b: BoardData): Draft => ({
   description: b.description,
   spec: structuredClone(b.spec),
 });
+
+function withoutVariable(spec: Spec, name: VarName): Spec {
+  const token = `$${name}`;
+  const field = VAR_FIELD[name];
+  const clean = (f: Filters | undefined): Filters | undefined =>
+    f?.[field] ? { ...f, [field]: f[field].filter((v) => v !== token) } : f;
+  return {
+    ...spec,
+    variables: (spec.variables ?? []).filter((v) => v.name !== name),
+    panels: spec.panels.map((p) => ({
+      ...p,
+      queries: p.queries.map((q) => ({ ...q, filters: clean(q.filters) })),
+      options: { ...p.options, filters: clean(p.options.filters) },
+    })),
+  };
+}
 
 /** Below the lowest panel, full width on narrow grids. */
 function placeNew(panels: Panel[]): Pick<Panel, "x" | "y" | "w" | "h"> {
@@ -101,6 +133,10 @@ export function Board(props: {
   onBack: () => void;
   onOpen: (id: string) => void;
   onDevice: (id: string) => void;
+  /** Wall-screen view: full screen, dark, no navigation or edit controls. */
+  kiosk?: boolean;
+  onKiosk?: () => void;
+  onExitKiosk?: () => void;
 }) {
   const { t, relative } = useText();
   const [board, setBoard] = useState<BoardData | null>(null);
@@ -108,7 +144,10 @@ export function Board(props: {
   const [error, setError] = useState<number | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [editing, setEditing] = useState<{ panel: Panel; isNew: boolean } | null>(null);
-  const [range, setRange] = useState<TimeRange>("24h");
+  // the top bar's range: changing either one changes both (lib/timeRange)
+  const range = useTimeRange();
+  const setRange = setTimeRange;
+  const [values, setValues] = useState<VarValues>({});
   const [refresh, setRefresh] = useState<RefreshS>(0);
   const [tick, setTick] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -122,7 +161,11 @@ export function Board(props: {
       .get(props.id)
       .then((b) => {
         setBoard(b);
-        setRange(b.spec.time);
+        setTimeRange(b.spec.time);
+        setValues({
+          ...Object.fromEntries((b.spec.variables ?? []).map((v) => [v.name, v.value])),
+          ...valuesFromHash(window.location.hash),
+        });
         setRefresh(b.spec.refresh_s);
         setConflict(null);
       })
@@ -140,10 +183,22 @@ export function Board(props: {
   }, [refresh]);
 
   const spec = draft?.spec ?? board?.spec;
+  const variables = useMemo(() => (spec?.variables ?? []).map((v) => v.name), [spec]);
   const ctx: BoardContext = useMemo(
-    () => ({ range, tick, devices, onDevice: props.onDevice }),
-    [range, tick, devices, props.onDevice],
+    () => ({ range, tick, devices, onDevice: props.onDevice, variables, values }),
+    [range, tick, devices, props.onDevice, variables, values],
   );
+  // the wall screen is always dark (PROJECT.md 6A); the user's theme comes back on leaving it
+  useEffect(() => {
+    if (!props.kiosk) return;
+    const root = document.documentElement;
+    const before = root.dataset.theme;
+    root.dataset.theme = "dark";
+    return () => {
+      if (before === undefined) delete root.dataset.theme;
+      else root.dataset.theme = before;
+    };
+  }, [props.kiosk]);
   const layout: Layout = useMemo(
     () =>
       (spec?.panels ?? []).map((p) => ({
@@ -285,6 +340,71 @@ export function Board(props: {
 
   const starLabel = board.starred ? t("b_unstar") : t("b_star");
 
+  const varSelects = variables.map((name) => (
+    <label key={name} className="board-inline board-var">
+      <span>{t(`b_var_${name}`)}</span>
+      <select
+        className="dash-field"
+        value={values[name] ?? ""}
+        onChange={(e) => setValues((v) => ({ ...v, [name]: e.target.value }))}
+      >
+        <option value="">{t("b_var_all")}</option>
+        {choicesFor(name, devices).map(([value, label]) => (
+          <option key={value} value={value}>
+            {label}
+          </option>
+        ))}
+      </select>
+    </label>
+  ));
+
+  const toggleVariable = (name: VarName, on: boolean) =>
+    setDraft((d) => {
+      if (!d) return d;
+      if (!on) return { ...d, spec: withoutVariable(d.spec, name) };
+      const added: Variable[] = [...(d.spec.variables ?? []), { name, value: "" }];
+      added.sort((a, b) => VAR_NAMES.indexOf(a.name) - VAR_NAMES.indexOf(b.name));
+      return { ...d, spec: { ...d.spec, variables: added } };
+    });
+
+  const exportFile = () =>
+    downloadText(
+      fileName(board.title, "json"),
+      JSON.stringify(toExport(board, devices), null, 2) + "\n",
+      "application/json",
+    );
+
+  const panelsShown = spec.panels.map((panel) => (
+    <div key={panel.id}>
+      <PanelFrame
+        panel={resolvePanel(panel, values)}
+        ctx={ctx}
+        actions={actionsFor(panel)}
+        editing={!!draft}
+      />
+    </div>
+  ));
+
+  if (props.kiosk)
+    return (
+      <div className="board-kiosk" role="region" aria-label={board.title}>
+        <div className="board-kiosk__bar">
+          <h2 className="dash__title">{board.title}</h2>
+          {varSelects}
+          <span className="push muted">{t(`b_range_${range}`)}</span>
+          <Button variant="ghost" onClick={props.onExitKiosk}>
+            <LogOut size={16} aria-hidden="true" />
+            {t("b_kiosk_exit")}
+          </Button>
+        </div>
+        {spec.panels.length > 0 && (
+          <Grid layout={layout} editing={false} onLayout={onLayout}>
+            {panelsShown}
+          </Grid>
+        )}
+      </div>
+    );
+
   return (
     <div className="board">
       <div className="dash__bar board__bar">
@@ -318,6 +438,7 @@ export function Board(props: {
           />
         </Button>
         <span className="push board__controls">
+          {varSelects}
           <label className="board-inline">
             <span className="visually-hidden">{t("b_time_range")}</span>
             <select
@@ -398,6 +519,24 @@ export function Board(props: {
                   {t("b_duplicate")}
                 </Button>
               )}
+              <Button
+                iconOnly
+                aria-label={t("b_export")}
+                title={t("b_export")}
+                onClick={exportFile}
+              >
+                <Download size={16} aria-hidden="true" />
+              </Button>
+              {props.onKiosk && (
+                <Button
+                  iconOnly
+                  aria-label={t("b_kiosk")}
+                  title={t("b_kiosk")}
+                  onClick={props.onKiosk}
+                >
+                  <Tv size={16} aria-hidden="true" />
+                </Button>
+              )}
               {board.can_share && (
                 <Button onClick={() => setSharing(true)}>
                   <Share2 size={16} aria-hidden="true" />
@@ -437,6 +576,19 @@ export function Board(props: {
               onChange={(e) => setDraft({ ...draft, description: e.target.value })}
             />
           </label>
+          <fieldset className="board-choices board-field--wide">
+            <legend>{t("b_variables")}</legend>
+            {VAR_NAMES.map((name) => (
+              <label key={name} className="board-check">
+                <input
+                  type="checkbox"
+                  checked={variables.includes(name)}
+                  onChange={(e) => toggleVariable(name, e.target.checked)}
+                />
+                {t(`b_var_${name}`)}
+              </label>
+            ))}
+          </fieldset>
           <p className="muted board__hint">{t("b_edit_hint")}</p>
         </div>
       ) : (
@@ -501,11 +653,7 @@ export function Board(props: {
           </EmptyState>
         ) : (
           <Grid layout={layout} editing={!!draft} onLayout={onLayout}>
-            {spec.panels.map((panel) => (
-              <div key={panel.id}>
-                <PanelFrame panel={panel} ctx={ctx} actions={actionsFor(panel)} editing={!!draft} />
-              </div>
-            ))}
+            {panelsShown}
           </Grid>
         )}
       </div>

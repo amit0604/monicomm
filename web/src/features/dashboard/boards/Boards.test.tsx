@@ -1,9 +1,10 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { I18nProvider } from "../../../i18n";
-import type { Board, BoardSummary, Panel } from "./api";
+import type { Board, BoardSummary, Panel, Spec } from "./api";
 import Boards from "./Boards";
 import { adaptQuery, retype } from "./Editor";
+import { getTimeRange, setTimeRange } from "../../../lib/timeRange";
 
 // jsdom has no canvas: the chart is replaced by its accessible label.
 vi.mock("./Chart", () => ({
@@ -141,6 +142,8 @@ function queryReply(body: { queries: { metric: string; shape?: string }[] }) {
 }
 
 let saved: unknown[] = [];
+let created: unknown[] = [];
+let queried: { filters?: { device_ids?: string[] } }[][] = [];
 let shared: unknown[] = [];
 let saveStatus = 200;
 
@@ -154,7 +157,11 @@ function respond(url: string, init?: RequestInit): Response {
   if (url.endsWith("/api/v1/dashboard/events"))
     return json({ source: "demo", total: 0, items: [] });
   if (url.endsWith("/catalog")) return json(catalog);
-  if (url.endsWith("/query")) return json(queryReply(JSON.parse(String(init?.body))));
+  if (url.endsWith("/query")) {
+    const body = JSON.parse(String(init?.body));
+    queried.push(body.queries);
+    return json(queryReply(body));
+  }
   if (url.endsWith("/star")) return json(null, 204);
   if (url.endsWith("/dashboards/teams"))
     return json([{ id: "7e3c2a1b-0000-4000-8000-000000000001", name: "Night shift" }]);
@@ -165,11 +172,13 @@ function respond(url: string, init?: RequestInit): Response {
   }
   if (url.endsWith("/api/v1/dashboards") && method === "GET")
     return json({ can_create: true, items: [summary] });
-  if (url.endsWith("/api/v1/dashboards") && method === "POST")
+  if (url.endsWith("/api/v1/dashboards") && method === "POST") {
+    created.push(JSON.parse(String(init?.body)));
     return json(
       { ...board, id: "11111111-1111-1111-1111-111111111111", title: "New dashboard" },
       201,
     );
+  }
   if (url.endsWith(ID) && method === "PUT") {
     saved.push(JSON.parse(String(init?.body)));
     return saveStatus === 200
@@ -187,7 +196,10 @@ HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
 
 beforeEach(() => {
   saved = [];
+  created = [];
+  queried = [];
   shared = [];
+  sessionStorage.clear();
   saveStatus = 200;
   window.location.hash = "#/dashboard/boards";
   vi.stubGlobal(
@@ -223,9 +235,17 @@ describe("dashboards list", () => {
     await screen.findByRole("button", { name: "Remove the star: Core network" });
   });
 
-  it("creates a dashboard and opens it", async () => {
+  it("creates a dashboard from a starter template and opens it", async () => {
     renderBoards();
     fireEvent.click(await screen.findByRole("button", { name: "New dashboard" }));
+    const picker = await screen.findByRole("dialog", { name: "New dashboard" });
+    fireEvent.click(within(picker).getByRole("button", { name: /Device health/ }));
+    await waitFor(() => expect(created).toHaveLength(1));
+    const body = created[0] as { title: string; sharing: string; spec: Spec };
+    expect(body).toMatchObject({ title: "Device health", sharing: "private" });
+    expect(body.spec.variables).toEqual([{ name: "device", value: "" }]);
+    expect(body.spec.panels.every((p) => p.x + p.w <= 12)).toBe(true);
+    expect(body.spec.panels[0].queries[0].filters?.device_ids).toEqual(["$device"]);
     await waitFor(() =>
       expect(window.location.hash).toBe("#/dashboard/boards/11111111-1111-1111-1111-111111111111"),
     );
@@ -336,6 +356,64 @@ describe("a dashboard", () => {
     expect(await screen.findByRole("button", { name: "Edit" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Share" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Delete" })).not.toBeInTheDocument();
+  });
+
+  it("fills a variable from its drop-down into the panel queries", async () => {
+    window.location.hash = `#/dashboard/boards/${ID}`;
+    const withVar: Board = {
+      ...board,
+      spec: {
+        ...board.spec,
+        variables: [{ name: "device", value: "" }],
+        panels: [
+          panel({
+            id: "a",
+            title: "CPU",
+            queries: [
+              { metric: "cpu_pct", group_by: "device", filters: { device_ids: ["$device"] } },
+            ],
+          }),
+        ],
+      },
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string, init?: RequestInit) =>
+        Promise.resolve(
+          url.endsWith(ID) && (init?.method ?? "GET") === "GET"
+            ? new Response(JSON.stringify(withVar), { status: 200 })
+            : respond(url, init),
+        ),
+      ),
+    );
+    renderBoards();
+    const choose = await screen.findByRole("combobox", { name: "Device" });
+    await waitFor(() => expect(queried.at(-1)?.[0].filters?.device_ids).toEqual([])); // all
+    await within(choose).findByRole("option", { name: "core-1" });
+    fireEvent.change(choose, { target: { value: "demo-1" } });
+    await waitFor(() => expect(queried.at(-1)?.[0].filters?.device_ids).toEqual(["demo-1"]));
+  });
+
+  it("follows the top bar's time range, and kiosk mode is dark until left", async () => {
+    window.location.hash = `#/dashboard/boards/${ID}`;
+    document.documentElement.dataset.theme = "light";
+    renderBoards();
+    const range = await screen.findByRole("combobox", { name: "Time range" });
+    expect(range).toHaveValue("24h"); // the dashboard's saved range
+    act(() => setTimeRange("7d")); // what the top bar does
+    expect(range).toHaveValue("7d");
+    fireEvent.change(range, { target: { value: "1h" } });
+    expect(getTimeRange()).toBe("1h");
+
+    fireEvent.click(screen.getByRole("button", { name: "Kiosk mode (wall screen)" }));
+    expect(await screen.findByRole("region", { name: "Core network" })).toHaveClass("board-kiosk");
+    expect(window.location.hash).toBe(`#/dashboard/boards/${ID}?kiosk=1`);
+    expect(document.documentElement.dataset.theme).toBe("dark");
+    expect(screen.queryByRole("button", { name: "Edit" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Leave kiosk mode" }));
+    expect(await screen.findByRole("button", { name: "Edit" })).toBeInTheDocument();
+    expect(document.documentElement.dataset.theme).toBe("light");
+    expect(window.location.hash).toBe(`#/dashboard/boards/${ID}`);
   });
 
   it("shows a missing dashboard as not found", async () => {

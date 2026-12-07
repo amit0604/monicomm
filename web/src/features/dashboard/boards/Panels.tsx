@@ -20,10 +20,12 @@ import {
   boardsApi,
   QUERY_PANELS,
   type Filters,
+  type VarName,
   type Panel,
   type QueryResponse,
   type TimeRange,
 } from "./api";
+import type { VarValues } from "./vars";
 import { Chart, type ChartHandle } from "./Chart";
 import { download, downloadText, fileName, formatValue, latest, statusFor, toCsv } from "./format";
 
@@ -33,6 +35,8 @@ export interface BoardContext {
   tick: number;
   devices: Device[];
   onDevice: (id: string) => void;
+  variables: VarName[]; // the dashboard's variables, offered as filters in the editor
+  values: VarValues; // what is chosen in them now
 }
 
 interface PanelData {
