@@ -201,6 +201,12 @@ await check("Monicomm's MCP server answers with the token, and only with it", as
 await check("Dashboard > Dashboards: build a dashboard, save it, reopen it", async () => {
   await open("dashboard/boards");
   await click("New dashboard");
+  await page.waitForSelector(".board-template", { timeout: 15000 }); // blank or a starter template
+  await page.evaluate(() =>
+    [...document.querySelectorAll(".board-template")]
+      .find((b) => b.textContent.startsWith("Blank dashboard"))
+      .click(),
+  );
   await seeText("This dashboard has no panels yet");
   const url = page.url();
   await click("Add panel");

@@ -13,7 +13,7 @@ from app.history import query as hq
 
 PanelType = Literal["timeseries", "stat", "gauge", "bar", "table", "status", "events", "text"]
 QUERY_PANELS: frozenset[str] = frozenset({"timeseries", "stat", "gauge", "bar", "table"})
-TimeRange = Literal["1h", "6h", "24h", "7d", "30d"]
+TimeRange = Literal["15m", "1h", "6h", "24h", "7d", "30d"]
 Sharing = Literal["private", "everyone"]
 COLUMNS = 12
 MAX_PANELS = 40
@@ -62,11 +62,35 @@ class Panel(BaseModel):
         return self
 
 
+VarName = Literal["device", "site", "vendor", "type"]
+# which filter field each variable fills: a panel filter value "$device" in device_ids
+VAR_FIELDS: dict[str, str] = {
+    "device": "device_ids",
+    "site": "sites",
+    "vendor": "vendors",
+    "type": "types",
+}
+
+
+class Variable(BaseModel):
+    """A drop-down on the dashboard. Panels use it as "$name" in the matching filter; the browser
+    puts the chosen value in before querying. An empty value means all."""
+
+    model_config = ConfigDict(extra="forbid")
+    name: VarName
+    value: str = Field(default="", max_length=200)  # the default choice
+
+
+def _filters(panel: Panel) -> list[hq.Filters]:
+    return [q.filters for q in panel.queries] + [panel.options.filters]
+
+
 class Spec(BaseModel):
     model_config = ConfigDict(extra="forbid")
     schema_version: Literal[1] = 1
     time: TimeRange = "24h"
     refresh_s: Literal[0, 30, 60, 300] = 0
+    variables: list[Variable] = Field(default=[], max_length=len(VAR_FIELDS))
     panels: list[Panel] = Field(default=[], max_length=MAX_PANELS)
 
     @model_validator(mode="after")
@@ -74,6 +98,16 @@ class Spec(BaseModel):
         ids = [p.id for p in self.panels]
         if len(ids) != len(set(ids)):
             raise ValueError("panel ids must be unique")
+        names = [v.name for v in self.variables]
+        if len(names) != len(set(names)):
+            raise ValueError("variable names must be unique")
+        allowed = {VAR_FIELDS[n]: f"${n}" for n in names}
+        for panel in self.panels:
+            for filters in _filters(panel):
+                for field in ("device_ids", "sites", "vendors", "types", "instances"):
+                    for value in getattr(filters, field):
+                        if value.startswith("$") and allowed.get(field) != value:
+                            raise ValueError(f"{value!r} is not a variable of this dashboard")
         return self
 
 

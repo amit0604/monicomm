@@ -72,6 +72,24 @@ def test_spec_rejects_duplicate_ids_and_unknown_versions():
         Spec.model_validate({"schema_version": 2})
 
 
+def test_variables_are_declared_before_panels_use_them():
+    uses_device = panel(queries=[{**CPU, "filters": {"device_ids": ["$device", "demo-2"]}}])
+    spec = Spec.model_validate({"variables": [{"name": "device"}], "panels": [uses_device]})
+    assert spec.variables[0].value == ""
+    for bad in (
+        {"panels": [uses_device]},  # not declared
+        {"variables": [{"name": "site"}], "panels": [uses_device]},  # another variable
+        {"variables": [{"name": "device"}, {"name": "device"}]},
+        {"variables": [{"name": "interface"}]},
+        {
+            "variables": [{"name": "site"}],
+            "panels": [panel(queries=[{**CPU, "filters": {"vendors": ["$site"]}}])],  # wrong field
+        },
+    ):
+        with pytest.raises(ValidationError):
+            Spec.model_validate(bad)
+
+
 def test_no_database_is_503(monkeypatch):
     monkeypatch.setenv("MONICOMM_DATABASE_URL", "")
     get_settings.cache_clear()

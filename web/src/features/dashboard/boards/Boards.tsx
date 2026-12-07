@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { toast } from "sonner";
-import { Copy, LayoutDashboard, Plus, Search, Star } from "lucide-react";
+import { Copy, LayoutDashboard, Plus, Search, Star, Tv, Upload } from "lucide-react";
 import { ApiError } from "../../../lib/api";
 import {
   Button,
@@ -11,22 +11,99 @@ import {
   StatusPill,
 } from "../../../components/ui";
 import { useText } from "../text";
-import { boardsApi, emptySpec, type BoardList, type BoardSummary } from "./api";
+import { boardsApi, type BoardInput, type BoardList, type BoardSummary } from "./api";
 import { Board } from "./Board";
 import { sharingKey } from "./format";
+import { useDevices } from "./Panels";
+import { templateSpec, TEMPLATES, type TemplateId } from "./templates";
+import { fromExport, ImportError, MAX_IMPORT_BYTES } from "./transfer";
 import "./boards.css";
 
 type Show = "all" | "starred" | "mine";
-const HASH = /^#\/?dashboard\/boards(?:\/([0-9a-f-]{36}))?$/;
+const HASH = /^#\/?dashboard\/boards(?:\/([0-9a-f-]{36}))?(?:\?([^#]*))?$/;
+const UUID = /^[0-9a-f-]{36}$/;
 
 /** #/dashboard/boards/<id> opens a dashboard, so a link to it can be shared. */
 export function boardFromHash(): string | null {
   return HASH.exec(window.location.hash)?.[1] ?? null;
 }
 
-function setHash(id: string | null) {
-  const next = id ? `#/dashboard/boards/${id}` : "#/dashboard/boards";
-  if (window.location.hash !== next) history.replaceState(null, "", next);
+/** A wall screen: ?kiosk=1, optionally rotating through other dashboards (?rotate=<id>,<id>&every=60). */
+interface Kiosk {
+  rotate: string[];
+  every: number; // seconds per dashboard
+}
+
+function kioskFromHash(): Kiosk | null {
+  const params = new URLSearchParams(HASH.exec(window.location.hash)?.[2] ?? "");
+  if (params.get("kiosk") !== "1") return null;
+  const rotate = (params.get("rotate") ?? "").split(",").filter((id) => UUID.test(id));
+  const every = Number(params.get("every"));
+  return { rotate: rotate.slice(0, 20), every: every >= 10 && every <= 3600 ? every : 60 };
+}
+
+function setHash(id: string | null, kiosk: Kiosk | null) {
+  let next = id ? `#/dashboard/boards/${id}` : "#/dashboard/boards";
+  if (id && kiosk) {
+    next += "?kiosk=1";
+    if (kiosk.rotate.length > 1) next += `&rotate=${kiosk.rotate.join(",")}&every=${kiosk.every}`;
+  }
+  const now = window.location.hash;
+  // keep a link's variable choices (…?device=demo-1) while that dashboard stays open
+  if (id && !kiosk && now.startsWith(`${next}?`) && !now.includes("kiosk=1")) return;
+  if (now !== next) history.replaceState(null, "", next);
+}
+
+function fullScreen(on: boolean) {
+  try {
+    if (on && !document.fullscreenElement) void document.documentElement.requestFullscreen?.();
+    if (!on && document.fullscreenElement) void document.exitFullscreen?.();
+  } catch {
+    // not allowed here: the kiosk view still fills the window
+  }
+}
+
+/** "New dashboard": a blank one or a starter template. */
+function TemplatePicker(props: { onPick: (id: TemplateId) => void; onClose: () => void }) {
+  const { t } = useText();
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    dialog.current?.showModal?.();
+  }, []);
+  return (
+    <dialog
+      ref={dialog}
+      className="board-share glass"
+      aria-labelledby="board-tpl-title"
+      onCancel={(e) => {
+        e.preventDefault();
+        props.onClose();
+      }}
+    >
+      <div className="board-editor__form">
+        <header className="board-editor__head">
+          <h2 id="board-tpl-title" className="panel__title">
+            {t("b_new")}
+          </h2>
+        </header>
+        <div className="board-editor__scroll">
+          <ul className="board-templates">
+            {TEMPLATES.map((id) => (
+              <li key={id}>
+                <button type="button" className="board-template" onClick={() => props.onPick(id)}>
+                  <span className="board-template__name">{t(`b_tpl_${id}`)}</span>
+                  <span className="muted">{t(`b_tpl_${id}_body`)}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+        <footer className="board-editor__foot">
+          <Button onClick={props.onClose}>{t("b_cancel")}</Button>
+        </footer>
+      </div>
+    </dialog>
+  );
 }
 
 export default function Boards({ onDevice }: { onDevice: (id: string) => void }) {
@@ -37,6 +114,10 @@ export default function Boards({ onDevice }: { onDevice: (id: string) => void })
   const [search, setSearch] = useState("");
   const [show, setShow] = useState<Show>("all");
   const [me, setMe] = useState<string | null>(null);
+  const [kiosk, setKiosk] = useState<Kiosk | null>(kioskFromHash);
+  const [picking, setPicking] = useState(false);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const devices = useDevices();
 
   const load = useCallback(() => {
     setError(null);
@@ -47,10 +128,12 @@ export default function Boards({ onDevice }: { onDevice: (id: string) => void })
   useEffect(() => {
     if (!open) load();
   }, [open, load]);
-  useEffect(() => setHash(open), [open]);
+  useEffect(() => setHash(open, kiosk), [open, kiosk]);
   useEffect(() => {
     const onHash = () => {
-      if (HASH.test(window.location.hash)) setOpen(boardFromHash());
+      if (!HASH.test(window.location.hash)) return;
+      setOpen(boardFromHash());
+      setKiosk(kioskFromHash());
     };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
@@ -71,18 +154,79 @@ export default function Boards({ onDevice }: { onDevice: (id: string) => void })
       .sort((a, b) => Number(b.starred) - Number(a.starred) || a.title.localeCompare(b.title));
   }, [list, search, show, me]);
 
-  const create = async (from?: BoardSummary) => {
+  // the wall screen moves on to the next dashboard of its list
+  useEffect(() => {
+    if (!kiosk || kiosk.rotate.length < 2) return;
+    const timer = setInterval(() => {
+      setOpen((now) => kiosk.rotate[(kiosk.rotate.indexOf(now ?? "") + 1) % kiosk.rotate.length]);
+    }, kiosk.every * 1000);
+    return () => clearInterval(timer);
+  }, [kiosk]);
+
+  const startKiosk = (ids: string[]) => {
+    if (!ids.length) return;
+    fullScreen(true);
+    setKiosk({ rotate: ids.length > 1 ? ids : [], every: 60 });
+    setOpen(ids[0]);
+  };
+  const stopKiosk = () => {
+    fullScreen(false);
+    setKiosk(null);
+  };
+
+  const make = async (input: BoardInput, done?: () => void) => {
     try {
-      const source = from ? await boardsApi.get(from.id) : null;
-      const created = await boardsApi.create({
-        title: source ? `${source.title} ${t("b_copy_suffix")}` : t("b_new_title"),
-        description: source?.description ?? "",
-        sharing: "private",
-        spec: source?.spec ?? emptySpec(),
-      });
+      const created = await boardsApi.create(input);
+      done?.();
       setOpen(created.id);
+    } catch (err) {
+      toast.error(
+        err instanceof ApiError && err.status === 422 ? t("b_import_invalid") : t("b_save_failed"),
+      );
+    }
+  };
+
+  const create = async (from: BoardSummary) => {
+    try {
+      const source = await boardsApi.get(from.id);
+      await make({
+        title: `${source.title} ${t("b_copy_suffix")}`,
+        description: source.description,
+        sharing: "private",
+        spec: source.spec,
+      });
     } catch {
       toast.error(t("b_save_failed"));
+    }
+  };
+
+  const fromTemplate = (id: TemplateId) => {
+    setPicking(false);
+    void make({
+      title: id === "blank" ? t("b_new_title") : t(`b_tpl_${id}`),
+      description: id === "blank" ? "" : t(`b_tpl_${id}_body`),
+      sharing: "private",
+      spec: templateSpec(id, (key) => t(key as Parameters<typeof t>[0])),
+    });
+  };
+
+  const importFile = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = ""; // the same file can be chosen again
+    if (!file) return;
+    if (file.size > MAX_IMPORT_BYTES) {
+      toast.error(t("b_import_too_big"));
+      return;
+    }
+    try {
+      const { input, missing } = fromExport(await file.text(), devices, t("b_import_missing_tag"));
+      await make(input, () =>
+        missing.length
+          ? toast.warning(t("b_import_missing").replace("{devices}", missing.join(", ")))
+          : toast.success(t("b_imported")),
+      );
+    } catch (err) {
+      toast.error(err instanceof ImportError ? t("b_import_bad") : t("b_save_failed"));
     }
   };
 
@@ -110,6 +254,9 @@ export default function Boards({ onDevice }: { onDevice: (id: string) => void })
         onBack={() => setOpen(null)}
         onOpen={setOpen}
         onDevice={onDevice}
+        kiosk={kiosk !== null}
+        onKiosk={() => startKiosk([open])}
+        onExitKiosk={stopKiosk}
       />
     );
   }
@@ -147,13 +294,39 @@ export default function Boards({ onDevice }: { onDevice: (id: string) => void })
             </button>
           ))}
         </nav>
-        {list.can_create && (
-          <Button variant="primary" className="push" onClick={() => void create()}>
-            <Plus size={16} aria-hidden="true" />
-            {t("b_new")}
-          </Button>
-        )}
+        <span className="push board__controls">
+          {list.items.some((b) => b.starred) && (
+            <Button
+              onClick={() => startKiosk(list.items.filter((b) => b.starred).map((b) => b.id))}
+            >
+              <Tv size={16} aria-hidden="true" />
+              {t("b_kiosk_starred")}
+            </Button>
+          )}
+          {list.can_create && (
+            <>
+              <input
+                ref={fileInput}
+                type="file"
+                accept="application/json,.json"
+                className="visually-hidden"
+                tabIndex={-1}
+                aria-hidden="true"
+                onChange={(e) => void importFile(e)}
+              />
+              <Button onClick={() => fileInput.current?.click()}>
+                <Upload size={16} aria-hidden="true" />
+                {t("b_import")}
+              </Button>
+              <Button variant="primary" onClick={() => setPicking(true)}>
+                <Plus size={16} aria-hidden="true" />
+                {t("b_new")}
+              </Button>
+            </>
+          )}
+        </span>
       </div>
+      {picking && <TemplatePicker onPick={fromTemplate} onClose={() => setPicking(false)} />}
       {items.length === 0 ? (
         <EmptyState
           icon={<LayoutDashboard size={28} />}

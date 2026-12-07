@@ -13,8 +13,10 @@ import {
   type Panel,
   type PanelQuery,
   type PanelType,
+  type VarName,
 } from "./api";
 import { PanelBody, usePanelData, type BoardContext } from "./Panels";
+import { resolvePanel } from "./vars";
 import type { ChartHandle } from "./Chart";
 
 const SEVERITIES = ["emerg", "alert", "crit", "err", "warning", "notice", "info", "debug"];
@@ -94,10 +96,19 @@ function numberOrNull(value: string): number | null {
 function DeviceFilters(props: {
   filters: Filters;
   devices: Device[];
+  variables: VarName[];
   onChange: (f: Filters) => void;
 }) {
   const { t } = useText();
   const { filters: f, devices, onChange } = props;
+  const has = (name: VarName) => props.variables.includes(name);
+  /** "$site" first when the dashboard has that variable, so a panel can follow the drop-down. */
+  const withVar = (name: VarName, options: string[]) =>
+    has(name) ? [`$${name}`, ...options] : options;
+  const varLabel = (value: string) =>
+    value.startsWith("$")
+      ? t("b_var_follow").replace("{name}", t(`b_var_${value.slice(1) as VarName}`))
+      : value;
   return (
     <>
       <Field label={t("b_devices")} wide>
@@ -110,6 +121,7 @@ function DeviceFilters(props: {
             onChange({ ...f, device_ids: [...e.target.selectedOptions].map((o) => o.value) })
           }
         >
+          {has("device") && <option value="$device">{varLabel("$device")}</option>}
           {devices.map((d) => (
             <option key={d.id} value={d.id}>
               {d.name ?? d.ip} ({d.ip})
@@ -119,19 +131,22 @@ function DeviceFilters(props: {
       </Field>
       <Choices
         legend={t("b_sites")}
-        options={uniq(devices.map((d) => d.site))}
+        options={withVar("site", uniq(devices.map((d) => d.site)))}
+        labelOf={varLabel}
         chosen={f.sites}
         onChange={(sites) => onChange({ ...f, sites })}
       />
       <Choices
         legend={t("b_vendors")}
-        options={uniq(devices.map((d) => d.vendor))}
+        options={withVar("vendor", uniq(devices.map((d) => d.vendor)))}
+        labelOf={varLabel}
         chosen={f.vendors}
         onChange={(vendors) => onChange({ ...f, vendors })}
       />
       <Choices
         legend={t("b_types")}
-        options={uniq(devices.map((d) => d.type))}
+        options={withVar("type", uniq(devices.map((d) => d.type)))}
+        labelOf={varLabel}
         chosen={f.types}
         onChange={(types) => onChange({ ...f, types })}
       />
@@ -168,13 +183,14 @@ function Preview({ panel, ctx }: { panel: Panel; ctx: BoardContext }) {
     const timer = setTimeout(() => setShown(panel), 400);
     return () => clearTimeout(timer);
   }, [panel]);
-  const data = usePanelData(shown, ctx.range, ctx.tick);
+  const resolved = resolvePanel(shown, ctx.values); // as it will be queried on the dashboard
+  const data = usePanelData(resolved, ctx.range, ctx.tick);
   const handle = useRef<ChartHandle | null>(null);
   return (
     <section className="board-preview" aria-label={t("b_preview")}>
       <h3 className="board-panel__title">{shown.title || t("b_untitled_panel")}</h3>
       <div className="board-preview__body">
-        <PanelBody panel={shown} ctx={ctx} data={data} handle={handle} />
+        <PanelBody panel={resolved} ctx={ctx} data={data} handle={handle} />
       </div>
     </section>
   );
@@ -367,6 +383,7 @@ export function PanelEditor(props: {
               <DeviceFilters
                 filters={query.filters ?? {}}
                 devices={ctx.devices}
+                variables={ctx.variables}
                 onChange={(filters) => setQuery({ ...query, filters })}
               />
               {metric?.events && (
@@ -384,6 +401,7 @@ export function PanelEditor(props: {
               <DeviceFilters
                 filters={draft.options.filters ?? {}}
                 devices={ctx.devices}
+                variables={ctx.variables}
                 onChange={(filters) => setOption({ filters })}
               />
               {draft.type === "events" && (

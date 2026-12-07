@@ -1,6 +1,6 @@
 # Plan: team dashboards (custom dashboards that users build and share)
 
-Status: phases 1, 2 and 3a (sharing and teams) **built** (2026-12-07). Phase 3b open. Written 2026-12-07.
+Status: phases 1, 2 and 3 **built** (2026-12-07). Written 2026-12-07.
 
 ## Overview
 
@@ -138,7 +138,9 @@ The spec has a `schema_version`, so old dashboards can be upgraded when panels c
 
 > 3a (sharing, teams, groups on the session) built 2026-12-07. Besides groups and teams, a dashboard can be shared with
 > one person by user name. A group share matches the full DN / SSO path, or its short name (CN, last path part).
-> 3b: variables, starter templates, export/import, kiosk, and following the top bar's time picker.
+> 3b built 2026-12-07: variables (device, site, vendor, type; no interface variable yet: interface names differ per
+> device), the four starter templates, export / import, kiosk with rotation, and the top bar's time picker. A link can
+> pick variable values (`?device=<id>`).
 
 **Who can do what:**
 
