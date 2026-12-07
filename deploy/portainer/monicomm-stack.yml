@@ -19,9 +19,19 @@ name: monicomm
 networks:
   backend:
     internal: true
+    ipam:
+      config:
+        - subnet: ${MONICOMM_SUBNET_INTERNAL:-172.16.10.0/24}
     name: ${MONICOMM_NETWORK_PREFIX:-monicomm}-internal
-  directory: {}
+  directory:
+    ipam:
+      config:
+        - subnet: ${MONICOMM_SUBNET_DIRECTORY:-172.16.12.0/24}
+    name: ${MONICOMM_NETWORK_PREFIX:-monicomm}-directory
   edge:
+    ipam:
+      config:
+        - subnet: ${MONICOMM_SUBNET_EDGE:-172.16.11.0/24}
     name: ${MONICOMM_NETWORK_PREFIX:-monicomm}-edge
   proxy:
     external: true

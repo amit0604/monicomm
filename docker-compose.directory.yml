@@ -15,4 +15,8 @@ services:
     networks: [backend, directory]
 
 networks:
-  directory: {}
+  directory:
+    name: ${MONICOMM_NETWORK_PREFIX:-monicomm}-directory
+    ipam:
+      config:
+        - subnet: ${MONICOMM_SUBNET_DIRECTORY:-172.16.12.0/24}

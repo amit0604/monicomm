@@ -253,6 +253,14 @@ and the `llm` service starts with the stack.
    (`monicomm_` is the stack name; with images from your registry, use your `MONICOMM_LLM_IMAGE` instead of
    `ollama/ollama:0.5.7`.) Set `MONICOMM_LLM_MODEL` to the model's name.
 
+**Network address ranges.** Monicomm's three networks have fixed ranges: `monicomm-internal` 172.16.10.0/24,
+`monicomm-edge` 172.16.11.0/24 and `monicomm-directory` 172.16.12.0/24. Without them, a host whose Docker has used up
+172.17-31 hands out 192.168.x.x, which can clash with the site's network. If a range is taken on your host or
+network, set `MONICOMM_SUBNET_INTERNAL`, `MONICOMM_SUBNET_EDGE` or `MONICOMM_SUBNET_DIRECTORY` in the stack's
+variables. Docker can't change the range of an existing network: to move a running stack, stop it, remove its old
+networks (`docker network rm monicomm-internal monicomm-edge <stack>_directory`), then deploy again. Volumes and
+data are not affected.
+
 Don't edit the stack file: change the compose files and run `bash deploy/portainer/make-stack.sh`. CI fails if
 they differ.
 
