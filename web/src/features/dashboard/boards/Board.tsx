@@ -8,6 +8,8 @@ import "react-grid-layout/css/styles.css";
 import "react-resizable/css/styles.css";
 import { toast } from "sonner";
 import {
+  Archive,
+  ArchiveRestore,
   ArrowLeft,
   Copy,
   Download,
@@ -40,7 +42,7 @@ import {
   type VarName,
 } from "./api";
 import { PanelEditor, retype } from "./Editor";
-import { PanelFrame, useDevices, type BoardContext } from "./Panels";
+import { Item, Menu, PanelFrame, useDevices, type BoardContext } from "./Panels";
 import { downloadText, fileName, sharingKey } from "./format";
 import { setTimeRange, useTimeRange } from "../../../lib/timeRange";
 import { toExport } from "./transfer";
@@ -290,6 +292,23 @@ export function Board(props: {
     }
   };
 
+  // Archive is per user: it only hides this dashboard from your own list.
+  const toggleArchive = async () => {
+    const on = !board.archived;
+    try {
+      await boardsApi.archive(board.id, on);
+      if (on) {
+        toast.success(t("b_archived_toast"));
+        props.onBack();
+      } else {
+        setBoard({ ...board, archived: false });
+        toast.success(t("b_unarchived_toast"));
+      }
+    } catch {
+      toast.error(t("b_save_failed"));
+    }
+  };
+
   const toggleStar = async () => {
     try {
       await boardsApi.star(board.id, !board.starred);
@@ -519,24 +538,6 @@ export function Board(props: {
                   {t("b_duplicate")}
                 </Button>
               )}
-              <Button
-                iconOnly
-                aria-label={t("b_export")}
-                title={t("b_export")}
-                onClick={exportFile}
-              >
-                <Download size={16} aria-hidden="true" />
-              </Button>
-              {props.onKiosk && (
-                <Button
-                  iconOnly
-                  aria-label={t("b_kiosk")}
-                  title={t("b_kiosk")}
-                  onClick={props.onKiosk}
-                >
-                  <Tv size={16} aria-hidden="true" />
-                </Button>
-              )}
               {board.can_share && (
                 <Button onClick={() => setSharing(true)}>
                   <Share2 size={16} aria-hidden="true" />
@@ -549,17 +550,55 @@ export function Board(props: {
                   {t("b_edit")}
                 </Button>
               )}
-              {board.can_share && (
-                <Button
-                  variant="danger"
-                  iconOnly
-                  aria-label={t("b_delete")}
-                  title={t("b_delete")}
-                  onClick={() => void remove()}
-                >
-                  <Trash2 size={16} aria-hidden="true" />
-                </Button>
-              )}
+              <Menu label={t("b_more")} large>
+                {(close) => (
+                  <>
+                    <Item
+                      icon={<Download size={16} aria-hidden="true" />}
+                      label={t("b_export")}
+                      onClick={() => {
+                        close();
+                        exportFile();
+                      }}
+                    />
+                    {props.onKiosk && (
+                      <Item
+                        icon={<Tv size={16} aria-hidden="true" />}
+                        label={t("b_kiosk")}
+                        onClick={() => {
+                          close();
+                          props.onKiosk?.();
+                        }}
+                      />
+                    )}
+                    <Item
+                      icon={
+                        board.archived ? (
+                          <ArchiveRestore size={16} aria-hidden="true" />
+                        ) : (
+                          <Archive size={16} aria-hidden="true" />
+                        )
+                      }
+                      label={board.archived ? t("b_unarchive") : t("b_archive")}
+                      onClick={() => {
+                        close();
+                        void toggleArchive();
+                      }}
+                    />
+                    {board.can_share && (
+                      <Item
+                        danger
+                        icon={<Trash2 size={16} aria-hidden="true" />}
+                        label={t("b_delete")}
+                        onClick={() => {
+                          close();
+                          void remove();
+                        }}
+                      />
+                    )}
+                  </>
+                )}
+              </Menu>
             </>
           )}
         </span>
@@ -596,6 +635,7 @@ export function Board(props: {
           {board.description && <span>{board.description} · </span>}
           {t("b_owner")} <bdi>{board.owner}</bdi> · {t(sharingKey(board))} · {t("b_updated")}{" "}
           {relative(board.updated_at)}
+          {board.archived && <> · {t("b_archived")}</>}
         </p>
       )}
 

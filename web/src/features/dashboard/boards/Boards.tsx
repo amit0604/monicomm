@@ -1,6 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { toast } from "sonner";
-import { Copy, LayoutDashboard, Plus, Search, Star, Tv, Upload } from "lucide-react";
+import {
+  Archive,
+  ArchiveRestore,
+  Copy,
+  LayoutDashboard,
+  Plus,
+  Search,
+  Star,
+  Tv,
+  Upload,
+} from "lucide-react";
 import { ApiError } from "../../../lib/api";
 import {
   Button,
@@ -19,7 +29,8 @@ import { templateSpec, TEMPLATES, type TemplateId } from "./templates";
 import { fromExport, ImportError, MAX_IMPORT_BYTES } from "./transfer";
 import "./boards.css";
 
-type Show = "all" | "starred" | "mine";
+/** Archived dashboards show only under "archived"; the other views hide them. */
+type Show = "all" | "starred" | "mine" | "archived";
 const HASH = /^#\/?dashboard\/boards(?:\/([0-9a-f-]{36}))?(?:\?([^#]*))?$/;
 const UUID = /^[0-9a-f-]{36}$/;
 
@@ -148,6 +159,7 @@ export default function Boards({ onDevice }: { onDevice: (id: string) => void })
   const items = useMemo(() => {
     const q = search.trim().toLowerCase();
     return (list?.items ?? [])
+      .filter((b) => (show === "archived") === Boolean(b.archived))
       .filter((b) => show !== "starred" || b.starred)
       .filter((b) => show !== "mine" || b.owner === me)
       .filter((b) => !q || `${b.title} ${b.description} ${b.owner}`.toLowerCase().includes(q))
@@ -230,6 +242,20 @@ export default function Boards({ onDevice }: { onDevice: (id: string) => void })
     }
   };
 
+  const archive = async (b: BoardSummary) => {
+    const on = !b.archived;
+    try {
+      await boardsApi.archive(b.id, on);
+      setList(
+        (l) =>
+          l && { ...l, items: l.items.map((i) => (i.id === b.id ? { ...i, archived: on } : i)) },
+      );
+      toast.success(t(on ? "b_archived_toast" : "b_unarchived_toast"));
+    } catch {
+      toast.error(t("b_save_failed"));
+    }
+  };
+
   const star = async (b: BoardSummary) => {
     try {
       await boardsApi.star(b.id, !b.starred);
@@ -244,6 +270,8 @@ export default function Boards({ onDevice }: { onDevice: (id: string) => void })
       toast.error(t("b_save_failed"));
     }
   };
+
+  const starred = (list?.items ?? []).filter((b) => b.starred && !b.archived);
 
   if (open) {
     return (
@@ -282,7 +310,7 @@ export default function Boards({ onDevice }: { onDevice: (id: string) => void })
           />
         </div>
         <nav className="tabs" aria-label={t("b_show")}>
-          {(["all", "starred", "mine"] as const).map((s) => (
+          {(["all", "starred", "mine", "archived"] as const).map((s) => (
             <button
               key={s}
               type="button"
@@ -295,10 +323,8 @@ export default function Boards({ onDevice }: { onDevice: (id: string) => void })
           ))}
         </nav>
         <span className="push board__controls">
-          {list.items.some((b) => b.starred) && (
-            <Button
-              onClick={() => startKiosk(list.items.filter((b) => b.starred).map((b) => b.id))}
-            >
+          {starred.length > 0 && (
+            <Button onClick={() => startKiosk(starred.map((b) => b.id))}>
               <Tv size={16} aria-hidden="true" />
               {t("b_kiosk_starred")}
             </Button>
@@ -330,9 +356,21 @@ export default function Boards({ onDevice }: { onDevice: (id: string) => void })
       {items.length === 0 ? (
         <EmptyState
           icon={<LayoutDashboard size={28} />}
-          title={list.items.length ? t("b_none_match") : t("b_none")}
+          title={
+            show === "archived" && !search.trim()
+              ? t("b_none_archived")
+              : list.items.length
+                ? t("b_none_match")
+                : t("b_none")
+          }
           body={
-            list.items.length ? undefined : list.can_create ? t("b_none_body") : t("b_none_viewer")
+            show === "archived"
+              ? t("b_none_archived_body")
+              : list.items.length
+                ? undefined
+                : list.can_create
+                  ? t("b_none_body")
+                  : t("b_none_viewer")
           }
         />
       ) : (
@@ -356,6 +394,7 @@ export default function Boards({ onDevice }: { onDevice: (id: string) => void })
               <tbody>
                 {items.map((b) => {
                   const starLabel = `${b.starred ? t("b_unstar") : t("b_star")}: ${b.title}`;
+                  const archiveLabel = `${b.archived ? t("b_unarchive") : t("b_archive")}: ${b.title}`;
                   return (
                     <tr key={b.id}>
                       <td>
@@ -393,7 +432,20 @@ export default function Boards({ onDevice }: { onDevice: (id: string) => void })
                         />
                       </td>
                       <td className="nowrap">{relative(b.updated_at)}</td>
-                      <td>
+                      <td className="nowrap">
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          aria-label={archiveLabel}
+                          title={archiveLabel}
+                          onClick={() => void archive(b)}
+                        >
+                          {b.archived ? (
+                            <ArchiveRestore size={14} aria-hidden="true" />
+                          ) : (
+                            <Archive size={14} aria-hidden="true" />
+                          )}
+                        </Button>
                         {list.can_create && (
                           <Button
                             size="sm"

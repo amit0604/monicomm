@@ -302,6 +302,17 @@ export const he: Partial<Messages> = {
   "dash.b_show_all": "הכול",
   "dash.b_show_starred": "מסומנים בכוכב",
   "dash.b_show_mine": "שלי",
+  "dash.b_show_archived": "בארכיון",
+  "dash.b_more": "פעולות נוספות",
+  "dash.b_archive": "העבר לארכיון (הסתר מהרשימה שלי)",
+  "dash.b_unarchive": "החזר מהארכיון (לרשימה שלי)",
+  "dash.b_archived": "בארכיון",
+  "dash.b_archived_toast":
+    "הועבר לארכיון. אפשר למצוא אותו תחת 'בארכיון'; הרשימות של אחרים לא משתנות.",
+  "dash.b_unarchived_toast": "חזר לרשימה שלך",
+  "dash.b_none_archived": "אין דשבורדים בארכיון",
+  "dash.b_none_archived_body":
+    "אפשר להעביר דשבורד לארכיון מתפריט 'פעולות נוספות' שלו כדי להסתיר אותו מהרשימה שלך. אחרים עדיין רואים אותו.",
   "dash.b_sites": "אתרים",
   "dash.b_stack": "ערימת סדרות",
   "dash.b_star": "סמן בכוכב",

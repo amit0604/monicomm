@@ -181,6 +181,7 @@ class Summary(BaseModel):
     updated_at: datetime
     updated_by: str
     starred: bool
+    archived: bool = False  # hidden from this user's list (per user, like a star)
     can_edit: bool
     can_share: bool = False  # owner or admin: may change who sees it
     shared: bool = False  # shared with any person, group or team

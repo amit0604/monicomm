@@ -145,6 +145,7 @@ let saved: unknown[] = [];
 let created: unknown[] = [];
 let queried: { filters?: { device_ids?: string[] } }[][] = [];
 let shared: unknown[] = [];
+let archived: string[] = [];
 let saveStatus = 200;
 
 function respond(url: string, init?: RequestInit): Response {
@@ -163,6 +164,10 @@ function respond(url: string, init?: RequestInit): Response {
     return json(queryReply(body));
   }
   if (url.endsWith("/star")) return json(null, 204);
+  if (url.endsWith("/archive")) {
+    archived.push(method);
+    return json(null, 204);
+  }
   if (url.endsWith("/dashboards/teams"))
     return json([{ id: "7e3c2a1b-0000-4000-8000-000000000001", name: "Night shift" }]);
   if (url.endsWith("/shares")) {
@@ -171,7 +176,7 @@ function respond(url: string, init?: RequestInit): Response {
     return json({ ...board, sharing: body.sharing, shared: body.shares.length > 0 });
   }
   if (url.endsWith("/api/v1/dashboards") && method === "GET")
-    return json({ can_create: true, items: [summary] });
+    return json({ can_create: true, items: [{ ...summary, archived: archived.at(-1) === "PUT" }] });
   if (url.endsWith("/api/v1/dashboards") && method === "POST") {
     created.push(JSON.parse(String(init?.body)));
     return json(
@@ -197,6 +202,7 @@ HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
 beforeEach(() => {
   saved = [];
   created = [];
+  archived = [];
   queried = [];
   shared = [];
   sessionStorage.clear();
@@ -355,7 +361,52 @@ describe("a dashboard", () => {
     renderBoards();
     expect(await screen.findByRole("button", { name: "Edit" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Share" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Delete" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+    expect(screen.getByRole("menuitem", { name: "Archive (hide from my list)" })).toBeVisible();
+    expect(screen.queryByRole("menuitem", { name: "Delete dashboard" })).not.toBeInTheDocument();
+  });
+
+  it("deletes from the More menu after a confirm", async () => {
+    window.location.hash = `#/dashboard/boards/${ID}`;
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    const fetchMock = vi.fn((url: string, init?: RequestInit) =>
+      Promise.resolve(
+        init?.method === "DELETE" ? new Response(null, { status: 204 }) : respond(url, init),
+      ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    renderBoards();
+    fireEvent.click(await screen.findByRole("button", { name: "More actions" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Delete dashboard" }));
+    expect(confirm).toHaveBeenCalled();
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith(
+        expect.stringContaining(`/dashboards/${ID}`),
+        expect.objectContaining({ method: "DELETE" }),
+      ),
+    );
+    expect(await screen.findByRole("heading", { name: "Dashboards" })).toBeInTheDocument();
+    confirm.mockRestore();
+  });
+
+  it("archives from the More menu, and the Archived view brings it back", async () => {
+    window.location.hash = `#/dashboard/boards/${ID}`;
+    renderBoards();
+    fireEvent.click(await screen.findByRole("button", { name: "More actions" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Archive (hide from my list)" }));
+    await waitFor(() => expect(archived).toEqual(["PUT"]));
+
+    // back in the list, where All hides it
+    const archivedTab = await screen.findByRole("button", { name: "Archived" });
+    expect(await screen.findByText("No dashboards match")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Core network" })).not.toBeInTheDocument();
+    fireEvent.click(archivedTab);
+    expect(await screen.findByRole("button", { name: "Core network" })).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Unarchive (back to my list): Core network" }),
+    );
+    await waitFor(() => expect(archived).toEqual(["PUT", "DELETE"]));
+    expect(await screen.findByText("No archived dashboards")).toBeInTheDocument();
   });
 
   it("fills a variable from its drop-down into the panel queries", async () => {
@@ -405,7 +456,8 @@ describe("a dashboard", () => {
     fireEvent.change(range, { target: { value: "1h" } });
     expect(getTimeRange()).toBe("1h");
 
-    fireEvent.click(screen.getByRole("button", { name: "Kiosk mode (wall screen)" }));
+    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Kiosk mode (wall screen)" }));
     expect(await screen.findByRole("region", { name: "Core network" })).toHaveClass("board-kiosk");
     expect(window.location.hash).toBe(`#/dashboard/boards/${ID}?kiosk=1`);
     expect(document.documentElement.dataset.theme).toBe("dark");

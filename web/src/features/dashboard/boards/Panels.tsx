@@ -314,7 +314,17 @@ export interface PanelActions {
   onRemove?: () => void;
 }
 
-function Menu({ label, children }: { label: string; children: (close: () => void) => ReactNode }) {
+/** A "⋯" button that opens a small role=menu list (arrow keys move, Escape closes). */
+export function Menu({
+  label,
+  children,
+  large,
+}: {
+  label: string;
+  children: (close: () => void) => ReactNode;
+  /** Full-size button, for the dashboard's own bar (panels use the small one). */
+  large?: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -343,7 +353,7 @@ function Menu({ label, children }: { label: string; children: (close: () => void
     <div className="board-menu" ref={box}>
       <button
         type="button"
-        className="btn btn--ghost btn--sm btn--icon"
+        className={large ? "btn btn--secondary btn--icon" : "btn btn--ghost btn--sm btn--icon"}
         aria-label={label}
         title={label}
         aria-haspopup="menu"
@@ -361,7 +371,12 @@ function Menu({ label, children }: { label: string; children: (close: () => void
   );
 }
 
-function Item(props: { icon: ReactNode; label: string; onClick: () => void; danger?: boolean }) {
+export function Item(props: {
+  icon: ReactNode;
+  label: string;
+  onClick: () => void;
+  danger?: boolean;
+}) {
   return (
     <button
       type="button"
