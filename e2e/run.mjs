@@ -198,6 +198,30 @@ await check("Monicomm's MCP server answers with the token, and only with it", as
   if (res.status !== 200 || res.tools !== 6 || res.anonymous !== 401) throw new Error(JSON.stringify(res));
 });
 
+await check("Dashboard > Dashboards: build a dashboard, save it, reopen it", async () => {
+  await open("dashboard/boards");
+  await click("New dashboard");
+  await seeText("This dashboard has no panels yet");
+  const url = page.url();
+  await click("Add panel");
+  await page.waitForSelector("dialog.board-editor[open]", { timeout: 15000 });
+  await page.evaluate(() => {
+    const dialog = document.querySelector("dialog.board-editor");
+    const l = [...dialog.querySelectorAll("label")].find((x) => x.textContent.trim().startsWith("Title"));
+    const input = l.querySelector("input");
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, "E2E CPU");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await page.waitForSelector("dialog.board-editor canvas", { timeout: 20000 }); // the live preview drew
+  await click("Apply", "dialog.board-editor");
+  await click("Save");
+  await seeText("Dashboard saved");
+  await page.goto(url, { waitUntil: "domcontentloaded" });
+  await settle();
+  await page.waitForSelector('section.board-panel[aria-label="E2E CPU"] canvas', { timeout: 20000 });
+  await shot("10-dashboards");
+});
+
 await check("no page errors and no server errors", async () => {
   if (problems.length) throw new Error(problems.join("; "));
 });

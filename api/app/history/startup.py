@@ -1,4 +1,4 @@
-"""Start-up of the history store: migrations, retention policies, then the ingester.
+"""Start-up of the database: migrations, retention policies, then the history ingester.
 
 Runs in the background so the api answers at once even while the database is still starting.
 """
@@ -45,6 +45,6 @@ async def run(settings: Settings) -> None:
 
 
 def enabled(settings: Settings) -> bool:
-    return bool(settings.database_url) and not (
-        settings.demo_data and settings.env == "dev" and not settings.investigator_ingest_dir
-    )
+    """The database holds the saved dashboards too, so it is prepared whenever one is configured
+    (also in demo mode); only the ingester needs collector files."""
+    return bool(settings.database_url)

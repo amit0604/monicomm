@@ -81,7 +81,20 @@ same data store and the same local LLM service.
   API. `GET /catalog` lists the metrics a panel can show (aggregations, groupings, units). `POST /query` takes
   `{from, to, interval_s?, queries: [{metric, agg?, filters, group_by, shape: series|total, top_n}]}` and returns series or
   totals per query, `source` `live` or `demo` (dev demo mode fabricates curves). 503 `history_unavailable` when the database
-  can't be reached, 504 `query_timeout`. The dashboard tab, editor, panels and sharing come in phases 2 and 3.
+  can't be reached, 504 `query_timeout`.
+  Saved dashboards (phase 2): `GET ""` (the ones you can open, with `can_create`) · `POST ""` · `GET /{id}` ·
+  `PUT /{id}` (body carries the `version` it was opened at; 409 `{code: version_conflict, version, updated_by}` when someone
+  saved in between) · `DELETE /{id}` · `PUT|DELETE /{id}/star`. A dashboard is `private` (owner and admins) or `everyone`
+  (all signed-in users, view only); technicians and admins create, the owner and admins edit. Login off: everything is
+  open, owner `local`. 503 `database_unavailable`. The `spec` (layout, panels, queries; `schema_version` 1) is checked on
+  every save against the catalog. AD-group and team sharing, variables, templates, import/export and kiosk are phase 3.
+- **Dashboards tab** (`web/src/features/dashboard/boards/`, loaded only when opened): list with search, star and
+  duplicate; a 12-column grid (react-grid-layout) of panels: time series, stat, gauge, top-N bar, table, device status grid,
+  event list, text (plain text only). Edit mode drags and resizes panels and edits them in a side drawer with a live
+  preview. Panel menu: full screen, edit, duplicate, remove, export CSV, save as PNG, open the device. Clicking a series
+  or a row opens the device. Charts use ECharts with the chart palette tokens, so they follow light and dark.
+  `#/dashboard/boards/<id>` links to a dashboard. Each dashboard has its own time range (the top bar's picker isn't
+  wired to modules yet).
 - **Current state:** Overview, Devices, Device details and Events views in `web/src/features/dashboard/`. The only source is
   fabricated demo data (`MONICOMM_DEMO_DATA=true` with `MONICOMM_ENV=dev`), labelled DEMO. A real source implements `DataSource`
   in `api/app/modules/dashboard/models.py`.
@@ -445,7 +458,7 @@ pinned Docker Hub names), so a host that only reaches Nexus pulls everything fro
   primitives, `sonner` for toasts, `cmdk` for the command menu, `@number-flow/react` for live counters.
   Install only these exact package names.
 - **PROPOSED:** Tailwind CSS + shadcn/ui. Needs team approval before adding.
-- Charts: **PROPOSED** Apache ECharts (handles large time series). Topology graph: **PROPOSED** Cytoscape.js or React Flow.
+- Charts: **DECIDED** Apache ECharts 6.1.0 (team dashboards; modular imports, colors from the chart palette tokens). Topology graph: **PROPOSED** Cytoscape.js or React Flow.
 - One page per feature, plus a shared layout (side nav with the six features, global search with ⌘K).
 - **Language (DECIDED):** English first (the default and the fallback), with RTL supported from day one. One i18n system for
   the whole app: `web/src/i18n/` (`en.ts`, `he.ts`); the top bar toggles English/Hebrew and the choice is remembered.
@@ -558,7 +571,7 @@ Each module has its own pastel accent (nav icon, page header stripe, chart defau
 ### Shape, spacing and depth
 - **Spacing:** 4px grid. Tokens `--space-1`…`--space-8` = 4, 8, 12, 16, 20, 24, 32, 48.
 - **Radius:** `--radius-sm` 6px (small inner elements) · `--radius-md` 10px (inputs, selects, menus) · `--radius-lg` 14px (inner cards, chat bubbles) · `--radius-xl` 20px (glass panes: panels, tiles, side nav, top bar) · `--radius-pill` 999px (buttons, status pills, tags, tabs).
-- **Shadows:** soft and low. `--shadow-1: 0 1px 2px rgba(31,36,51,.06), 0 1px 3px rgba(31,36,51,.08)` for cards; `--shadow-2: 0 8px 24px rgba(31,36,51,.12)` for menus and dialogs. No hard or dark shadows.
+- **Shadows:** soft and low. `--shadow-1: 0 1px 2px rgba(31,36,51,.06), 0 1px 3px rgba(31,36,51,.08)` for cards; `--shadow-2: 0 8px 24px rgba(31,36,51,.12)` for menus and dialogs. No hard or dark shadows. `--scrim` dims the page behind a modal dialog or drawer.
 - **Spacing between panes:** `--gutter` (12px) around and between the side nav, the top bar and the page; `--page-gap` (= `--gutter`) between the panels on a page. Panel padding is `--space-5` (20px). Pages never add their own outer padding: the shell gives every page the same edges, lined up with the top bar.
 - **Motion:** 150–200ms ease-out for hover and open/close. Respect `prefers-reduced-motion`. No decorative animation on data screens.
 
@@ -782,6 +795,7 @@ and a one-line entry in the decision log below.
 | 2026-11-25 | One Chat system prompt, `api/app/ai/prompts/chat_live.md` (the unused `chat_system.md` template was merged into it); enforcement stays in code, not in the prompt | PROPOSED |
 | 2026-11-25 | Dev-only exception to C1: `MONICOMM_LLM_PROVIDER=gemini` (Google AI Studio) for local development without a GPU. Works only with `MONICOMM_ENV=dev` set explicitly (default is `prod`), key only in the local `.env`, the Docker api can't reach it (internal network); ChatIAF sends it demo data only; default stays `ollama` | PROPOSED (needs team approval) |
 | 2026-11-26 | LDAP / Active Directory and SSO login (on top of `MONICOMM_AUTH_PROVIDER=local`). **LDAP** (`api/app/core/ldap_auth.py`, `ldap3`): service-account search + user bind, read-only; role from `memberOf` (admin group, technician group, else `*_DEFAULT_ROLE`; `none` = groups only; nested groups not followed). **SSO** (`api/app/core/sso.py`, `PyJWT[crypto]`): OpenID Connect code flow with PKCE, state cookie + nonce, ID token signature checked against the provider's JWKS (RSA/EC only), issuer, audience, expiry; role from the groups claim. SAML is not supported. A local account with the same name always wins. External users' sessions keep the role from sign in for 8 h. Settings from `.env` or the Admin page (`/api/v1/admin/auth/{ldap,sso}` with `/test`, saved in `MONICOMM_AUTH_SETTINGS_FILE`, mode 600, secrets write-only, **not encrypted**, like `.env`). Every LDAP/SSO address must be inside the closed network (`api/app/core/airgap.py`, plus `MONICOMM_INTERNAL_DOMAINS`). Reaching them needs the opt-in `docker-compose.directory.yml`, which gives the api a second, non-internal network: a change to the network boundary in section 3 | PROPOSED (needs team approval) |
+| 2026-12-07 | Team dashboards phase 2: saved dashboards in the database (`dashboard`, `dashboard_star`; migration 002), CRUD under `/api/v1/dashboards` with a version check on save (409 instead of a silent overwrite), private or everyone sharing; the Dashboards tab in the Dashboard module with 8 panel types, drag-and-resize edit mode and a panel editor drawer. ECharts 6.1.0 and react-grid-layout 2.4.0 are DECIDED and pinned; both are bundled and lazy-loaded with the tab. The database is now prepared in demo mode too (it holds the dashboards) | PROPOSED |
 | 2026-12-07 | Team dashboards phase 1 (`plans/team-dashboards/plan.md`): metric and event history in TimescaleDB (`api/app/db/`, versioned SQL migrations run at api start; `metric` hypertable + hourly continuous aggregate `metric_1h`, `event`; retention `MONICOMM_METRICS_RAW_DAYS`=30, `MONICOMM_METRICS_HOURLY_DAYS`=365, `MONICOMM_EVENTS_DAYS`=30), filled by the api tailing the collector ingest files (`api/app/history/ingest.py`, offsets stored with the rows). Read-only query API `/api/v1/dashboards` (`GET /catalog`, `POST /query`): only catalog metrics, parameterized SQL, read-only transaction, 5 s limit, ranges over 2 days read the hourly roll-up, at most 8 series per query (the rest folded into "Other"). psycopg 3.3.9 + psycopg-pool 3.3.3 | PROPOSED |
 | 2026-12-06 | An SSO sign-in can take its role from the user's LDAP / AD groups instead of the token's groups claim (`roles_from_ldap`, `MONICOMM_SSO_ROLES_FROM_LDAP`, off by default; a checkbox on the Admin page). `ldap_auth.lookup` finds the user by the token's user name with the service account only (never binds as the user) and applies the LDAP admin/technician groups and default role; a directory user with no role is refused. When the directory is down or doesn't know the user, the token's groups apply. Lets one AD group (e.g. Domain Admins) give the same role through LDAP and SSO without changing a shared identity provider (Keycloak) | PROPOSED |
 | 2026-12-07 | Monicomm's Docker networks get fixed address ranges: `monicomm-internal` 172.16.10.0/24, `monicomm-edge` 172.16.11.0/24, `monicomm-directory` 172.16.12.0/24 (the directory network now has a fixed name too), each changeable with `MONICOMM_SUBNET_INTERNAL` / `_EDGE` / `_DIRECTORY`. On a host whose Docker had used up 172.17-31, Docker handed out 192.168.0.0/20, which overlaps the site's 192.168.x networks | PROPOSED |

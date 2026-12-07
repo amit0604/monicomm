@@ -1,6 +1,6 @@
 # Plan: team dashboards (custom dashboards that users build and share)
 
-Status: **PROPOSED**, for review. No code yet. Written 2026-12-07.
+Status: phases 1 and 2 **built** (2026-12-07). Phase 3 open. Written 2026-12-07.
 
 ## Overview
 
@@ -73,6 +73,9 @@ against a catalog and builds parameterized SQL on a **read-only** database conne
 - **Device status grid** and **current values** come from the live data that already exists.
 
 ## Phase 2: dashboards (build, view, save)
+
+> Built 2026-12-07, with two parts moved to phase 3: the starter templates, and following the top bar's time picker
+> (that picker isn't wired to any module yet, so each dashboard has its own range picker).
 
 **The Dashboards tab** lists dashboards you can open:
 - your own

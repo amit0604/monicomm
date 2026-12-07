@@ -146,7 +146,8 @@ Each collector and device shows when data last arrived.
 The api also keeps a **metric history** for team dashboards in the database (30 days of raw samples, a year of
 hourly roll-ups, 30 days of syslog and traps; `MONICOMM_METRICS_*_DAYS` and `MONICOMM_EVENTS_DAYS` change that). It
 starts with the data that arrives after the first start; `MONICOMM_INGEST_BACKFILL=true` loads what the ingest files
-already hold. The dashboard tab comes in a later release; the query API is at `/api/v1/dashboards`.
+already hold. Users build their own dashboards from it on **Dashboard > Dashboards**; the database also keeps those
+dashboards, so back up the `db-data` volume.
 
 **Providers** (same page): a monitoring system the devices already report to, such as Checkmk, can relay their
 syslog through the syslog collector, which keeps the original device address. Add the provider and its relay
@@ -171,7 +172,7 @@ On **Admin > MCP**:
 | Incident Investigator | Built: live incident analyzer, with predicted and recommended rerouting | `api/app/modules/investigator/`, `web/src/features/investigator/` |
 | Mapper | Built: demo or live LLDP links | `api/app/modules/mapper/`, `web/src/features/mapper/` |
 | Catchup (PCAP) | Built | `api/app/modules/pcap/`, `web/src/features/pcap/` |
-| Team dashboards | Phase 1: metric history in TimescaleDB and a read-only query API; the tab and editor are next (`plans/team-dashboards/plan.md`) | `api/app/history/`, `api/app/db/`, `api/app/modules/dashboards/` |
+| Team dashboards | Built (phases 1 and 2): metric history in TimescaleDB, a read-only query API, and the Dashboard > Dashboards tab where users build, save and share (private or everyone) dashboards; AD-group and team sharing come next (`plans/team-dashboards/plan.md`) | `api/app/history/`, `api/app/db/`, `api/app/modules/dashboards/`, `web/src/features/dashboard/boards/` |
 | Login and Admin (platform) | Built: local users, LDAP/AD, SSO; data sources and providers; MCP; AI connection | `api/app/core/`, `api/app/modules/admin/`, `web/src/features/{auth,admin}/` |
 
 The collectors (syslog and SNMP servers) are separate deployments in `collector/`, each with its own README.

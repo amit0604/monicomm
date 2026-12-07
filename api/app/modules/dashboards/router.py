@@ -2,21 +2,29 @@
 
 Phase 1: the catalog of what a panel can show and the read-only history query. Device filters
 (ids, sites, vendors, types) are resolved to device IPs through the Dashboard's data source.
+Phase 2: saved dashboards (list, open, create, save with a version check, delete, star).
 """
 
 import logging
+from collections.abc import Iterator
+from contextlib import contextmanager
+from typing import Annotated
 
 import psycopg
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Path, Request, Response
 from psycopg_pool import PoolTimeout
 
 from app import db
+from app.core import auth
 from app.core.config import get_settings
 from app.history import demo
 from app.history import query as hq
 from app.history.catalog import METRICS
 from app.modules.dashboard import service
 from app.modules.dashboard.models import Device
+
+from . import store
+from .models import Dashboard, DashboardIn, DashboardList, DashboardUpdate
 
 log = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/v1/dashboards", tags=["dashboards"])
@@ -89,6 +97,86 @@ def run_query(req: hq.QueryRequest) -> hq.QueryResponse:
             results = hq.run(conn, req, scope_for)
     except psycopg.errors.QueryCanceled:
         raise HTTPException(504, "query_timeout") from None
-    except (db.Unavailable, PoolTimeout, psycopg.OperationalError, psycopg.errors.UndefinedTable):
+    except DB_ERRORS:
         raise HTTPException(503, "history_unavailable") from None
     return hq.QueryResponse(source="live", start=req.start, end=req.end, results=results)
+
+
+# --- Saved dashboards ---
+
+DB_ERRORS = (db.Unavailable, PoolTimeout, psycopg.OperationalError, psycopg.errors.UndefinedTable)
+DashboardId = Annotated[str, Path(max_length=36)]
+
+
+def actor(request: Request) -> store.Actor:
+    if not auth.check_settings(get_settings()):
+        return store.Actor("local", "admin")  # login off: everything is open (dev / demo)
+    user = auth.session_user(request)
+    if user is None:
+        raise HTTPException(401, "unauthenticated")
+    return store.Actor(user.name, user.role)
+
+
+ActorDep = Annotated[store.Actor, Depends(actor)]
+
+
+@contextmanager
+def connection() -> Iterator:
+    try:
+        with db.pool().connection() as conn:
+            yield conn
+    except store.NotFound:
+        raise HTTPException(404, "not_found") from None
+    except store.Forbidden as exc:
+        raise HTTPException(403, str(exc)) from None
+    except store.Conflict as exc:
+        raise HTTPException(
+            409, {"code": "version_conflict", "version": exc.version, "updated_by": exc.updated_by}
+        ) from None
+    except DB_ERRORS:
+        raise HTTPException(503, "database_unavailable") from None
+
+
+@router.get("")
+def list_dashboards(me: ActorDep) -> DashboardList:
+    with connection() as conn:
+        return DashboardList(can_create=me.can_create, items=store.list_for(conn, me))
+
+
+@router.post("", status_code=201)
+def create_dashboard(body: DashboardIn, me: ActorDep) -> Dashboard:
+    with connection() as conn:
+        return store.create(conn, me, body)
+
+
+@router.get("/{dashboard_id}")
+def get_dashboard(dashboard_id: DashboardId, me: ActorDep) -> Dashboard:
+    with connection() as conn:
+        return store.get(conn, me, dashboard_id)
+
+
+@router.put("/{dashboard_id}")
+def save_dashboard(dashboard_id: DashboardId, body: DashboardUpdate, me: ActorDep) -> Dashboard:
+    with connection() as conn:
+        return store.update(conn, me, dashboard_id, body)
+
+
+@router.delete("/{dashboard_id}", status_code=204)
+def delete_dashboard(dashboard_id: DashboardId, me: ActorDep) -> Response:
+    with connection() as conn:
+        store.delete(conn, me, dashboard_id)
+    return Response(status_code=204)
+
+
+@router.put("/{dashboard_id}/star", status_code=204)
+def star_dashboard(dashboard_id: DashboardId, me: ActorDep) -> Response:
+    with connection() as conn:
+        store.star(conn, me, dashboard_id, True)
+    return Response(status_code=204)
+
+
+@router.delete("/{dashboard_id}/star", status_code=204)
+def unstar_dashboard(dashboard_id: DashboardId, me: ActorDep) -> Response:
+    with connection() as conn:
+        store.star(conn, me, dashboard_id, False)
+    return Response(status_code=204)

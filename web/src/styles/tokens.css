@@ -45,6 +45,7 @@
   --radius-pill: 999px;
   --shadow-1: 0 1px 2px rgb(31 36 51 / 6%), 0 1px 3px rgb(31 36 51 / 8%);
   --shadow-2: 0 8px 24px rgb(31 36 51 / 12%);
+  --scrim: rgb(15 18 28 / 40%); /* behind dialogs and drawers */
   --motion-fast: 150ms ease-out;
   --motion-base: 200ms ease-out;
   --nav-width: 240px;
