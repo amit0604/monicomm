@@ -93,8 +93,5 @@ def test_no_database_is_503(monkeypatch):
     assert not startup.enabled(get_settings())
 
 
-def test_history_starts_only_with_a_database_outside_demo(monkeypatch):
-    assert not startup.enabled(get_settings())  # demo
-    monkeypatch.setenv("MONICOMM_DEMO_DATA", "false")
-    get_settings.cache_clear()
-    assert startup.enabled(get_settings())
+def test_database_is_prepared_whenever_configured():
+    assert startup.enabled(get_settings())  # demo mode too: it holds the saved dashboards

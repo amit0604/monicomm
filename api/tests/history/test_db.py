@@ -1,9 +1,6 @@
-"""Against a real TimescaleDB. Runs when MONICOMM_TEST_DATABASE_URL is set (CI sets it); the
-database is emptied first, so never point it at a database whose data you need."""
+"""History against a real TimescaleDB (tests/dbtest.py)."""
 
 import json
-import os
-import time
 from datetime import UTC, datetime, timedelta
 
 import psycopg
@@ -16,30 +13,17 @@ from app.core.config import Settings
 from app.db import policies
 from app.history import query as hq
 from app.history.ingest import Ingester
+from tests.dbtest import URL, needs_db, reset
 
-URL = os.environ.get("MONICOMM_TEST_DATABASE_URL", "")
-pytestmark = pytest.mark.skipif(not URL, reason="MONICOMM_TEST_DATABASE_URL not set")
+pytestmark = needs_db
 DAY = "2026-12-01"
 PRI = {"err": 3, "notice": 5}
 T0 = datetime(2026, 12, 1, 10, 0, tzinfo=UTC)
 
 
-def _connect(tries=30):
-    for _ in range(tries):  # the image may still be finishing its first start
-        try:
-            return psycopg.connect(URL, autocommit=True)
-        except psycopg.OperationalError:
-            time.sleep(2)
-    return psycopg.connect(URL, autocommit=True)
-
-
 @pytest.fixture(scope="module")
 def pool():
-    with _connect() as conn:
-        for name in ("metric_1h",):
-            conn.execute(f"DROP MATERIALIZED VIEW IF EXISTS {name} CASCADE")
-        for table in ("metric", "event", "ingest_offset", "schema_migration"):
-            conn.execute(f"DROP TABLE IF EXISTS {table} CASCADE")
+    reset()
     p = ConnectionPool(URL, min_size=1, max_size=2, open=True)
     yield p
     p.close()
@@ -52,7 +36,7 @@ def all_collectors(monkeypatch):
 
 def test_migrations_run_once_and_policies_apply(pool):
     with pool.connection() as conn:
-        assert db.migrate(conn) == ["001_history.sql"]
+        assert db.migrate(conn) == ["001_history.sql", "002_dashboards.sql"]
         assert db.migrate(conn) == []
         policies.apply(conn, Settings(metrics_raw_days=7))
         policies.apply(conn, Settings(metrics_raw_days=30))  # changing a policy works
@@ -169,6 +153,6 @@ def test_startup_prepares_through_the_shared_pool(pool):
     try:
         startup.prepare(Settings(database_url=URL))  # already migrated: only the policies run
         with db.pool().connection() as conn:
-            assert conn.execute("SELECT count(*) FROM schema_migration").fetchone()[0] == 1
+            assert conn.execute("SELECT count(*) FROM schema_migration").fetchone()[0] == 2
     finally:
         db.close()
