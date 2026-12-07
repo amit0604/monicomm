@@ -6,8 +6,10 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
+from app import db
 from app.core import auth
 from app.core.config import get_settings
+from app.history import startup as history_startup
 from app.modules import mcp_server
 from app.modules.admin.auth_methods import router as admin_auth_router
 from app.modules.admin.mcp import router as admin_mcp_router
@@ -20,6 +22,7 @@ from app.modules.admin.users import router as admin_users_router
 from app.modules.analyzer.router import router as analyzer_router
 from app.modules.chat.router import router as chat_router
 from app.modules.dashboard.router import router as dashboard_router
+from app.modules.dashboards.router import router as dashboards_router
 from app.modules.investigator.router import router as investigator_router
 from app.modules.mapper.router import router as mapper_router
 from app.modules.pcap.router import router as pcap_router
@@ -57,12 +60,17 @@ async def lifespan(_app: FastAPI):
             settings.investigator_poll_s,
         )
         task = asyncio.create_task(listener.run())
+    history = None
+    if history_startup.enabled(settings):
+        history = asyncio.create_task(history_startup.run(settings))
     async with mcp_server.endpoint.running():  # Monicomm's own MCP server, /api/v1/mcp
         yield
-    if task:
-        task.cancel()
-        with contextlib.suppress(asyncio.CancelledError):
-            await task
+    for running in (task, history):
+        if running:
+            running.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await running
+    db.close()
 
 
 app = FastAPI(
@@ -76,6 +84,7 @@ auth.install(app)
 app.include_router(investigator_router)
 app.include_router(pcap_router, prefix="/api/v1/pcap")
 app.include_router(dashboard_router)
+app.include_router(dashboards_router)
 app.include_router(chat_router)
 app.include_router(analyzer_router)
 app.include_router(admin_router)
