@@ -119,3 +119,11 @@ export function token(name: string): string {
 }
 
 export const CHART_TOKENS = Array.from({ length: 8 }, (_, i) => `--chart-${i + 1}`);
+
+/** Everyone, shared with some people / groups / teams, or private: the words for the sharing. */
+export const sharingKey = (b: { sharing: string; shared: boolean }) =>
+  b.sharing === "everyone"
+    ? ("b_sharing_everyone" as const)
+    : b.shared
+      ? ("b_sharing_shared" as const)
+      : ("b_sharing_private" as const);

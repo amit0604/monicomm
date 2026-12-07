@@ -9,7 +9,17 @@ import pytest
 
 URL = os.environ.get("MONICOMM_TEST_DATABASE_URL", "")
 needs_db = pytest.mark.skipif(not URL, reason="MONICOMM_TEST_DATABASE_URL not set")
-TABLES = ("dashboard_star", "dashboard", "metric", "event", "ingest_offset", "schema_migration")
+TABLES = (
+    "dashboard_share",
+    "team_member",
+    "team",
+    "dashboard_star",
+    "dashboard",
+    "metric",
+    "event",
+    "ingest_offset",
+    "schema_migration",
+)
 
 
 def connect(tries: int = 30) -> psycopg.Connection:

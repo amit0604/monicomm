@@ -411,3 +411,29 @@ def test_ldap_lookup_never_binds_as_the_user(directory):
     assert ldap_auth.lookup(cfg, "*") is None  # filter characters are escaped
     with pytest.raises(ldap_auth.NotAllowed):
         ldap_auth.lookup(cfg, "carol")
+
+
+def session_groups() -> list[list[str]]:
+    return [user.groups for user, _, _ in auth._sessions.values()]
+
+
+def test_the_session_keeps_the_users_groups_but_never_shows_them(client, directory, from_ldap):
+    # LDAP: memberOf, for dashboard sharing
+    auth._sessions.clear()
+    assert login(client, "alice", "alice-pw").status_code == 200
+    assert "groups" not in me(client)
+    assert session_groups() == [[ADMINS]]
+    # SSO with roles from the directory: the directory's groups, not the token's
+    auth._sessions.clear()
+    assert sso_login(client, from_ldap).headers["location"] == "/"
+    assert session_groups() == [[TECHS]]
+
+
+def test_sso_session_keeps_the_token_groups(client, idp):
+    auth._sessions.clear()
+    idp.claims = idp.claims | {
+        "groups": ["monicomm-admins", "/noc"] + [f"g{i}" for i in range(300)]
+    }
+    assert sso_login(client, idp).headers["location"] == "/"
+    [groups] = session_groups()
+    assert groups[:2] == ["monicomm-admins", "/noc"] and len(groups) == 200

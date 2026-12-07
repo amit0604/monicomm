@@ -24,6 +24,8 @@ const summary: BoardSummary = {
   updated_by: "local",
   starred: false,
   can_edit: true,
+  can_share: true,
+  shared: false,
 };
 const panel = (p: Partial<Panel>): Panel => ({
   id: "p",
@@ -39,6 +41,7 @@ const panel = (p: Partial<Panel>): Panel => ({
 });
 const board: Board = {
   ...summary,
+  shares: [],
   spec: {
     schema_version: 1,
     time: "24h",
@@ -138,6 +141,7 @@ function queryReply(body: { queries: { metric: string; shape?: string }[] }) {
 }
 
 let saved: unknown[] = [];
+let shared: unknown[] = [];
 let saveStatus = 200;
 
 function respond(url: string, init?: RequestInit): Response {
@@ -152,6 +156,13 @@ function respond(url: string, init?: RequestInit): Response {
   if (url.endsWith("/catalog")) return json(catalog);
   if (url.endsWith("/query")) return json(queryReply(JSON.parse(String(init?.body))));
   if (url.endsWith("/star")) return json(null, 204);
+  if (url.endsWith("/dashboards/teams"))
+    return json([{ id: "7e3c2a1b-0000-4000-8000-000000000001", name: "Night shift" }]);
+  if (url.endsWith("/shares")) {
+    const body = JSON.parse(String(init?.body)) as { sharing: string; shares: unknown[] };
+    shared.push(body);
+    return json({ ...board, sharing: body.sharing, shared: body.shares.length > 0 });
+  }
   if (url.endsWith("/api/v1/dashboards") && method === "GET")
     return json({ can_create: true, items: [summary] });
   if (url.endsWith("/api/v1/dashboards") && method === "POST")
@@ -169,8 +180,14 @@ function respond(url: string, init?: RequestInit): Response {
   return json({ detail: "not_found" }, 404);
 }
 
+// jsdom has no showModal: open the dialog the plain way so it is visible to queries.
+HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
+  this.open = true;
+};
+
 beforeEach(() => {
   saved = [];
+  shared = [];
   saveStatus = 200;
   window.location.hash = "#/dashboard/boards";
   vi.stubGlobal(
@@ -255,6 +272,7 @@ describe("a dashboard", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(saved).toHaveLength(1));
     expect(saved[0]).toMatchObject({ title: "Core network v2", version: 4 });
+    expect(saved[0]).not.toHaveProperty("sharing"); // who sees it changes only in the share dialog
 
     saveStatus = 409;
     fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
@@ -262,6 +280,62 @@ describe("a dashboard", () => {
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("saved this dashboard while you were editing");
     expect(within(alert).getByRole("button", { name: "Save mine as a copy" })).toBeInTheDocument();
+  });
+
+  it("shares with a group and a team, with view or edit rights", async () => {
+    window.location.hash = `#/dashboard/boards/${ID}`;
+    renderBoards();
+    fireEvent.click(await screen.findByRole("button", { name: "Share" }));
+    const dialog = await screen.findByRole("dialog", { name: "Share “Core network”" });
+    expect(within(dialog).getByText("Not shared with anyone yet.")).toBeInTheDocument();
+
+    fireEvent.change(within(dialog).getByRole("textbox", { name: /AD or SSO group/ }), {
+      target: { value: "NOC" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Add" }));
+    fireEvent.change(within(dialog).getByRole("combobox", { name: "Rights for Group: NOC" }), {
+      target: { value: "edit" },
+    });
+
+    fireEvent.change(within(dialog).getByRole("combobox", { name: "Share with" }), {
+      target: { value: "team" },
+    });
+    const team = within(dialog).getByRole("combobox", { name: "Team" });
+    await within(team).findByRole("option", { name: "Night shift" });
+    fireEvent.change(team, { target: { value: "7e3c2a1b-0000-4000-8000-000000000001" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Add" }));
+    expect(within(dialog).getByText("Night shift")).toBeInTheDocument();
+
+    fireEvent.click(within(dialog).getByRole("radio", { name: /Only the people/ }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(shared).toHaveLength(1));
+    expect(shared[0]).toEqual({
+      sharing: "private",
+      shares: [
+        { kind: "group", value: "NOC", can_edit: true },
+        { kind: "team", value: "7e3c2a1b-0000-4000-8000-000000000001", can_edit: false },
+      ],
+    });
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(screen.getByText(/Shared/)).toBeInTheDocument();
+  });
+
+  it("hides share and delete from someone who can only edit", async () => {
+    window.location.hash = `#/dashboard/boards/${ID}`;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string, init?: RequestInit) =>
+        Promise.resolve(
+          url.endsWith(ID) && (init?.method ?? "GET") === "GET"
+            ? new Response(JSON.stringify({ ...board, can_share: false }), { status: 200 })
+            : respond(url, init),
+        ),
+      ),
+    );
+    renderBoards();
+    expect(await screen.findByRole("button", { name: "Edit" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Share" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Delete" })).not.toBeInTheDocument();
   });
 
   it("shows a missing dashboard as not found", async () => {

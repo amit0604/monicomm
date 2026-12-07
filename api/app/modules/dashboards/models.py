@@ -87,6 +87,54 @@ class DashboardIn(BaseModel):
 
 class DashboardUpdate(DashboardIn):
     version: int = Field(ge=1)  # the version this edit started from
+    sharing: Sharing | None = None  # None = keep. Changing it needs the right to share.
+
+
+ShareKind = Literal["user", "group", "team"]
+MAX_SHARES = 50
+MAX_MEMBERS = 500
+Value = Annotated[str, Field(min_length=1, max_length=300)]
+
+
+class ShareIn(BaseModel):
+    """A person (user name), an AD / SSO group (name or full DN) or a team (its id)."""
+
+    model_config = ConfigDict(extra="forbid")
+    kind: ShareKind
+    value: Value
+    can_edit: bool = False
+
+
+class Share(ShareIn):
+    label: str  # what to show: the team's name, else the value
+
+
+class SharesIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    sharing: Sharing
+    shares: list[ShareIn] = Field(default=[], max_length=MAX_SHARES)
+
+
+class Member(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    kind: Literal["user", "group"]
+    value: Value
+
+
+class TeamIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: Annotated[str, Field(min_length=1, max_length=80)]
+    description: Short = ""
+    members: list[Member] = Field(default=[], max_length=MAX_MEMBERS)
+
+
+class Team(TeamIn):
+    id: str
+
+
+class TeamName(BaseModel):
+    id: str
+    name: str
 
 
 class Summary(BaseModel):
@@ -100,10 +148,13 @@ class Summary(BaseModel):
     updated_by: str
     starred: bool
     can_edit: bool
+    can_share: bool = False  # owner or admin: may change who sees it
+    shared: bool = False  # shared with any person, group or team
 
 
 class Dashboard(Summary):
     spec: Spec
+    shares: list[Share] = []  # only for those who can share
 
 
 class DashboardList(BaseModel):

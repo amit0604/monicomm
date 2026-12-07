@@ -3,11 +3,13 @@ from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
 from app import db
+from app.core import auth
 from app.core.config import get_settings
 from app.main import app
+from app.modules.admin.router import require_admin
 from app.modules.dashboards import router as dashboards
 from app.modules.dashboards.models import Panel, Spec
-from app.modules.dashboards.store import Actor
+from app.modules.dashboards.store import Actor, group_keys
 from tests.dbtest import URL, needs_db, reset
 
 BASE = "/api/v1/dashboards"
@@ -103,8 +105,8 @@ def database():
 class As:
     """A client acting as one user (login itself is tested in tests/test_auth.py)."""
 
-    def __init__(self, name, role):
-        self.actor = Actor(name, role)
+    def __init__(self, name, role, groups=()):
+        self.actor = Actor(name, role, group_keys(groups))
         self.client = TestClient(app)
 
     def __getattr__(self, method):
@@ -161,7 +163,7 @@ def test_private_shared_and_roles(database):
 
     assert viewer.get().json()["can_create"] is False
     assert viewer.post(json={"title": "No"}).status_code == 403
-    edit = {"title": "Changed", "sharing": "everyone", "version": shared["version"]}
+    edit = {"title": "Changed", "version": shared["version"]}
     assert other.put(f"/{shared['id']}", json=edit).status_code == 403
     assert other.delete(f"/{shared['id']}").status_code == 403
     assert admin.put(f"/{shared['id']}", json=edit).status_code == 200
@@ -183,3 +185,121 @@ def test_login_off_acts_as_local_admin(database):
     client = TestClient(app)
     res = client.post(BASE, json={"title": "Dev"})
     assert res.status_code == 201 and res.json()["owner"] == "local"
+
+
+def test_group_keys_match_full_names_and_short_names():
+    keys = group_keys(["CN=NOC Team,OU=Groups,DC=corp,DC=example", "/it/Helpdesk", " ", "plain"])
+    assert keys == {
+        "cn=noc team,ou=groups,dc=corp,dc=example",
+        "noc team",
+        "/it/helpdesk",
+        "helpdesk",
+        "plain",
+    }
+
+
+def admin_teams(method, path="", **kw):
+    app.dependency_overrides[require_admin] = lambda: auth.User(name="ada", role="admin")
+    try:
+        return getattr(TestClient(app), method)("/api/v1/admin/teams" + path, **kw)
+    finally:
+        app.dependency_overrides.pop(require_admin, None)
+
+
+@needs_db
+def test_sharing_with_people_groups_and_teams(database):
+    owner = As("olga", "technician")
+    noc = As("nadav", "technician", ["CN=NOC,OU=Groups,DC=corp,DC=example"])
+    helper = As("hila", "technician", ["/it/helpdesk"])
+    member = As("moshe", "technician")
+    viewer = As("vera", "viewer", ["CN=NOC,OU=Groups,DC=corp,DC=example"])
+    stranger = As("sam", "technician", ["CN=Sales,OU=Groups,DC=corp,DC=example"])
+    board = owner.post(json={"title": "Core links"}).json()
+    path = f"/{board['id']}"
+    assert board["can_share"] is True and board["shares"] == []
+
+    team = admin_teams(
+        "post",
+        json={
+            "name": "Night shift",
+            "members": [{"kind": "user", "value": "Moshe"}, {"kind": "group", "value": "helpdesk"}],
+        },
+    )
+    assert team.status_code == 201, team.text
+    team_id = team.json()["id"]
+    assert team.json()["members"] == [
+        {"kind": "group", "value": "helpdesk"},
+        {"kind": "user", "value": "moshe"},
+    ]
+
+    shares = [
+        {"kind": "group", "value": "NOC", "can_edit": True},
+        {"kind": "team", "value": team_id.upper()},
+        {"kind": "user", "value": "Sam"},
+    ]
+    res = owner.put(path + "/shares", json={"sharing": "private", "shares": shares})
+    assert res.status_code == 200, res.text
+    assert res.json()["version"] == board["version"]  # who sees it isn't a content change
+    assert {(s["kind"], s["label"], s["can_edit"]) for s in res.json()["shares"]} == {
+        ("group", "noc", True),
+        ("team", "Night shift", False),
+        ("user", "sam", False),
+    }
+
+    def sees(who):
+        return board["id"] in {d["id"] for d in who.get().json()["items"]}
+
+    assert all(sees(w) for w in (noc, helper, member, viewer, stranger))
+    assert [d["shared"] for d in viewer.get().json()["items"] if d["id"] == board["id"]] == [True]
+    assert noc.get(path).json()["can_edit"] is True
+    assert noc.get(path).json()["can_share"] is False and noc.get(path).json()["shares"] == []
+    assert member.get(path).json()["can_edit"] is False
+    assert viewer.get(path).json()["can_edit"] is False  # viewers never edit, whatever the share
+
+    # an editor saves content, but can't change who sees it, share it, or delete it
+    save = {"title": "Core links v2", "version": board["version"]}
+    assert noc.put(path, json=save).status_code == 200
+    assert noc.put(path, json=save | {"version": 2, "sharing": "everyone"}).status_code == 403
+    assert noc.put(path + "/shares", json={"sharing": "everyone"}).status_code == 403
+    assert noc.delete(path).status_code == 403
+    assert member.put(path, json=save | {"version": 2}).status_code == 403
+
+    # leaving a team, or removing it, takes the access away
+    admin_teams("put", f"/{team_id}", json={"name": "Night shift", "members": []})
+    assert not sees(member) and not sees(helper)
+    assert admin_teams("delete", f"/{team_id}").status_code == 204
+    assert [s["kind"] for s in owner.get(path).json()["shares"]] == ["group", "user"]
+
+    # a full DN or path matches only that exact group
+    owner.put(
+        path + "/shares",
+        json={"sharing": "private", "shares": [{"kind": "group", "value": "CN=NOC,OU=Other"}]},
+    )
+    assert not sees(noc) and not sees(stranger)
+    bad = {"sharing": "private", "shares": [{"kind": "team", "value": "nope"}]}
+    assert owner.put(path + "/shares", json=bad).status_code == 422
+    missing = {"kind": "team", "value": "00000000-0000-0000-0000-000000000000"}
+    assert owner.put(path + "/shares", json=bad | {"shares": [missing]}).status_code == 422
+
+
+@needs_db
+def test_teams_are_admin_only_with_unique_names(database):
+    assert TestClient(app).get("/api/v1/admin/teams").status_code == 403  # login off
+    first = admin_teams("post", json={"name": "NOC"})
+    assert first.status_code == 201
+    assert admin_teams("post", json={"name": " noc "}).status_code == 409
+    second = admin_teams("post", json={"name": "Field"}).json()
+    renamed = admin_teams("put", f"/{second['id']}", json={"name": "NOC"})
+    assert renamed.status_code == 409
+    assert (
+        admin_teams("put", "/00000000-0000-0000-0000-000000000000", json={"name": "x"}).status_code
+        == 404
+    )
+    assert admin_teams("delete", "/not-a-uuid").status_code == 404
+    assert [t["name"] for t in admin_teams("get").json()] == ["Field", "NOC"]
+
+    names = As("tina", "technician").get("/teams")
+    assert names.status_code == 200 and [t["name"] for t in names.json()] == ["Field", "NOC"]
+    assert As("vic", "viewer").get("/teams").status_code == 403
+    for t in admin_teams("get").json():
+        admin_teams("delete", f"/{t['id']}")

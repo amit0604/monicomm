@@ -3,6 +3,7 @@
 Phase 1: the catalog of what a panel can show and the read-only history query. Device filters
 (ids, sites, vendors, types) are resolved to device IPs through the Dashboard's data source.
 Phase 2: saved dashboards (list, open, create, save with a version check, delete, star).
+Phase 3: sharing with people, AD / SSO groups and teams; the admin's teams (/api/v1/admin/teams).
 """
 
 import logging
@@ -20,11 +21,21 @@ from app.core.config import get_settings
 from app.history import demo
 from app.history import query as hq
 from app.history.catalog import METRICS
+from app.modules.admin.router import AdminDep
 from app.modules.dashboard import service
 from app.modules.dashboard.models import Device
 
 from . import store
-from .models import Dashboard, DashboardIn, DashboardList, DashboardUpdate
+from .models import (
+    Dashboard,
+    DashboardIn,
+    DashboardList,
+    DashboardUpdate,
+    SharesIn,
+    Team,
+    TeamIn,
+    TeamName,
+)
 
 log = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/v1/dashboards", tags=["dashboards"])
@@ -114,7 +125,7 @@ def actor(request: Request) -> store.Actor:
     user = auth.session_user(request)
     if user is None:
         raise HTTPException(401, "unauthenticated")
-    return store.Actor(user.name, user.role)
+    return store.Actor(user.name, user.role, store.group_keys(user.groups))
 
 
 ActorDep = Annotated[store.Actor, Depends(actor)]
@@ -129,6 +140,10 @@ def connection() -> Iterator:
         raise HTTPException(404, "not_found") from None
     except store.Forbidden as exc:
         raise HTTPException(403, str(exc)) from None
+    except store.Invalid as exc:
+        raise HTTPException(422, str(exc)) from None
+    except store.NameTaken:
+        raise HTTPException(409, "name_taken") from None
     except store.Conflict as exc:
         raise HTTPException(
             409, {"code": "version_conflict", "version": exc.version, "updated_by": exc.updated_by}
@@ -147,6 +162,15 @@ def list_dashboards(me: ActorDep) -> DashboardList:
 def create_dashboard(body: DashboardIn, me: ActorDep) -> Dashboard:
     with connection() as conn:
         return store.create(conn, me, body)
+
+
+@router.get("/teams")
+def list_team_names(me: ActorDep) -> list[TeamName]:
+    """Team names, for the share dialog. Who is in a team is for admins only."""
+    if not me.can_create:
+        raise HTTPException(403, "viewers can't share dashboards")
+    with connection() as conn:
+        return store.team_names(conn)
 
 
 @router.get("/{dashboard_id}")
@@ -179,4 +203,41 @@ def star_dashboard(dashboard_id: DashboardId, me: ActorDep) -> Response:
 def unstar_dashboard(dashboard_id: DashboardId, me: ActorDep) -> Response:
     with connection() as conn:
         store.star(conn, me, dashboard_id, False)
+    return Response(status_code=204)
+
+
+@router.put("/{dashboard_id}/shares")
+def share_dashboard(dashboard_id: DashboardId, body: SharesIn, me: ActorDep) -> Dashboard:
+    with connection() as conn:
+        return store.set_shares(conn, me, dashboard_id, body)
+
+
+# --- Teams: admins only, and only with login on (a team means nothing without it) ---
+
+admin_router = APIRouter(prefix="/api/v1/admin/teams", tags=["admin"])
+TeamId = Annotated[str, Path(max_length=36)]
+
+
+@admin_router.get("")
+def list_teams(_: AdminDep) -> list[Team]:
+    with connection() as conn:
+        return store.teams(conn)
+
+
+@admin_router.post("", status_code=201)
+def create_team(body: TeamIn, _: AdminDep) -> Team:
+    with connection() as conn:
+        return store.create_team(conn, body)
+
+
+@admin_router.put("/{team_id}")
+def save_team(team_id: TeamId, body: TeamIn, _: AdminDep) -> Team:
+    with connection() as conn:
+        return store.update_team(conn, team_id, body)
+
+
+@admin_router.delete("/{team_id}", status_code=204)
+def delete_team(team_id: TeamId, _: AdminDep) -> Response:
+    with connection() as conn:
+        store.delete_team(conn, team_id)
     return Response(status_code=204)

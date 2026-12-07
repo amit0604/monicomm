@@ -11,14 +11,14 @@ import hashlib
 import secrets
 import threading
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from urllib.parse import urlencode
 
 import httpx
 import jwt
 
 from app.core.airgap import check_url
-from app.core.auth_settings import SsoSettings, role_for
+from app.core.auth_settings import SsoSettings, kept, role_for
 from app.core.config import get_settings
 
 TIMEOUT_S = 10
@@ -51,6 +51,7 @@ class SsoUser:
     display_name: str | None
     email: str | None
     role: str | None  # None only with roles_from_ldap: the directory decides
+    groups: list[str] = field(default_factory=list)  # the groups claim, for dashboard sharing
 
 
 def _schemes() -> set[str]:
@@ -196,9 +197,8 @@ def finish(cfg: SsoSettings, code: str, state: str, redirect_uri: str) -> SsoUse
     )
     groups = claims.get(cfg.groups_claim) if cfg.groups_claim else None
     groups = groups if isinstance(groups, list) else [groups] if isinstance(groups, str) else []
-    role = role_for(
-        [str(g) for g in groups], cfg.admin_group, cfg.technician_group, cfg.default_role
-    )
+    groups = [str(g) for g in groups]
+    role = role_for(groups, cfg.admin_group, cfg.technician_group, cfg.default_role)
     if role is None and not cfg.roles_from_ldap:
         raise NotAllowed(name)
     return SsoUser(
@@ -206,6 +206,7 @@ def finish(cfg: SsoSettings, code: str, state: str, redirect_uri: str) -> SsoUse
         display_name=_text(claims.get("name")),
         email=_text(claims.get("email")),
         role=role,
+        groups=kept(groups),
     )
 
 

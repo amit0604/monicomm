@@ -141,6 +141,15 @@ def reset(section: Section) -> None:
             _write(settings, data)
 
 
+MAX_GROUPS = 200  # kept on the session; a user in more is matched on the first 200
+MAX_GROUP = 300
+
+
+def kept(groups: list[str]) -> list[str]:
+    """The groups a session keeps, for dashboard sharing. Roles are decided on all of them."""
+    return [g[:MAX_GROUP] for g in groups[:MAX_GROUPS]]
+
+
 def role_for(
     groups: list[str], admin_group: str, technician_group: str, default_role: DefaultRole
 ) -> Literal["admin", "technician", "viewer"] | None:

@@ -8,14 +8,14 @@
 """
 
 import ssl
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from ldap3 import BASE, NONE, SUBTREE, SYNC, Connection, Server, Tls
 from ldap3.core.exceptions import LDAPException, LDAPSocketOpenError, LDAPStartTLSError
 from ldap3.utils.conv import escape_filter_chars
 
 from app.core.airgap import check_url
-from app.core.auth_settings import LdapSettings, role_for
+from app.core.auth_settings import LdapSettings, kept, role_for
 
 TIMEOUT_S = 10
 ATTRIBUTES = ["displayName", "cn", "mail", "memberOf"]
@@ -40,6 +40,7 @@ class DirectoryUser:
     display_name: str | None
     email: str | None
     role: str
+    groups: list[str] = field(default_factory=list)  # memberOf DNs, for dashboard sharing
 
 
 def _make_server(cfg: LdapSettings) -> Server:
@@ -94,6 +95,11 @@ def _first(entry: dict, name: str) -> str | None:
     return str(value) if value else None
 
 
+def _groups(attrs: dict) -> list[str]:
+    groups = attrs.get("memberOf") or []
+    return [str(g) for g in (groups if isinstance(groups, list) else [groups])]
+
+
 def _find(cfg: LdapSettings, server: Server, username: str) -> tuple[str, dict] | None:
     service = _bind(cfg, server, cfg.bind_dn or None, cfg.bind_password or None)
     try:
@@ -125,13 +131,8 @@ def authenticate(cfg: LdapSettings, username: str, password: str) -> DirectoryUs
         if e.code == "bind_failed":
             return None
         raise
-    groups = attrs.get("memberOf") or []
-    role = role_for(
-        groups if isinstance(groups, list) else [groups],
-        cfg.admin_group,
-        cfg.technician_group,
-        cfg.default_role,
-    )
+    groups = _groups(attrs)
+    role = role_for(groups, cfg.admin_group, cfg.technician_group, cfg.default_role)
     if role is None:
         raise NotAllowed(username)
     return DirectoryUser(
@@ -139,6 +140,7 @@ def authenticate(cfg: LdapSettings, username: str, password: str) -> DirectoryUs
         display_name=_first(attrs, "displayName") or _first(attrs, "cn"),
         email=_first(attrs, "mail"),
         role=role,
+        groups=kept(groups),
     )
 
 
@@ -152,13 +154,8 @@ def lookup(cfg: LdapSettings, username: str) -> DirectoryUser | None:
     if found is None:
         return None
     _, attrs = found
-    groups = attrs.get("memberOf") or []
-    role = role_for(
-        groups if isinstance(groups, list) else [groups],
-        cfg.admin_group,
-        cfg.technician_group,
-        cfg.default_role,
-    )
+    groups = _groups(attrs)
+    role = role_for(groups, cfg.admin_group, cfg.technician_group, cfg.default_role)
     if role is None:
         raise NotAllowed(username)
     return DirectoryUser(
@@ -166,6 +163,7 @@ def lookup(cfg: LdapSettings, username: str) -> DirectoryUser | None:
         display_name=_first(attrs, "displayName") or _first(attrs, "cn"),
         email=_first(attrs, "mail"),
         role=role,
+        groups=kept(groups),
     )
 
 
