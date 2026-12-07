@@ -172,7 +172,7 @@ On **Admin > MCP**:
 | Incident Investigator | Built: live incident analyzer, with predicted and recommended rerouting | `api/app/modules/investigator/`, `web/src/features/investigator/` |
 | Mapper | Built: demo or live LLDP links | `api/app/modules/mapper/`, `web/src/features/mapper/` |
 | Catchup (PCAP) | Built | `api/app/modules/pcap/`, `web/src/features/pcap/` |
-| Team dashboards | Built (phases 1 and 2): metric history in TimescaleDB, a read-only query API, and the Dashboard > Dashboards tab where users build, save and share (private or everyone) dashboards; AD-group and team sharing come next (`plans/team-dashboards/plan.md`) | `api/app/history/`, `api/app/db/`, `api/app/modules/dashboards/`, `web/src/features/dashboard/boards/` |
+| Team dashboards | Built (phases 1 to 3a): metric history in TimescaleDB, a read-only query API, and the Dashboard > Dashboards tab where users build, save and share dashboards with everyone, people, AD / SSO groups or teams (Admin > Teams); variables, templates, import/export and kiosk come next (`plans/team-dashboards/plan.md`) | `api/app/history/`, `api/app/db/`, `api/app/modules/dashboards/`, `web/src/features/dashboard/boards/` |
 | Login and Admin (platform) | Built: local users, LDAP/AD, SSO; data sources and providers; MCP; AI connection | `api/app/core/`, `api/app/modules/admin/`, `web/src/features/{auth,admin}/` |
 
 The collectors (syslog and SNMP servers) are separate deployments in `collector/`, each with its own README.

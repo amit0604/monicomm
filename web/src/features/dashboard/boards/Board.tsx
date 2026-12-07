@@ -7,7 +7,18 @@ import ReactGridLayout, {
 import "react-grid-layout/css/styles.css";
 import "react-resizable/css/styles.css";
 import { toast } from "sonner";
-import { ArrowLeft, Copy, Pencil, Plus, RotateCw, Save, Star, Trash2, X } from "lucide-react";
+import {
+  ArrowLeft,
+  Copy,
+  Pencil,
+  Plus,
+  RotateCw,
+  Save,
+  Share2,
+  Star,
+  Trash2,
+  X,
+} from "lucide-react";
 import { ApiError } from "../../../lib/api";
 import { Button, EmptyState, ErrorState, Skeleton } from "../../../components/ui";
 import { useText } from "../text";
@@ -19,12 +30,13 @@ import {
   type Catalog,
   type Panel,
   type RefreshS,
-  type Sharing,
   type Spec,
   type TimeRange,
 } from "./api";
 import { PanelEditor, retype } from "./Editor";
 import { PanelFrame, useDevices, type BoardContext } from "./Panels";
+import { sharingKey } from "./format";
+import { ShareDialog } from "./Share";
 
 const ROW_PX = 40;
 const newId = () => Math.random().toString(36).slice(2, 10);
@@ -32,14 +44,12 @@ const newId = () => Math.random().toString(36).slice(2, 10);
 interface Draft {
   title: string;
   description: string;
-  sharing: Sharing;
   spec: Spec;
 }
 
 const draftOf = (b: BoardData): Draft => ({
   title: b.title,
   description: b.description,
-  sharing: b.sharing,
   spec: structuredClone(b.spec),
 });
 
@@ -103,6 +113,7 @@ export function Board(props: {
   const [tick, setTick] = useState(0);
   const [busy, setBusy] = useState(false);
   const [conflict, setConflict] = useState<Conflict | null>(null);
+  const [sharing, setSharing] = useState(false);
   const devices = useDevices();
 
   const load = useCallback(() => {
@@ -183,6 +194,7 @@ export function Board(props: {
       if (asCopy) {
         const copy = await boardsApi.create({
           ...body,
+          sharing: "private",
           title: `${body.title} ${t("b_copy_suffix")}`,
         });
         setDraft(null);
@@ -386,22 +398,28 @@ export function Board(props: {
                   {t("b_duplicate")}
                 </Button>
               )}
+              {board.can_share && (
+                <Button onClick={() => setSharing(true)}>
+                  <Share2 size={16} aria-hidden="true" />
+                  {t("b_share")}
+                </Button>
+              )}
               {board.can_edit && (
-                <>
-                  <Button onClick={() => setDraft(draftOf(board))}>
-                    <Pencil size={16} aria-hidden="true" />
-                    {t("b_edit")}
-                  </Button>
-                  <Button
-                    variant="danger"
-                    iconOnly
-                    aria-label={t("b_delete")}
-                    title={t("b_delete")}
-                    onClick={() => void remove()}
-                  >
-                    <Trash2 size={16} aria-hidden="true" />
-                  </Button>
-                </>
+                <Button onClick={() => setDraft(draftOf(board))}>
+                  <Pencil size={16} aria-hidden="true" />
+                  {t("b_edit")}
+                </Button>
+              )}
+              {board.can_share && (
+                <Button
+                  variant="danger"
+                  iconOnly
+                  aria-label={t("b_delete")}
+                  title={t("b_delete")}
+                  onClick={() => void remove()}
+                >
+                  <Trash2 size={16} aria-hidden="true" />
+                </Button>
               )}
             </>
           )}
@@ -419,26 +437,25 @@ export function Board(props: {
               onChange={(e) => setDraft({ ...draft, description: e.target.value })}
             />
           </label>
-          <label className="field">
-            <span>{t("b_sharing")}</span>
-            <select
-              className="dash-field"
-              value={draft.sharing}
-              onChange={(e) => setDraft({ ...draft, sharing: e.target.value as Sharing })}
-            >
-              <option value="private">{t("b_sharing_private")}</option>
-              <option value="everyone">{t("b_sharing_everyone")}</option>
-            </select>
-          </label>
           <p className="muted board__hint">{t("b_edit_hint")}</p>
         </div>
       ) : (
         <p className="muted board__meta">
           {board.description && <span>{board.description} · </span>}
-          {t("b_owner")} <bdi>{board.owner}</bdi> ·{" "}
-          {t(board.sharing === "everyone" ? "b_sharing_everyone" : "b_sharing_private")} ·{" "}
-          {t("b_updated")} {relative(board.updated_at)}
+          {t("b_owner")} <bdi>{board.owner}</bdi> · {t(sharingKey(board))} · {t("b_updated")}{" "}
+          {relative(board.updated_at)}
         </p>
+      )}
+
+      {sharing && (
+        <ShareDialog
+          board={board}
+          onClose={() => setSharing(false)}
+          onSaved={(saved) => {
+            setBoard(saved);
+            setSharing(false);
+          }}
+        />
       )}
 
       {conflict && (

@@ -13,6 +13,7 @@ import {
 import { useText } from "../text";
 import { boardsApi, emptySpec, type BoardList, type BoardSummary } from "./api";
 import { Board } from "./Board";
+import { sharingKey } from "./format";
 import "./boards.css";
 
 type Show = "all" | "starred" | "mine";
@@ -214,10 +215,8 @@ export default function Boards({ onDevice }: { onDevice: (id: string) => void })
                       </td>
                       <td>
                         <StatusPill
-                          status={b.sharing === "everyone" ? "info" : "neutral"}
-                          label={t(
-                            b.sharing === "everyone" ? "b_sharing_everyone" : "b_sharing_private",
-                          )}
+                          status={b.sharing === "everyone" || b.shared ? "info" : "neutral"}
+                          label={t(sharingKey(b))}
                         />
                       </td>
                       <td className="nowrap">{relative(b.updated_at)}</td>

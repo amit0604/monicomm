@@ -171,3 +171,8 @@
   font-size: var(--text-sm);
   line-height: var(--leading-sm);
 }
+
+.teams__legend {
+  padding: 0;
+  font-weight: 600;
+}

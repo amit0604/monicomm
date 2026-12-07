@@ -38,6 +38,8 @@ type ErrorCode =
   | "relay_in_use"
   | "unknown_collector"
   | "unknown_device"
+  | "name_taken"
+  | "database_unavailable"
   | "failed";
 
 const PASSED_ON: ErrorCode[] = [
@@ -55,6 +57,8 @@ const PASSED_ON: ErrorCode[] = [
   "relay_in_use",
   "unknown_collector",
   "unknown_device",
+  "name_taken",
+  "database_unavailable",
 ];
 
 export class AdminError extends Error {
@@ -268,4 +272,27 @@ export const mcpApi = {
   addToken: (name: string) =>
     call<AccessToken & { token: string }>("POST", `${MCP}/tokens`, { name }),
   removeToken: (id: string) => call<void>("DELETE", `${MCP}/tokens/${encodeURIComponent(id)}`),
+};
+
+// Mirrors api/app/modules/dashboards/router.py: teams, for sharing dashboards.
+export interface TeamMember {
+  kind: "user" | "group";
+  value: string;
+}
+export interface TeamForm {
+  name: string;
+  description: string;
+  members: TeamMember[];
+}
+export interface Team extends TeamForm {
+  id: string;
+}
+
+const TEAMS = `${ADMIN}/teams`;
+const team = (id: string) => `${TEAMS}/${encodeURIComponent(id)}`;
+export const teamsApi = {
+  list: () => call<Team[]>("GET", TEAMS),
+  add: (form: TeamForm) => call<Team>("POST", TEAMS, form),
+  update: (id: string, form: TeamForm) => call<Team>("PUT", team(id), form),
+  remove: (id: string) => call<void>("DELETE", team(id)),
 };

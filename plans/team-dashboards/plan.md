@@ -1,6 +1,6 @@
 # Plan: team dashboards (custom dashboards that users build and share)
 
-Status: phases 1 and 2 **built** (2026-12-07). Phase 3 open. Written 2026-12-07.
+Status: phases 1, 2 and 3a (sharing and teams) **built** (2026-12-07). Phase 3b open. Written 2026-12-07.
 
 ## Overview
 
@@ -136,6 +136,10 @@ The spec has a `schema_version`, so old dashboards can be upgraded when panels c
 
 ## Phase 3: sharing, teams and the rest
 
+> 3a (sharing, teams, groups on the session) built 2026-12-07. Besides groups and teams, a dashboard can be shared with
+> one person by user name. A group share matches the full DN / SSO path, or its short name (CN, last path part).
+> 3b: variables, starter templates, export/import, kiosk, and following the top bar's time picker.
+
 **Who can do what:**
 
 | | Viewer | Technician | Admin |
@@ -188,8 +192,8 @@ for NOC wall screens).
   rule 3).
 - **No free SQL:** the query is built from the catalog, with parameters only.
 - **Limits:** time-outs, a maximum range and series caps, so one panel can't overload the database.
-- **Access check:** sharing is checked on every dashboard read and every query (a query from a dashboard you can't
-  see is refused).
+- **Access check:** sharing is checked on every dashboard read, save, share, star and delete. The query API is not tied
+  to a dashboard: any signed-in user can query catalog metrics, the same device data the Dashboard module already shows.
 - **Air gap:** no remote fonts, maps, tiles or scripts. ECharts and react-grid-layout are bundled from pinned versions.
 - **Exports:** CSV and PNG exports happen in the browser.
 

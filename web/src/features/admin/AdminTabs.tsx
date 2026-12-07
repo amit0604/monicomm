@@ -6,11 +6,13 @@ import { AdminUsers } from "./AdminUsers";
 import { DataSources } from "./DataSources";
 import { LoginMethods } from "./LoginMethods";
 import { McpSettings } from "./McpSettings";
+import { Teams } from "./Teams";
 import "./admin.css";
 
-type Tab = "access" | "sources" | "mcp";
+type Tab = "access" | "teams" | "sources" | "mcp";
 const TABS: { id: Tab; label: MessageKey }[] = [
   { id: "access", label: "admin.tab.access" },
+  { id: "teams", label: "admin.tab.teams" },
   { id: "sources", label: "admin.tab.sources" },
   { id: "mcp", label: "admin.tab.mcp" },
 ];
@@ -25,6 +27,8 @@ function content(tab: Tab): ReactNode {
           <LoginMethods />
         </>
       );
+    case "teams":
+      return <Teams />;
     case "sources":
       return <DataSources />;
     case "mcp":
@@ -32,7 +36,7 @@ function content(tab: Tab): ReactNode {
   }
 }
 
-/** The Admin page: access and AI, data sources, MCP. Keyboard: arrow keys move between tabs. */
+/** The Admin page: access and AI, teams, data sources, MCP. Keyboard: arrow keys move between tabs. */
 export function AdminTabs() {
   const { t } = useI18n();
   const [tab, setTab] = useState<Tab>("access");

@@ -293,7 +293,8 @@
 }
 
 .board-full::backdrop,
-.board-editor::backdrop {
+.board-editor::backdrop,
+.board-share::backdrop {
   background: var(--scrim);
 }
 
@@ -424,4 +425,59 @@
 
 .board-table .link {
   text-align: start;
+}
+
+/* Share dialog: centred, narrower than the panel editor */
+.board-share {
+  width: min(640px, 96vw);
+  max-height: 90vh;
+  padding: 0;
+  color: var(--text);
+  background: var(--glass-fill-strong);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-xl);
+}
+
+.board-share__who {
+  display: grid;
+  gap: var(--space-2);
+  padding: 0;
+  margin: 0;
+  border: 0;
+}
+
+.board-share__who legend {
+  margin-block-end: var(--space-2);
+  font-weight: 600;
+}
+
+.board-share__list {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.board-share__list li {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  min-height: 44px;
+  border-block-end: 1px solid var(--border);
+}
+
+.board-share__name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.board-share__add {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: end;
+}
+
+.board-share__value {
+  flex: 1 1 220px;
 }

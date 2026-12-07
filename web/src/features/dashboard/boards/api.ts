@@ -120,9 +120,25 @@ export interface BoardSummary {
   updated_by: string;
   starred: boolean;
   can_edit: boolean;
+  can_share: boolean; // owner or admin: may change who sees it
+  shared: boolean; // shared with a person, group or team
+}
+export type ShareKind = "user" | "group" | "team";
+export interface ShareInput {
+  kind: ShareKind;
+  value: string; // user name, group name or DN, team id
+  can_edit: boolean;
+}
+export interface Share extends ShareInput {
+  label: string;
+}
+export interface TeamName {
+  id: string;
+  name: string;
 }
 export interface Board extends BoardSummary {
   spec: Spec;
+  shares: Share[]; // only for those who can share
 }
 export interface BoardList {
   can_create: boolean;
@@ -131,7 +147,7 @@ export interface BoardList {
 export interface BoardInput {
   title: string;
   description: string;
-  sharing: Sharing;
+  sharing?: Sharing; // left out on save: who sees it changes only through share()
   spec: Spec;
 }
 
@@ -177,6 +193,12 @@ export const boardsApi = {
   save: (id: string, body: BoardInput & { version: number }) =>
     request<Board>(`${BASE}/${encodeURIComponent(id)}`, { method: "PUT", body: json(body) }),
   remove: (id: string) => request<void>(`${BASE}/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  share: (id: string, sharing: Sharing, shares: ShareInput[]) =>
+    request<Board>(`${BASE}/${encodeURIComponent(id)}/shares`, {
+      method: "PUT",
+      body: json({ sharing, shares }),
+    }),
+  teams: () => request<TeamName[]>(`${BASE}/teams`),
   star: (id: string, on: boolean) =>
     request<void>(`${BASE}/${encodeURIComponent(id)}/star`, { method: on ? "PUT" : "DELETE" }),
   query: (range: TimeRange, queries: PanelQuery[], signal?: AbortSignal) => {
