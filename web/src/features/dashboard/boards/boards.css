@@ -2,10 +2,9 @@
 
 .board {
   display: grid;
-  grid-template-columns: minmax(
-    0,
-    1fr
-  ); /* the grid measures its width: never let content widen it */
+
+  /* the grid measures its own width: never let content widen it */
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--page-gap);
 }
 
