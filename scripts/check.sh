@@ -23,6 +23,7 @@ fi
 step "API: format check";    (cd api && uv run ruff format --check .)
 step "API: lint";            (cd api && uv run ruff check .)
 step "API: tests";           (cd api && uv run pytest)
+step "Provider poller";      (cd collector/provider && uv run --project ../../api ruff format --check .                                && uv run --project ../../api ruff check .                                && uv run --project ../../api python -m pytest -q -p no:cacheprovider)
 if [ "$INSTALL" = 1 ] || [ ! -d web/node_modules ]; then
   step "Web: install";       (cd web && npm ci)
 fi

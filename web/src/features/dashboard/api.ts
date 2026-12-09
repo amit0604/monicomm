@@ -24,6 +24,17 @@ export interface Device {
   ping_loss_pct: number | null;
   last_ping_at: string | null;
   down_since: string | null;
+  // Where the facts come from: Monicomm's SNMP poller and/or a monitoring system (Checkmk).
+  sources?: DataOrigin[];
+  provider_state?: "up" | "down" | "unreachable" | null;
+}
+export type DataOrigin = "snmp" | "checkmk";
+export interface ProviderProblem {
+  source: DataOrigin;
+  object: string;
+  state: "warning" | "critical" | "unknown";
+  since: string | null;
+  output: string;
 }
 export interface NetInterface {
   if_index: string;
@@ -45,6 +56,7 @@ export interface DeviceDetails extends Device {
     temperature_c: number | null;
     uptime_seconds: number | null;
   };
+  provider_problems?: ProviderProblem[];
 }
 export interface NetworkEvent {
   id: string;
@@ -60,10 +72,19 @@ export interface NetworkEvent {
 export interface Alert {
   id: string;
   severity: "info" | "warning" | "critical";
-  code: "device_unreachable" | "interface_down" | "high_temperature" | "high_utilization";
+  code:
+    | "device_unreachable"
+    | "interface_down"
+    | "high_temperature"
+    | "high_utilization"
+    | "provider_problem";
   device_id: string;
   device_name: string | null;
   opened_at: string;
+  // provider_problem only
+  source?: DataOrigin | null;
+  object?: string | null;
+  detail?: string | null;
 }
 export interface Summary {
   source: Source;

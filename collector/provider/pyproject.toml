@@ -1,0 +1,15 @@
+# Test and lint settings only: the service itself uses the Python standard library (see Dockerfile).
+# Run: uv run --project ../../api python -m pytest tests   (scripts/check.sh does this)
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "SIM"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S101", "S105", "S106"]
