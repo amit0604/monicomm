@@ -111,7 +111,7 @@ docker run -d --name "$P-snmp" --network "$NET" \
   -v "$W/pki/snmp-server:/etc/monicomm/certs:ro" \
   -v "$W/trapd-out:/var/log/trapd:ro" \
   -v "$W/snmp-buffer:/var/lib/vector" \
-  "$VECTOR_IMAGE" --config /etc/vector/vector.yaml >/dev/null
+  "$VECTOR_IMAGE" --config /etc/vector/vector.yaml --config /etc/vector/forward.yaml >/dev/null
 docker run -d --name "$P-trapd" --network "container:$P-snmp" \
   -v "$W/secrets/snmp_trap.env:/run/secrets/snmp_trap:ro" \
   -v "$W/trapd-state:/var/lib/net-snmp" \

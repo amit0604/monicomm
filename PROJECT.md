@@ -804,6 +804,7 @@ and a one-line entry in the decision log below.
 
 | Date | Decision | Status |
 |---|---|---|
+| 2026-12-09 | The SNMP collector's poller can also run as a Portainer stack (`deploy/portainer/monicomm-snmp-stack.yml`, made by `make-snmp-stack.sh`, checked in CI), like the syslog one: Telegraf templates and start script embedded as variables, Vector config split into `vector.yaml`, `forward.yaml` (VM) and `local.yaml` (stack: into `monicomm-ingest`). The device list comes from Devices to poll with the collector's token. The poller also accepts SNMPv2c (`SNMP_VERSION=2c`, read-only community) for sites without SNMPv3, and credentials as environment variables when there is no secret file. The trap receiver stays VM-only for now | PROPOSED |
 | 2026-12-09 | The syslog collector can also run as a Portainer stack on the Monicomm host (`deploy/portainer/monicomm-syslog-stack.yml`, made by `make-syslog-stack.sh`, checked in CI). Its Vector config is split: `vector.yaml` (shared), `forward.yaml` (VM: mTLS to ingest) and `local.yaml` (stack: JSON files into the `monicomm-ingest` volume, which the api mounts read-only at `/ingest`). The stack keeps the raw archive (365 days) and deletes ingest files after 14 days. The VM deployment stays the default for sites with many direct senders | PROPOSED |
 | 2026-11-25 | System is air-gapped, fully local, delivered as Docker containers | DECIDED |
 | 2026-11-25 | Six modules: Chat AI, Dashboard, Analyzer, Incident Investigator, Mapper, Catchup (PCAP) | DECIDED |
