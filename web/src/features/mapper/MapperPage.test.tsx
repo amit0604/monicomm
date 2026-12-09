@@ -126,6 +126,22 @@ describe("Mapper page", () => {
     expect(down).toHaveTextContent("A device on this link is offline");
   });
 
+  it("tags links Checkmk reported, and says where they come from", async () => {
+    const links = TOPOLOGY.links.map((l, i) =>
+      i === 0 ? { ...l, origin: "checkmk_lldp" } : i === 2 ? { ...l, origin: "checkmk_parent" } : l,
+    );
+    respond(200, { ...TOPOLOGY, links });
+    renderPage();
+    await screen.findByRole("table");
+    expect(rows()[0]).toHaveTextContent("Checkmk");
+    expect(rows()[1]).not.toHaveTextContent("Checkmk");
+    expect(rows()[2]).toHaveTextContent("Checkmk parent");
+    fireEvent.click(within(rows()[0]).getByRole("button"));
+    expect(
+      await screen.findByText("Reported by Checkmk: LLDP neighbors in its HW/SW inventory."),
+    ).toBeInTheDocument();
+  });
+
   it("filters by link type and by status", async () => {
     respond(200, TOPOLOGY);
     renderPage();

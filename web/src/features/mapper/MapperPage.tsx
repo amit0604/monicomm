@@ -1,7 +1,7 @@
 import { FlaskConical, TriangleAlert, X } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
 import type { MessageKey } from "../../i18n/en";
-import { Button, ErrorState, Panel, Skeleton, StatusPill } from "../../components/ui";
+import { Button, ErrorState, Panel, Skeleton, StatusPill, Tag } from "../../components/ui";
 import type { LinkStatus, MapLink, MapNode, Medium, Topology } from "./api";
 import { LINK_STATUSES, MEDIUMS, useTopology } from "./api";
 import {
@@ -270,7 +270,15 @@ function LinkTable(props: {
                 <td>
                   <LinkStatusPill link={l} />
                 </td>
-                <td className="mapper__muted">{l.reason ? t(`r_${l.reason}`) : ""}</td>
+                <td className="mapper__muted">
+                  {l.reason ? t(`r_${l.reason}`) : ""}
+                  {l.origin && l.origin !== "snmp" && (
+                    <>
+                      {" "}
+                      <Tag muted>{t(`o_${l.origin}`)}</Tag>
+                    </>
+                  )}
+                </td>
               </tr>
             );
           })}
@@ -355,6 +363,9 @@ function Details(props: {
       <Panel className="mapper__details" title={t("details")} actions={close}>
         <LinkStatusPill link={link} />
         {link.reason && <p className="mapper__muted">{t(`r_${link.reason}`)}</p>}
+        {link.origin && link.origin !== "snmp" && (
+          <p className="mapper__muted">{t(`od_${link.origin}`)}</p>
+        )}
         <ul className="mapper__ends">
           {ends.map(({ node: n, port }) => (
             <li key={`${n?.id}:${port}`}>

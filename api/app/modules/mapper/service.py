@@ -130,4 +130,5 @@ def _link(
         speed_mbps=record.speed_mbps,
         status=status,
         reason=reason,
+        origin=record.origin,
     )

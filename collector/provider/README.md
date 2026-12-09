@@ -21,6 +21,14 @@ Checkmk REST API ──GET only──► provider (this) ──► <ingest>/<day
   and every service that is **not OK** (warning, critical, unknown), with the check's text (at most 1,000
   characters). A problem that clears in Checkmk is gone from Monicomm one poll later. After each poll, one
   `monicomm.provider_health.v1` line says whether it worked.
+- **Links** (`monicomm.link.v1`): each host's Checkmk parents (a link without ports), and the LLDP / CDP neighbor
+  rows in Checkmk's HW/SW inventory (port to port). The inventory is read every 15 minutes through
+  `/<site>/check_mk/host_inv_api.py` (GET, 20 hosts per request); its rows are found by node name (any node whose
+  path says `lldp` or `cdp`, such as `networking > lldp_cache > neighbours`), since the exact node differs per
+  Checkmk version and inventory plugin. If the inventory can't be read, parents still go out and the health line's
+  `inventory_error` says why. `CHECKMK_INVENTORY=false` turns it off. In Monicomm, the Mapper and Analyzer draw
+  these links; Monicomm's own LLDP poll wins when both describe the same two devices, and the inventory wins over
+  parents.
 - **Device identity.** A Checkmk host and an SNMP-polled device with the same IP are one device on the Dashboard;
   each source's view is kept next to the other's, never merged. A host Monicomm doesn't poll appears as a device of
   its own, with Checkmk's host state as its reachability.
@@ -46,7 +54,9 @@ Plain Compose: `cp .env.example .env`, fill it in, `docker compose up -d --build
    only read (copy "Guest user", or a role without "Write access to all hosts and folders").
 2. The user must see the hosts it should report: contact groups, or the role's "See all host and services" read
    permission.
-3. Test from the Docker host: `curl -H "Authorization: Bearer monicomm-ro <secret>"
+3. For port-to-port links: the HW/SW inventory must run on the switches (the "Do hardware/software inventory"
+   rule, plus SNMP LLDP/CDP inventory) and the user must be allowed to see it.
+4. Test from the Docker host: `curl -H "Authorization: Bearer monicomm-ro <secret>"
    https://<checkmk>/<site>/check_mk/api/1.0/version`.
 
 ## Develop
@@ -55,6 +65,3 @@ Plain Compose: `cp .env.example .env`, fill it in, `docker compose up -d --build
 cd collector/provider
 uv run --project ../../api python -m pytest      # recorded Checkmk answers in tests/fixtures, no live Checkmk
 ```
-
-Not here yet: links (`link.v1`) from Checkmk parents and from the LLDP neighbors in Checkmk's HW/SW inventory, for
-the Mapper and Analyzer (plan, phase 3 step 2).

@@ -16,6 +16,7 @@
 #   CHECKMK_USER              an automation user in a role without write permissions
 #   CHECKMK_SECRET            its automation secret (kept in Portainer, never sent to Monicomm)
 #   CHECKMK_VERIFY_TLS=true   false only for a lab with a self-signed certificate
+#   CHECKMK_INVENTORY=true    links from the LLDP / CDP neighbors in Checkmk's HW/SW inventory; false = parents only
 #   COLLECTOR_ID=moni-provider-01, POLL_SECONDS=60, INGEST_KEEP_DAYS=14, MONICOMM_INGEST_VOLUME=monicomm-ingest
 name: monicomm-provider
 
@@ -32,6 +33,7 @@ services:
       CHECKMK_USER: ${CHECKMK_USER:?set CHECKMK_USER}
       CHECKMK_SECRET: ${CHECKMK_SECRET:?set CHECKMK_SECRET}
       CHECKMK_VERIFY_TLS: ${CHECKMK_VERIFY_TLS:-true}
+      CHECKMK_INVENTORY: ${CHECKMK_INVENTORY:-true}
       POLL_SECONDS: ${POLL_SECONDS:-60}
       INGEST_DIR: /ingest
       INGEST_KEEP_DAYS: ${INGEST_KEEP_DAYS:-14}

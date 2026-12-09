@@ -36,6 +36,22 @@ class StateRecord:
     parents: tuple[str, ...] = field(default=())  # host records only: the provider's parent hosts
 
 
+@dataclass(frozen=True)
+class LinkRecord:
+    """A link a provider knows about, from one host's side.
+
+    method "lldp" / "cdp": a neighbor row from the provider's inventory, with ports.
+    method "parent": the provider's parent host (Checkmk parents), no ports: a coarse link."""
+
+    host: str
+    address: str
+    method: Literal["lldp", "cdp", "parent"]
+    neighbor_name: str
+    neighbor_address: str = ""
+    local_port: str = ""
+    neighbor_port: str = ""
+
+
 class ProviderAdapter(Protocol):
     type: str
     supplies: frozenset[Supply]
@@ -43,3 +59,5 @@ class ProviderAdapter(Protocol):
     def check(self) -> Health: ...
 
     def states(self) -> list[StateRecord]: ...
+
+    def links(self) -> list[LinkRecord]: ...

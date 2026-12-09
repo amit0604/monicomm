@@ -816,6 +816,13 @@ export const he: Partial<Messages> = {
   "map.r_high_utilization": "פורט בקישור הזה בניצולת מעל סף האזהרה",
   "map.r_errors": "פורט בקישור הזה מדווח על שגיאות ממשק",
   "map.r_no_port_data": "אין נתוני פורט באף צד כדי לאשר את הקישור",
+  "map.o_checkmk_lldp": "Checkmk",
+  "map.o_checkmk_cdp": "Checkmk",
+  "map.o_checkmk_parent": "הורה ב-Checkmk",
+  "map.od_checkmk_lldp": "דווח על ידי Checkmk: שכני LLDP במלאי החומרה והתוכנה שלו.",
+  "map.od_checkmk_cdp": "דווח על ידי Checkmk: שכני CDP במלאי החומרה והתוכנה שלו.",
+  "map.od_checkmk_parent":
+    "דווח על ידי Checkmk כמארח הורה. Checkmk לא מציין פורטים, ולכן מצב הקישור לא ידוע.",
   "map.r_reported": "לפי דיווח הבקר של הקישור (אין פורט SNMP באף צד)",
   "map.legend": "מקרא",
   "map.lineStyle": "סגנון הקו מציין את המצב",

@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from app.core import inventory
-from app.core.snmp_names import octet_rate
+from app.core.snmp_names import ifkey, octet_rate
 
 FILE = "snmp_metric.jsonl"
 READ_BUDGET = 4 * 1024 * 1024  # bytes read per refresh across today's and yesterday's file
@@ -57,6 +57,9 @@ class Neighbor:
     port_id: str
     port_desc: str
     sys_name: str
+    # Who reported it: "snmp" (Monicomm's poller), or a provider: "checkmk_lldp", "checkmk_cdp",
+    # "checkmk_parent" (Checkmk's parent host: a link without ports)
+    origin: str = "snmp"
 
 
 @dataclass
@@ -391,22 +394,39 @@ def with_providers(devices: list[LiveDevice], hosts: "dict[str, HostState]") -> 
     by_ip = {d.ip: d for d in devices}
     out = list(devices)
     for ip, h in sorted(hosts.items()):
-        if (d := by_ip.get(ip)) is not None:
-            d.provider = h
-            continue
-        up = h.state == "up"
-        out.append(
-            LiveDevice(
+        if (d := by_ip.get(ip)) is None:
+            up = h.state == "up"
+            d = LiveDevice(
                 ip=ip,
                 name=h.host,
                 up=False,
                 last_poll_at=h.observed_at,
                 reachable=up,
                 down_since=None if up else h.since,
-                provider=h,
             )
-        )
+            out.append(d)
+        d.provider = h
+        d.neighbors = d.neighbors + [_provider_neighbor(d, h.provider_type, x) for x in h.links]
     return out
+
+
+def _provider_neighbor(d: LiveDevice, provider_type: str, link: Any) -> Neighbor:
+    """A provider's link as a neighbor of `d`, so the Mapper and Analyzer read it like LLDP. A local
+    port name the device's own ports know becomes that port's index (its full name and load)."""
+    local = link.local_port or "?"
+    key = ifkey(local)
+    for p in d.ports:
+        if key and key in (ifkey(p.name), ifkey(p.alias)):
+            local = p.index
+            break
+    return Neighbor(
+        local_port=local,
+        chassis_id=link.neighbor_ip,
+        port_id=link.neighbor_port,
+        port_desc="",
+        sys_name=link.neighbor_name,
+        origin=f"{provider_type}_{link.method}",
+    )
 
 
 def clear_cache() -> None:

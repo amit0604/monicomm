@@ -23,7 +23,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from monicomm_provider.adapter import ProviderAdapter, StateRecord
+from monicomm_provider.adapter import LinkRecord, ProviderAdapter, StateRecord
 from monicomm_provider.checkmk import Checkmk, CheckmkError
 
 FILE = "state.jsonl"
@@ -45,7 +45,10 @@ def records(
     provider_type: str,
     now: float,
     poll_id: str,
+    links: list[LinkRecord] = (),
 ) -> list[dict[str, Any]]:
+    """One poll's lines: states then links, all with the poll's id and total count."""
+    count = len(states) + len(links)
     out = []
     for s in states:
         rec: dict[str, Any] = {
@@ -55,7 +58,7 @@ def records(
             "provider_id": provider_id,
             "provider_type": provider_type,
             "poll_id": poll_id,
-            "poll_count": len(states),
+            "poll_count": count,
             "source_ip": s.address,
             "provider_host": s.host,
             "object": s.object,
@@ -67,6 +70,26 @@ def records(
         if s.object == "host":
             rec["parents"] = list(s.parents)
         out.append(rec)
+    for link in links:
+        out.append(
+            {
+                "schema": "monicomm.link.v1",
+                "kind": "link",
+                "collector_id": collector_id,
+                "provider_id": provider_id,
+                "provider_type": provider_type,
+                "poll_id": poll_id,
+                "poll_count": count,
+                "method": link.method,
+                "source_ip": link.address,
+                "provider_host": link.host,
+                "local_port": link.local_port or None,
+                "neighbor_name": link.neighbor_name or None,
+                "neighbor_ip": link.neighbor_address or None,
+                "neighbor_port": link.neighbor_port or None,
+                "observed_at": _iso(now),
+            }
+        )
     return out
 
 
@@ -110,11 +133,22 @@ def poll_once(
         health = {"ok": False, "error": str(e)[:OUTPUT_ERROR_MAX], "states": 0}
         append(ingest_dir, [_health(base, health, poll_id, now)], now)
         return 0
-    lines = records(states, poll_id=poll_id, now=now, **base)
+    links = adapter.links()  # never raises: an unreadable inventory only drops its links
+    lines = records(states, poll_id=poll_id, now=now, links=links, **base)
     hosts = sum(1 for s in states if s.object == "host")
-    health = {"ok": True, "error": None, "states": len(states), "hosts": hosts}
+    inventory_error = getattr(adapter, "inventory_error", None)
+    health = {
+        "ok": True,
+        "error": None,
+        "states": len(states),
+        "hosts": hosts,
+        "links": len(links),
+        "inventory_error": inventory_error[:OUTPUT_ERROR_MAX] if inventory_error else None,
+    }
     append(ingest_dir, [*lines, _health(base, health, poll_id, now)], now)
-    log.info("poll %s: %d hosts, %d problems", poll_id, hosts, len(states) - hosts)
+    log.info(
+        "poll %s: %d hosts, %d problems, %d links", poll_id, hosts, len(states) - hosts, len(links)
+    )
     return len(states)
 
 
@@ -154,6 +188,7 @@ def adapter_from_env() -> ProviderAdapter:
         _secret(),
         verify_tls=os.environ.get("CHECKMK_VERIFY_TLS", "true").strip().lower() != "false",
         ca_file=os.environ.get("CHECKMK_CA_FILE", "").strip() or None,
+        inventory=os.environ.get("CHECKMK_INVENTORY", "true").strip().lower() != "false",
     )
 
 

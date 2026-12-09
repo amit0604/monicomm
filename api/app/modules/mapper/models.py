@@ -9,6 +9,10 @@ from app.modules.dashboard.models import DeviceStatus, DeviceType, Source
 
 Medium = Literal["fiber", "copper", "wireless", "wan"]
 LinkStatus = Literal["up", "degraded", "down", "unknown"]
+# Who reported a link: Monicomm's own LLDP poll, or a provider. A provider's link shows only where
+# no better source describes the same two devices (snmp, then checkmk_lldp / checkmk_cdp, then
+# checkmk_parent: Checkmk's parent host, a link without ports).
+LinkOrigin = Literal["snmp", "checkmk_lldp", "checkmk_cdp", "checkmk_parent"]
 # Why a link has its status. None when the inventory shows both ports up and healthy.
 # "reported": no SNMP port on either side, so the status is what the link's controller reports.
 LinkReason = Literal[
@@ -40,6 +44,7 @@ class LinkRecord(BaseModel):
     speed_mbps: int | None = None
     # Links with no SNMP port on either side (radios, VPN tunnels): what their controller reports.
     reported_status: LinkStatus | None = None
+    origin: LinkOrigin = "snmp"
 
 
 class LinkSource(Protocol):
@@ -72,6 +77,7 @@ class Link(BaseModel):
     speed_mbps: int | None
     status: LinkStatus
     reason: LinkReason | None
+    origin: LinkOrigin = "snmp"
 
 
 class Topology(BaseModel):

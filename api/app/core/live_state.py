@@ -19,9 +19,12 @@ from pathlib import Path
 from typing import Any
 
 from app.core import inventory, live_snmp
+from app.core.snmp_names import short_name
 
 FILE = "state.jsonl"
 STALE_S = 600
+SCHEMAS = ("monicomm.state.v1", "monicomm.link.v1")
+LINK_METHODS = ("lldp", "cdp", "parent")
 CACHE_S = 10.0
 HOST_STATES = {"up", "down", "unreachable"}
 SERVICE_STATES = {"warning", "critical", "unknown"}
@@ -37,6 +40,20 @@ class Problem:
     output: str
 
 
+@dataclass(frozen=True)
+class ProviderLink:
+    """A link the provider reports from this host's side (monicomm.link.v1).
+
+    lldp / cdp: a neighbor row from the provider's inventory, with ports when it has them.
+    parent: the provider's parent host, no ports (a coarse link)."""
+
+    method: str
+    local_port: str
+    neighbor_name: str
+    neighbor_ip: str  # the neighbor's address, or the provider's address for that host name
+    neighbor_port: str
+
+
 @dataclass
 class HostState:
     provider_id: str
@@ -49,6 +66,7 @@ class HostState:
     observed_at: datetime
     parents: list[str] = field(default_factory=list)
     problems: list[Problem] = field(default_factory=list)
+    links: list[ProviderLink] = field(default_factory=list)
 
 
 def _ts(value: Any) -> datetime | None:
@@ -78,7 +96,7 @@ def build(
             rec = json.loads(line)
         except ValueError:
             continue
-        if not isinstance(rec, dict) or rec.get("schema") != "monicomm.state.v1":
+        if not isinstance(rec, dict) or rec.get("schema") not in SCHEMAS:
             continue
         provider = rec.get("provider_id")
         if provider not in allowed or not isinstance(rec.get("poll_id"), str):
@@ -98,7 +116,11 @@ def build(
             continue
         names: dict[str, HostState] = {}
         for r in newest:
-            if r.get("object") == "host" and r.get("state") in HOST_STATES:
+            if (
+                r.get("schema") == "monicomm.state.v1"
+                and r.get("object") == "host"
+                and r.get("state") in HOST_STATES
+            ):
                 ip, host = _str(r.get("source_ip"), 64), _str(r.get("provider_host"), 253)
                 if not ip or not host or ip in hosts:
                     continue  # a host without an address can't be matched (yet)
@@ -114,9 +136,29 @@ def build(
                     observed_at=observed,
                     parents=[_str(p, 253) for p in parents if _str(p, 253)],
                 )
+        by_short = {short_name(n): h.ip for n, h in names.items()}
         for r in newest:
             h = names.get(_str(r.get("provider_host"), 253))
-            if h and r.get("object") != "host" and r.get("state") in SERVICE_STATES:
+            if h and r.get("schema") == "monicomm.link.v1" and r.get("method") in LINK_METHODS:
+                name = _str(r.get("neighbor_name"), 253)
+                ip = _str(r.get("neighbor_ip"), 64) or by_short.get(short_name(name), "")
+                if name or ip:
+                    h.links.append(
+                        ProviderLink(
+                            method=r["method"],
+                            local_port=_str(r.get("local_port"), 120),
+                            neighbor_name=name,
+                            neighbor_ip=ip,
+                            neighbor_port=_str(r.get("neighbor_port"), 120),
+                        )
+                    )
+                continue
+            if (
+                h
+                and r.get("schema") == "monicomm.state.v1"
+                and r.get("object") != "host"
+                and r.get("state") in SERVICE_STATES
+            ):
                 h.problems.append(
                     Problem(
                         object=_str(r.get("object"), 200),
