@@ -858,6 +858,13 @@ export const en = {
   "map.r_high_utilization": "A port on this link is above the utilization warning level",
   "map.r_errors": "A port on this link has interface errors",
   "map.r_no_port_data": "Neither side has port data to confirm this link",
+  "map.o_checkmk_lldp": "Checkmk",
+  "map.o_checkmk_cdp": "Checkmk",
+  "map.o_checkmk_parent": "Checkmk parent",
+  "map.od_checkmk_lldp": "Reported by Checkmk: LLDP neighbors in its HW/SW inventory.",
+  "map.od_checkmk_cdp": "Reported by Checkmk: CDP neighbors in its HW/SW inventory.",
+  "map.od_checkmk_parent":
+    "Reported by Checkmk as a parent host. Checkmk doesn't say which ports, so the link's state is unknown.",
   "map.r_reported": "Reported by the link's controller (no SNMP port on either side)",
   "map.legend": "Legend",
   "map.lineStyle": "The line style shows the status",

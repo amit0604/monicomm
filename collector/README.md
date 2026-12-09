@@ -76,9 +76,22 @@ Vendor parsing (Cisco `%FAC-SEV-MNEMONIC`, Junos event tags) is Monicomm's job (
 | `parents` | array of strings | host records only: the provider's parent hosts |
 | `observed_at` | timestamp (UTC) | when the poller read it |
 
-Every poll sends every host plus every service that is not OK, so the newest complete poll is the current picture.
-After each poll, one `monicomm.provider_health.v1` (`kind: provider_health`) line: `ok`, `error` (never the secret),
-`states`, `hosts`, `observed_at`. Monicomm reads only records whose `provider_id` is registered and turned on.
+**`monicomm.link.v1`** (`kind: link`, same file and poll as the states; added 2026-12-09)
+
+| Field | Type | Notes |
+|---|---|---|
+| `collector_id`, `provider_id`, `provider_type`, `poll_id`, `poll_count`, `observed_at` | | as in `monicomm.state.v1`; `poll_count` counts states and links together |
+| `method` | string | `lldp` / `cdp`: a neighbor row from the provider's HW/SW inventory; `parent`: the provider's parent host (no ports) |
+| `source_ip`, `provider_host` | string | the host that reports the neighbor |
+| `local_port` | string or null | the host's port, as the inventory names it |
+| `neighbor_name`, `neighbor_ip` | string or null | the neighbor's system name and address (at least one is set) |
+| `neighbor_port` | string or null | the neighbor's port |
+
+Every poll sends every host plus every service that is not OK, and every link (the inventory is re-read every 15
+minutes, in between its last result is sent again), so the newest complete poll is the current picture. After each
+poll, one `monicomm.provider_health.v1` (`kind: provider_health`) line: `ok`, `error` (never the secret), `states`,
+`hosts`, `links`, `inventory_error` (why no inventory links, or null), `observed_at`. Monicomm reads only records
+whose `provider_id` is registered and turned on.
 
 **Collector health** (Vector metric events, not logs): `component_*_events_total`, `buffer_*`, tagged `collector_id`.
 

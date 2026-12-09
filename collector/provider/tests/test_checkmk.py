@@ -18,7 +18,10 @@ SECRET = "s3cr3t-automation"
 class FakeCheckmk:
     """Answers like Checkmk and records every request it gets."""
 
-    def __init__(self, status: int = 200, body: bytes | None = None) -> None:
+    def __init__(
+        self, status: int = 200, body: bytes | None = None, inventory: str = "inventory.json"
+    ) -> None:
+        self.inventory = inventory
         self.requests: list = []
         self.status = status
         self.body = body
@@ -30,6 +33,8 @@ class FakeCheckmk:
         if self.body is not None:
             return io.BytesIO(self.body)
         path = urllib.parse.urlsplit(req.full_url).path
+        if path.endswith("/check_mk/host_inv_api.py"):
+            return io.BytesIO((FIXTURES / self.inventory).read_bytes())
         name = {
             "/version": "version.json",
             "/domain-types/host/collections/all": "hosts.json",
@@ -121,10 +126,13 @@ def test_poll_appends_one_complete_poll_and_health(tmp_path):
     lines = [
         json.loads(x) for x in (tmp_path / "2025-12-09" / "state.jsonl").read_text().splitlines()
     ]
-    states, health = lines[:-1], lines[-1]
-    assert n == len(states) == 6
+    states = [r for r in lines if r["kind"] == "state"]
+    links = [r for r in lines if r["kind"] == "link"]
+    health = lines[-1]
+    assert n == len(states) == 6 and len(links) == 4 and len(lines) == 11
     assert {r["poll_id"] for r in lines} == {health["poll_id"]}
-    assert all(r["schema"] == "monicomm.state.v1" and r["poll_count"] == 6 for r in states)
+    assert all(r["poll_count"] == 10 for r in states + links)
+    assert all(r["schema"] == "monicomm.state.v1" for r in states)
     down = next(r for r in states if r["provider_host"] == "acc-sw-07" and r["object"] == "host")
     assert down == {
         "schema": "monicomm.state.v1",
@@ -133,7 +141,7 @@ def test_poll_appends_one_complete_poll_and_health(tmp_path):
         "provider_id": "cmk1",
         "provider_type": "checkmk",
         "poll_id": health["poll_id"],
-        "poll_count": 6,
+        "poll_count": 10,
         "source_ip": "10.0.2.7",
         "provider_host": "acc-sw-07",
         "object": "host",
@@ -145,6 +153,66 @@ def test_poll_appends_one_complete_poll_and_health(tmp_path):
     }
     assert "parents" not in next(r for r in states if r["object"] == "CPU load")
     assert health["kind"] == "provider_health" and health["ok"] and health["hosts"] == 3
+    assert health["links"] == 4 and health["inventory_error"] is None
+    lldp = next(r for r in links if r["method"] == "lldp")
+    assert lldp == {
+        "schema": "monicomm.link.v1",
+        "kind": "link",
+        "collector_id": "moni-provider-01",
+        "provider_id": "cmk1",
+        "provider_type": "checkmk",
+        "poll_id": health["poll_id"],
+        "poll_count": 10,
+        "method": "lldp",
+        "source_ip": "10.0.1.2",
+        "provider_host": "core-sw-01",
+        "local_port": "Gi1/0/7",
+        "neighbor_name": "acc-sw-07.site",
+        "neighbor_ip": "10.0.2.7",
+        "neighbor_port": "Gi0/1",
+        "observed_at": "2025-12-09T09:30:00Z",
+    }
+
+
+def test_links_from_parents_and_both_inventory_shapes():
+    a = adapter(FakeCheckmk())
+    a.states()
+    links = {(x.method, x.host, x.neighbor_name): x for x in a.links()}
+    assert set(links) == {
+        ("parent", "acc-sw-07", "core-sw-01"),
+        ("parent", "ap-12", "acc-sw-07"),
+        ("lldp", "core-sw-01", "acc-sw-07.site"),  # structured tree (Table / Rows)
+        ("cdp", "acc-sw-07", "core-sw-01"),  # older nested dicts and lists
+    }  # a row with no neighbor name or address is dropped; interfaces etc. are not links
+    parent = links[("parent", "acc-sw-07", "core-sw-01")]
+    assert parent.neighbor_address == "10.0.1.2" and parent.local_port == ""
+    cdp = links[("cdp", "acc-sw-07", "core-sw-01")]
+    assert (cdp.local_port, cdp.neighbor_port) == ("Gi0/1", "GigabitEthernet1/0/7")
+
+
+def test_inventory_is_read_every_15_minutes_and_its_failure_keeps_parents():
+    now = [1000.0]
+    fake = FakeCheckmk()
+    a = Checkmk("https://cmk", "s", "u", SECRET, opener=fake, clock=lambda: now[0])
+    a.states()
+    a.links()
+    a.links()
+    inventory = [r for r in fake.requests if "host_inv_api" in r.full_url]
+    assert len(inventory) == 1 and inventory[0].get_method() == "GET"
+    fake.inventory = "missing.json"  # the next read fails
+    now[0] += 901
+    fake.body = b'{"result_code": 1, "result": "Inventory is not available"}'
+    links = a.links()
+    assert "not available" in a.inventory_error and SECRET not in a.inventory_error
+    assert {x.method for x in links} == {"parent", "lldp", "cdp"}  # last good inventory kept
+
+
+def test_inventory_can_be_turned_off():
+    fake = FakeCheckmk()
+    a = Checkmk("https://cmk", "s", "u", SECRET, opener=fake, inventory=False)
+    a.states()
+    assert {x.method for x in a.links()} == {"parent"}
+    assert not any("host_inv_api" in r.full_url for r in fake.requests)
 
 
 def test_failed_poll_writes_only_health(tmp_path):

@@ -4,6 +4,7 @@ import json
 from datetime import UTC, datetime
 
 from app.core import live_snmp, live_state
+from app.modules.mapper.live import links_from
 
 from .test_live_source import lab_lines
 from .test_sources_mcp import client, ingest  # noqa: F401  (the fixture)
@@ -149,3 +150,108 @@ def test_the_dashboard_shows_checkmk_devices_problems_and_alerts(client, tmp_pat
     live_snmp.clear_cache()
     ips = {d["ip"] for d in client.get("/api/v1/dashboard/devices").json()["items"]}
     assert "10.0.1.2" not in ips
+
+
+# Links (monicomm.link.v1): Checkmk's inventory LLDP/CDP and parents
+
+
+def link(host, ip, method, neighbor, *, local="", port="", neighbor_ip=""):
+    return {
+        "schema": "monicomm.link.v1",
+        "kind": "link",
+        "collector_id": "moni-provider-01",
+        "provider_id": "cmk1",
+        "provider_type": "checkmk",
+        "method": method,
+        "source_ip": ip,
+        "provider_host": host,
+        "local_port": local or None,
+        "neighbor_name": neighbor,
+        "neighbor_ip": neighbor_ip or None,
+        "neighbor_port": port or None,
+        "observed_at": _iso(NOW),
+    }
+
+
+def one_poll(*recs: dict, poll_id: str = "p1") -> list[str]:
+    return [json.dumps(r | {"poll_id": poll_id, "poll_count": len(recs)}) for r in recs]
+
+
+def test_links_belong_to_their_host_and_find_the_neighbor_address():
+    lines = one_poll(
+        state("core-sw-01", "10.0.1.2"),
+        state("acc-sw-07", "10.0.2.7"),
+        link("acc-sw-07", "10.0.2.7", "lldp", "core-sw-01.site", local="Gi0/1", port="Gi1/0/7"),
+        link("acc-sw-07", "10.0.2.7", "parent", "core-sw-01"),
+        link("acc-sw-07", "10.0.2.7", "magic", "x"),  # unknown method: dropped
+        link("nobody", "10.0.9.9", "lldp", "core-sw-01"),  # no such host in the poll
+    )
+    hosts = live_state.build(lines, frozenset({"cmk1"}), now=NOW)
+    acc = hosts["10.0.2.7"]
+    assert [(x.method, x.neighbor_ip, x.local_port, x.neighbor_port) for x in acc.links] == [
+        ("lldp", "10.0.1.2", "Gi0/1", "Gi1/0/7"),  # address from Checkmk's host of that name
+        ("parent", "10.0.1.2", "", ""),
+    ]
+    assert hosts["10.0.1.2"].links == []
+
+
+def test_snmp_lldp_wins_then_checkmk_inventory_then_parents():
+    snmp = live_snmp.build(lab_lines(), now=NOW)
+    cisco = next(d for d in snmp if d.name == "lab-cisco1")
+    lines = one_poll(
+        state("lab-cisco1", cisco.ip),
+        state("acc-sw-07", "10.0.2.7"),
+        state("ap-12", "10.0.3.12"),
+        # the same link SNMP's LLDP already reports: left out
+        link("lab-cisco1", cisco.ip, "lldp", "lab-junos1", local="GigabitEthernet0/1"),
+        link("acc-sw-07", "10.0.2.7", "cdp", "lab-cisco1", local="Gi0/1", port="Gi0/3"),
+        link("acc-sw-07", "10.0.2.7", "parent", "lab-cisco1"),  # CDP already links the two
+        link("ap-12", "10.0.3.12", "parent", "acc-sw-07"),
+    )
+    merged = live_snmp.with_providers(snmp, live_state.build(lines, frozenset({"cmk1"}), now=NOW))
+    cisco_lldp = next(n for n in cisco.neighbors if n.origin == "checkmk_lldp")
+    assert cisco_lldp.local_port == "3"  # Checkmk's port name is the device's own port Gi0/1
+    pairs = [(x.a.device, x.a.port, x.b.device, x.b.port, x.origin) for x in links_from(merged)]
+    assert pairs == [
+        ("lab-cisco1", "Gi0/1", "lab-junos1", "ge-0/0/0", "snmp"),
+        ("lab-cisco1", "Gi0/2", "phone-1", "eth0", "snmp"),
+        ("acc-sw-07", "Gi0/1", "lab-cisco1", "Gi0/3", "checkmk_cdp"),
+        ("ap-12", "?", "acc-sw-07", "?", "checkmk_parent"),
+    ]
+
+
+def test_the_mapper_and_analyzer_draw_checkmk_links(client, tmp_path):  # noqa: F811
+    pid = client.post(PROVIDERS, json={"name": "Checkmk"}).json()["id"]
+    now = datetime.now(UTC).timestamp()
+    recs = [
+        state("core-sw-01", "10.0.1.2", t=now),
+        state("acc-sw-07", "10.0.2.7", t=now),
+        state("ap-12", "10.0.3.12", t=now),
+        link("acc-sw-07", "10.0.2.7", "lldp", "core-sw-01", local="Gi0/1", port="Gi1/0/7"),
+        link("ap-12", "10.0.3.12", "parent", "acc-sw-07"),
+    ]
+    recs = [r | {"provider_id": pid, "poll_id": "p", "poll_count": len(recs)} for r in recs]
+    ingest(tmp_path, "state.jsonl", *recs)
+
+    topo = client.get("/api/v1/mapper/topology").json()
+    names = {n["id"]: n["name"] for n in topo["nodes"]}
+    links = {
+        (names[x["a"]["device_id"]], x["a"]["port"], names[x["b"]["device_id"]], x["b"]["port"]): x[
+            "origin"
+        ]
+        for x in topo["links"]
+        if x["origin"] != "snmp"
+    }
+    assert links == {
+        ("acc-sw-07", "Gi0/1", "core-sw-01", "Gi1/0/7"): "checkmk_lldp",
+        ("ap-12", "?", "acc-sw-07", "?"): "checkmk_parent",
+    }
+
+    analyzer = client.get("/api/v1/analyzer/impact/topology").json()
+    ends = {
+        frozenset({x["a"]["device"], x["b"]["device"]})
+        for x in analyzer["links"]
+        if not x["id"].startswith("L")  # demo links are L1..L25
+    }
+    assert frozenset({"acc-sw-07", "core-sw-01"}) in ends
+    assert frozenset({"ap-12", "acc-sw-07"}) in ends
