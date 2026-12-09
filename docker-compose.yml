@@ -49,9 +49,10 @@ services:
       - investigator-data:/data/investigator
       - analyzer-data:/data/analyzer   # change impact reports (MONICOMM_ANALYZER_DATA_DIR)
       - chat-data:/data/chat   # each user's saved conversations (MONICOMM_CHAT_DATA_DIR)
-      # Incident Investigator input: the collectors' dev-ingest directory, read-only.
-      # Uncomment and set MONICOMM_INVESTIGATOR_INGEST_DIR=/ingest in .env:
-      # - ./dev-ingest:/ingest:ro
+      # Collector data (syslog, traps, SNMP), read-only. The syslog collector's Portainer stack
+      # (deploy/portainer/monicomm-syslog-stack.yml) writes here; set MONICOMM_INVESTIGATOR_INGEST_DIR=/ingest to
+      # read it. On a dev machine with collector/dev-ingest, mount ./dev-ingest/data here instead.
+      - ingest-data:/ingest:ro
     networks: [backend]
     restart: unless-stopped
 
@@ -114,3 +115,6 @@ volumes:
   auth-data: {}
   config-data: {}
   chat-data: {}
+  ingest-data:
+    # fixed name, so the syslog collector stack (another project) can mount the same volume
+    name: ${MONICOMM_INGEST_VOLUME:-monicomm-ingest}

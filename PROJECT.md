@@ -354,6 +354,10 @@ and runs the `configurator`, the only component allowed to change device config,
 human-approved request. Monicomm is blocked from network devices (host firewall on the shared
 `192.168.108.0/24` subnet; a separate VLAN later). Full plan:
 `docs/plans/syslog-snmp-deployment.md`. Setup: `docs/runbooks/collector-servers-setup.md`.
+A site without a VM for it can run the **syslog collector as a Portainer stack** on the Monicomm host
+(`deploy/portainer/monicomm-syslog-stack.yml`): the same Vector pipeline, but it writes straight into Monicomm's
+ingest volume (`monicomm-ingest`) instead of sending over mTLS. It suits a site where a provider's relay (Checkmk)
+is the only sender, because the relay queues while the collector is down.
 Event contract between the collectors and Monicomm `ingest`: `collector/README.md`.
 
 ### Containers in the Monicomm deployment (one service each in `docker-compose.yml`)
@@ -800,6 +804,7 @@ and a one-line entry in the decision log below.
 
 | Date | Decision | Status |
 |---|---|---|
+| 2026-12-09 | The syslog collector can also run as a Portainer stack on the Monicomm host (`deploy/portainer/monicomm-syslog-stack.yml`, made by `make-syslog-stack.sh`, checked in CI). Its Vector config is split: `vector.yaml` (shared), `forward.yaml` (VM: mTLS to ingest) and `local.yaml` (stack: JSON files into the `monicomm-ingest` volume, which the api mounts read-only at `/ingest`). The stack keeps the raw archive (365 days) and deletes ingest files after 14 days. The VM deployment stays the default for sites with many direct senders | PROPOSED |
 | 2026-11-25 | System is air-gapped, fully local, delivered as Docker containers | DECIDED |
 | 2026-11-25 | Six modules: Chat AI, Dashboard, Analyzer, Incident Investigator, Mapper, Catchup (PCAP) | DECIDED |
 | 2026-11-25 | UI: pastel design system, Segoe UI font, Grafana + monday.com style, light and dark themes (section 6A) | DECIDED |
