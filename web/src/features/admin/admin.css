@@ -104,6 +104,13 @@
   background: var(--surface);
 }
 
+/* a row's edit form, opened right under it */
+.admin__edit-row > td {
+  padding: var(--space-3);
+  background: var(--surface-2);
+  border-inline-start: 3px solid var(--primary);
+}
+
 .admin__scroll .admin__table tr:last-child td {
   border-block-end: 0;
 }

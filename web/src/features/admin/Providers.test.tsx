@@ -49,6 +49,8 @@ const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
     return failAdd ? json({ detail: failAdd }, 409) : json({ ...CHECKMK, ...body }, 201);
   if (url.endsWith("/providers")) return json({ providers, ingest: true });
   if (url.endsWith("/mappings")) return json({ ...CHECKMK, ...body, unmatched: [] });
+  if (url.endsWith(`/providers/${CHECKMK.id}`) && method === "PUT")
+    return json({ ...CHECKMK, ...body });
   return json({}, 404);
 });
 
@@ -79,6 +81,33 @@ describe("Providers", () => {
     expect(await within(table).findByText("Syslog VM")).toBeInTheDocument();
     expect(within(table).getByText("Receiving")).toBeInTheDocument();
     expect(within(table).getByText("3 hosts, 1 not matched")).toBeInTheDocument();
+  });
+
+  it("edits a provider in a form under its row; Esc closes it and focus goes back", async () => {
+    show();
+    const pencil = await screen.findByRole("button", { name: "Edit Checkmk" });
+    pencil.focus();
+    fireEvent.click(pencil);
+    const form = screen.getByRole("form", { name: "Edit Checkmk" });
+    expect(form.closest("tr")?.previousElementSibling).toHaveTextContent("Checkmk");
+    expect(within(form).getByLabelText("Name")).toHaveFocus();
+    expect(within(form).getByLabelText("Relay addresses")).toHaveValue("192.168.108.30");
+    fireEvent.keyDown(form, { key: "Escape" });
+    expect(screen.queryByRole("form", { name: "Edit Checkmk" })).toBeNull();
+    expect(pencil).toHaveFocus();
+
+    fireEvent.click(pencil);
+    const again = screen.getByRole("form", { name: "Edit Checkmk" });
+    fireEvent.change(within(again).getByLabelText("Relay addresses"), {
+      target: { value: "192.168.108.30, 192.168.108.31" },
+    });
+    fireEvent.click(within(again).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.queryByRole("form", { name: "Edit Checkmk" })).toBeNull());
+    const put = [...calls].reverse().find((c) => c.method === "PUT");
+    expect(put).toMatchObject({
+      url: `/api/v1/admin/providers/${CHECKMK.id}`,
+      body: { name: "Checkmk", relays: ["192.168.108.30", "192.168.108.31"] },
+    });
   });
 
   it("adds a provider with only syslog collectors to choose from", async () => {

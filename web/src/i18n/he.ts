@@ -699,7 +699,6 @@ export const he: Partial<Messages> = {
   "sources.credential_profile": "פרופיל גישה (השם על האוסף)",
   "sources.enabled": "לתשאל את המכשיר",
   "sources.edit": "עריכת {name}",
-  "sources.edit_device": "עריכת מכשיר",
   "sources.add_device": "הוספת מכשיר",
   "sources.other_type": "אחר (הקלדת שם)",
   "sources.vendor_new": "יצרן חדש (לא חובה)",
@@ -752,7 +751,6 @@ export const he: Partial<Messages> = {
   "providers.type_syslog_relay": "ממסר syslog אחר",
   "providers.enabled": "לסמוך על הממסרים של הספק הזה",
   "providers.add": "הוספת ספק",
-  "providers.edit": "עריכת ספק",
   "providers.added": "הספק נוסף. הריצו את relay-sync.sh באוסף, או חכו להרצה הבאה שלו.",
   "providers.mapping_title": "מארחים מ-{name}",
   "providers.unmatched_intro":
