@@ -382,7 +382,10 @@ human-approved request. Monicomm is blocked from network devices (host firewall 
 A site without a VM for it can run the **syslog collector as a Portainer stack** on the Monicomm host
 (`deploy/portainer/monicomm-syslog-stack.yml`): the same Vector pipeline, but it writes straight into Monicomm's
 ingest volume (`monicomm-ingest`) instead of sending over mTLS. It suits a site where a provider's relay (Checkmk)
-is the only sender, because the relay queues while the collector is down.
+is the only sender, because the relay queues while the collector is down. The **SNMP poller** can run the same
+way (`deploy/portainer/monicomm-snmp-stack.yml`): Telegraf and the Vector shipper with the VM's configs, the
+device list from Admin > Devices to poll, files into `monicomm-ingest`. Traps stay on the VM (trapd is built
+locally).
 Event contract between the collectors and Monicomm `ingest`: `collector/README.md`.
 
 ### Containers in the Monicomm deployment (one service each in `docker-compose.yml`)
@@ -829,6 +832,7 @@ and a one-line entry in the decision log below.
 
 | Date | Decision | Status |
 |---|---|---|
+| 2026-12-09 | Providers phase 3, step 3: the SNMP poller can also run as a Portainer stack on the Monicomm host (`deploy/portainer/monicomm-snmp-stack.yml`, made by `make-snmp-stack.sh`, checked in CI), for port load where the devices report only to Checkmk. Telegraf (VM templates and start script) and the Vector shipper; the SNMP Vector config is split like syslog's (`vector.yaml` shared, `forward.yaml` VM mTLS, `local.yaml` files into `monicomm-ingest`). The device list comes from Admin > Devices to poll with the collector's token; SNMPv3 credentials are stack variables (Portainer's web editor can't mount secret files), so only the read-only user goes there. Traps stay on the VM: trapd is built locally, not pulled | PROPOSED |
 | 2026-12-09 | The syslog collector can also run as a Portainer stack on the Monicomm host (`deploy/portainer/monicomm-syslog-stack.yml`, made by `make-syslog-stack.sh`, checked in CI). Its Vector config is split: `vector.yaml` (shared), `forward.yaml` (VM: mTLS to ingest) and `local.yaml` (stack: JSON files into the `monicomm-ingest` volume, which the api mounts read-only at `/ingest`). The stack keeps the raw archive (365 days) and deletes ingest files after 14 days. The VM deployment stays the default for sites with many direct senders | PROPOSED |
 | 2026-11-25 | System is air-gapped, fully local, delivered as Docker containers | DECIDED |
 | 2026-11-25 | Six modules: Chat AI, Dashboard, Analyzer, Incident Investigator, Mapper, Catchup (PCAP) | DECIDED |
