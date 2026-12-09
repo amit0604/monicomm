@@ -5,7 +5,7 @@ name: moni-syslog
 services:
   vector:
     image: timberio/vector:0.61.0-debian@sha256:f6c23b5a7e16fb2838d33619ef7acf4bad2289a7cf22bc90efc2371f520c4ea2
-    command: ["--config", "/etc/vector/vector.yaml"]
+    command: ["--config", "/etc/vector/vector.yaml", "--config", "/etc/vector/forward.yaml"]
     # Host networking keeps the real device source IP and avoids Docker's UDP conntrack drops.
     network_mode: host
     restart: unless-stopped
