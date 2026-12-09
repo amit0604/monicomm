@@ -279,6 +279,28 @@ Check: `docker logs monicomm-syslog-vector-1` shows `Listening ... 0.0.0.0:514`,
 shows syslog arriving. Change the pipeline in `collector/syslog-server/vector/`, then run
 `bash deploy/portainer/make-syslog-stack.sh` (CI checks it).
 
+**SNMP poller as a stack (optional).** For port load (interfaces, their traffic and errors), LLDP neighbors, CPU and
+memory, and ping, without a VM for the SNMP server: Stacks > Add stack, name it `monicomm-snmp`, Web editor: paste
+[deploy/portainer/monicomm-snmp-stack.yml](deploy/portainer/monicomm-snmp-stack.yml). Like the syslog stack, it writes
+into the `monicomm` stack's `monicomm-ingest` volume.
+
+1. Push its two images to your registry once: `telegraf:1.40.2` and `timberio/vector:0.61.0-debian` (the syslog
+   stack's), and set `MONICOMM_TELEGRAF_IMAGE` and `MONICOMM_SNMP_SHIPPER_IMAGE` to them.
+2. In Admin > Data sources > Collectors, add an SNMP collector (its id, e.g. `moni-snmp-01`, is the stack's
+   `COLLECTOR_ID`) and copy its token. In Devices to poll, set "Polled by" to it on each device.
+3. Stack variables: `SNMP_USER`, `SNMP_AUTH_PASS`, `SNMP_PRIV_PASS` (the devices' read-only SNMPv3 user;
+   `SNMP_AUTH_PROTOCOL` SHA and `SNMP_PRIV_PROTOCOL` AES by default), `MONICOMM_TARGETS_TOKEN` (the token),
+   `COLLECTOR_ID`. If the `monicomm` stack's web port isn't 8080 on 127.0.0.1, set
+   `MONICOMM_TARGETS_URL=http://<address>:<port>/api/v1/collectors/targets`. Optional: `PING_DEVICES` (true),
+   `INGEST_KEEP_DAYS` (14). Portainer shows stack variables to its admins: use the read-only SNMP user only.
+4. As for syslog, the `monicomm` stack needs `MONICOMM_INVESTIGATOR_INGEST_DIR=/ingest`.
+
+The devices must allow SNMP (UDP 161) and ping from the Docker host. Check: `docker logs monicomm-snmp-poller-1`
+shows `poller: device list from Monicomm (N device(s))`, and Admin > Data sources shows the devices' health.
+The poller checks the list every 5 minutes and restarts itself when it changed. Traps still need the SNMP server
+VM (`collector/snmp-server`). Change the poller in `collector/snmp-server/telegraf/` or `vector/`, then run
+`bash deploy/portainer/make-snmp-stack.sh` (CI checks it).
+
 **Network address ranges.** Monicomm's three networks have fixed ranges: `monicomm-internal` 172.16.10.0/24,
 `monicomm-edge` 172.16.11.0/24 and `monicomm-directory` 172.16.12.0/24. Without them, a host whose Docker has used up
 172.17-31 hands out 192.168.x.x, which can clash with the site's network. If a range is taken on your host or
