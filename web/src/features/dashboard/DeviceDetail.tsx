@@ -1,4 +1,4 @@
-import { Button, EmptyState, Panel } from "../../components/ui";
+import { Button, EmptyState, Panel, Tag } from "../../components/ui";
 import type { ReactNode } from "react";
 import { StatusPill } from "../../components/ui/StatusPill";
 import { useText } from "./text";
@@ -121,6 +121,46 @@ export function DeviceDetail({ id, onBack }: { id: string; onBack: () => void })
                 </dl>
               </Panel>
             </div>
+            {(d.provider_state || (d.provider_problems?.length ?? 0) > 0) && (
+              <Panel flush title={t("provider_title")}>
+                <dl className="facts">
+                  <Fact label={t("provider_host_state")}>
+                    {d.provider_state ? (
+                      <StatusPill
+                        status={d.provider_state === "up" ? "ok" : "critical"}
+                        label={t(`ps_${d.provider_state}`)}
+                      />
+                    ) : (
+                      text(null)
+                    )}{" "}
+                    <Tag muted>{t("src_checkmk")}</Tag>
+                  </Fact>
+                </dl>
+                {(d.provider_problems?.length ?? 0) === 0 ? (
+                  <EmptyState title={t("provider_no_problems")} />
+                ) : (
+                  <ul className="problems">
+                    {d.provider_problems?.map((p) => (
+                      <li key={`${p.source}:${p.object}`} className="problems__row">
+                        <StatusPill
+                          status={p.state === "unknown" ? "neutral" : p.state}
+                          label={t(`pp_${p.state}`)}
+                        />
+                        <span className="problems__text">
+                          <bdi className="problems__object">{p.object}</bdi>
+                          {p.output && <bdi className="muted">{p.output}</bdi>}
+                        </span>
+                        {p.since && (
+                          <span className="muted nowrap" title={absolute(p.since)}>
+                            {relative(p.since)}
+                          </span>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </Panel>
+            )}
             <Panel flush title={t("interfaces")}>
               {d.interfaces.length === 0 ? (
                 <EmptyState title={t("no_interfaces")} />

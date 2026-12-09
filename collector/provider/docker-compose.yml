@@ -1,0 +1,28 @@
+# Monicomm provider poller: reads Checkmk's REST API (GET only) and writes host and service states
+# (monicomm.state.v1) into Monicomm's ingest volume. Runs on the same Docker host as the monicomm stack.
+#   cp .env.example .env   # fill in PROVIDER_ID and the CHECKMK_* settings
+#   docker compose up -d --build
+# Portainer: deploy/portainer/monicomm-provider-stack.yml (same service, image from your registry).
+name: monicomm-provider
+
+services:
+  provider:
+    image: ${MONICOMM_PROVIDER_IMAGE:-monicomm-provider:0.1.0}
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      INGEST_DIR: /ingest
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    volumes:
+      - ingest:/ingest
+    logging:
+      driver: json-file
+      options: {max-size: "20m", max-file: "5"}
+
+volumes:
+  ingest:
+    external: true
+    name: ${MONICOMM_INGEST_VOLUME:-monicomm-ingest}

@@ -17,7 +17,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from app.core import inventory
 from app.core.snmp_names import octet_rate
@@ -28,6 +28,9 @@ UP_WITHIN_S = 180  # a device is up if its last snmp_system poll is younger than
 LLDP_STALE_S = 120  # neighbors older than the device's newest LLDP poll by more are gone
 CACHE_S = 10.0
 DAY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+if TYPE_CHECKING:
+    from app.core.live_state import HostState
 
 Record = dict[str, Any]
 _clock = time.time  # wall clock, replaceable in tests
@@ -80,6 +83,7 @@ class LiveDevice:
     ping_loss_pct: float | None = None
     last_ping_at: datetime | None = None
     down_since: datetime | None = None  # first failed ping since the last answered one
+    provider: "HostState | None" = None  # what a monitoring system (Checkmk) says, see live_state
 
 
 @dataclass(frozen=True)
@@ -373,9 +377,40 @@ def snapshot(ingest_dir: str | Path) -> list[LiveDevice]:
         devices = build(read_lines(key), allowed=inventory.allowed_collectors())
     except OSError:
         devices = []
+    from app.core import live_state  # imports this module
+
+    devices = with_providers(devices, live_state.snapshot(key))
     _cache[key] = (time.monotonic(), devices)
     return devices
 
 
+def with_providers(devices: list[LiveDevice], hosts: "dict[str, HostState]") -> list[LiveDevice]:
+    """Add monitoring-system hosts: on a device SNMP already knows (same IP) as extra facts, else as
+    a device of its own whose reachability is the provider's host state. Never merged silently: the
+    SNMP view stays as it is and the provider's view is kept next to it."""
+    by_ip = {d.ip: d for d in devices}
+    out = list(devices)
+    for ip, h in sorted(hosts.items()):
+        if (d := by_ip.get(ip)) is not None:
+            d.provider = h
+            continue
+        up = h.state == "up"
+        out.append(
+            LiveDevice(
+                ip=ip,
+                name=h.host,
+                up=False,
+                last_poll_at=h.observed_at,
+                reachable=up,
+                down_since=None if up else h.since,
+                provider=h,
+            )
+        )
+    return out
+
+
 def clear_cache() -> None:
     _cache.clear()
+    from app.core import live_state
+
+    live_state.clear_cache()

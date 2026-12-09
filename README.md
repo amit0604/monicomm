@@ -290,6 +290,12 @@ data are not affected.
 Don't edit the stack file: change the compose files and run `bash deploy/portainer/make-stack.sh`. CI fails if
 they differ.
 
+**Checkmk as a data source** (optional, a second stack on the same host): when the devices are already monitored by
+Checkmk, [deploy/portainer/monicomm-provider-stack.yml](deploy/portainer/monicomm-provider-stack.yml) reads its REST
+API (GET only, a read-only automation user) and the Dashboard shows those hosts, their state and Checkmk's problems.
+Register the provider in Admin > Data sources > Providers first and give its id as `PROVIDER_ID`; the image is built
+from `collector/provider` and pushed to your registry (`collector/provider/README.md`).
+
 ## CI and CD
 
 - **CI** (`.github/workflows/ci.yml`, every push and PR): air-gap check, API and web lint + tests, the Docker smoke

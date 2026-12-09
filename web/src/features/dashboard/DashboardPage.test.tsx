@@ -32,6 +32,23 @@ const slowFirewall = {
   down_since: null,
 };
 const notPinged = { ...slowFirewall, id: "d3", name: "DEMO-x-1", reachable: null, ping_ms: null };
+const checkmkHost = {
+  ...slowFirewall,
+  id: "d4",
+  name: "acc-sw-07",
+  status: "online",
+  sources: ["checkmk"],
+  provider_state: "up",
+};
+const problems = [
+  {
+    source: "checkmk",
+    object: "Interface Gi1/0/2",
+    state: "critical",
+    since: new Date(Date.now() - 10 * 60_000).toISOString(),
+    output: "CRIT - (down)",
+  },
+];
 const event = {
   id: "e1",
   kind: "syslog",
@@ -54,6 +71,13 @@ function reply(url: string): unknown {
       open_alerts: [],
       recent_events: [event],
     };
+  if (url.includes("/devices/d4"))
+    return {
+      source: "live",
+      ping_warn_ms: 200,
+      device: { ...checkmkHost, interfaces: [], metrics: noMetrics, provider_problems: problems },
+      events: [],
+    };
   if (url.includes("/devices/d1"))
     return {
       source: "demo",
@@ -62,7 +86,7 @@ function reply(url: string): unknown {
       events: [event],
     };
   if (url.includes("/devices")) {
-    const items = url.includes("q=zzz") ? [] : [device, slowFirewall, notPinged];
+    const items = url.includes("q=zzz") ? [] : [device, slowFirewall, notPinged, checkmkHost];
     return { source: "demo", total: 3, ping_warn_ms: 200, vendors: ["Cisco"], items };
   }
   return { source: "demo", total: 1, items: [event] };
@@ -128,6 +152,20 @@ describe("DashboardPage", () => {
     expect(await screen.findByText("Packet loss")).toBeInTheDocument();
     expect(screen.getByText("100%")).toBeInTheDocument();
     expect(screen.getByText("Down since")).toBeInTheDocument();
+  });
+
+  it("tags Checkmk devices and lists Checkmk's problems on the device page", async () => {
+    fireEvent.click(tab("Devices"));
+    const name = await screen.findByRole("button", { name: "acc-sw-07" });
+    expect(name.closest("td")).toHaveTextContent("Checkmk");
+    expect(
+      (screen.getByRole("button", { name: "DEMO-sw-1" }).closest("td") as HTMLElement).textContent,
+    ).not.toContain("Checkmk");
+    fireEvent.click(name);
+    expect(await screen.findByText("Host state")).toBeInTheDocument();
+    expect(screen.getByText("Up")).toBeInTheDocument();
+    const problem = screen.getByText("Interface Gi1/0/2").closest("li") as HTMLElement;
+    expect(problem).toHaveTextContent(/Critical.*CRIT - \(down\).*10 minutes ago/);
   });
 
   it("opens the device list filtered from a status row", async () => {

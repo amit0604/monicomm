@@ -330,3 +330,30 @@
   gap: var(--space-1) var(--space-2);
   align-items: center;
 }
+
+/* Service problems a monitoring system (Checkmk) reports for a device */
+.problems {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.problems__row {
+  display: flex;
+  gap: var(--space-3);
+  align-items: flex-start;
+  padding: var(--space-2) var(--space-4);
+  border-block-start: 1px solid var(--border);
+}
+
+.problems__text {
+  display: grid;
+  flex: 1;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.problems__object {
+  font-weight: var(--weight-semibold);
+}
