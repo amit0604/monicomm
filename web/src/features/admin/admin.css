@@ -84,6 +84,47 @@
   overflow-wrap: anywhere;
 }
 
+/* Devices to poll: the table scrolls on its own (about 12 rows), its header stays in view */
+.admin__scroll {
+  max-block-size: min(32rem, 60vh);
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.admin__scroll:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.admin__scroll .admin__table th {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+  background: var(--surface);
+}
+
+/* a row's edit form, opened right under it */
+.admin__edit-row > td {
+  padding: var(--space-3);
+  background: var(--surface-2);
+  border-inline-start: 3px solid var(--primary);
+}
+
+.admin__scroll .admin__table tr:last-child td {
+  border-block-end: 0;
+}
+
+.admin__csv {
+  font-family: var(--font-mono);
+  resize: vertical;
+}
+
+.admin__import-errors {
+  margin: var(--space-2) 0 0;
+  padding-inline-start: var(--space-5);
+}
+
 .admin__row-actions {
   white-space: nowrap;
   text-align: end;

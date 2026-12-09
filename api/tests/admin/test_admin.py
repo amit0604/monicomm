@@ -203,7 +203,7 @@ def test_damaged_file_falls_back_to_env(client, tmp_path):
         ({"api_key": "has space"}, 422),
         ({"api_key": ""}, 422),
         ({"api_key": KEY, "gemini_model": "../x"}, 422),
-        ({"provider": "openai"}, 422),
+        ({"provider": "anthropic"}, 422),
     ],
 )
 def test_bad_values_are_refused(client, change, status):

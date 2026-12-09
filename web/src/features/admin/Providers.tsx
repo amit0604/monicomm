@@ -1,5 +1,5 @@
 import { Link2, Pencil, Plus, Power, Trash2, X } from "lucide-react";
-import { useEffect, useState, type FormEvent } from "react";
+import { Fragment, useEffect, useState, type FormEvent } from "react";
 import {
   Button,
   EmptyState,
@@ -19,8 +19,15 @@ import {
   type Provider,
   type ProviderForm,
 } from "./api";
-import { HealthPill, useLoaded } from "./parts";
+import { EditRow, HealthPill, useLoaded } from "./parts";
 import { NoticeLine, useAction } from "./useAction";
+
+/** A provider's edit form: its id, values, and relays as typed. */
+interface Draft {
+  id: string;
+  form: ProviderForm;
+  relays: string;
+}
 
 const NEW_PROVIDER: ProviderForm = {
   name: "",
@@ -55,7 +62,8 @@ export function Providers({ version }: { version: number }) {
   const devices = useLoaded(devicesApi.list);
   const [form, setForm] = useState<ProviderForm>(NEW_PROVIDER);
   const [relayText, setRelayText] = useState("");
-  const [editing, setEditing] = useState<string | null>(null);
+  // the provider whose row has its edit form open, and that form's values
+  const [editing, setEditing] = useState<Draft | null>(null);
   const { busy, notice, run } = useAction<"save" | "change">();
   const reloadCollectors = collectors.reload;
   useEffect(() => {
@@ -70,29 +78,116 @@ export function Providers({ version }: { version: number }) {
     id ? (syslogCollectors.find((c) => c.id === id)?.name ?? id) : t("providers.no_collector");
   const deviceList = devices.data?.devices ?? [];
 
-  const reset = () => {
-    setForm(NEW_PROVIDER);
-    setRelayText("");
-    setEditing(null);
-  };
-
-  function save(e: FormEvent) {
+  function add(e: FormEvent) {
     e.preventDefault();
     const body = { ...form, relays: splitRelays(relayText) };
     void run("save", async () => {
-      if (editing) await providersApi.update(editing, body);
-      else await providersApi.add(body);
-      reset();
+      await providersApi.add(body);
+      setForm(NEW_PROVIDER);
+      setRelayText("");
       reload();
-      return { ok: true, key: editing ? "sources.saved" : "providers.added" };
+      return { ok: true, key: "providers.added" };
     });
   }
 
-  const edit = (p: Provider) => {
-    setEditing(p.id);
-    setForm(formOf(p));
-    setRelayText(p.relays.join(", "));
-  };
+  function update(e: FormEvent) {
+    e.preventDefault();
+    if (!editing) return;
+    const { id, form: draft, relays } = editing;
+    void run("save", async () => {
+      await providersApi.update(id, { ...draft, relays: splitRelays(relays) });
+      setEditing(null);
+      reload();
+      return { ok: true, key: "sources.saved" };
+    });
+  }
+
+  const edit = (p: Provider) =>
+    setEditing({ id: p.id, form: formOf(p), relays: p.relays.join(", ") });
+
+  /** The provider fields, for the add form and a row's edit form. */
+  const fields = (
+    value: ProviderForm,
+    set: (next: ProviderForm) => void,
+    relays: string,
+    setRelays: (text: string) => void,
+    key: string,
+  ) => (
+    <>
+      <label className="field">
+        {t("sources.name")}
+        <input
+          className="admin__control"
+          required
+          maxLength={80}
+          placeholder="Checkmk"
+          value={value.name}
+          onChange={(e) => set({ ...value, name: e.target.value })}
+        />
+      </label>
+      <label className="field">
+        {t("sources.kind")}
+        <select
+          className="admin__control"
+          value={value.type}
+          onChange={(e) => set({ ...value, type: e.target.value as Provider["type"] })}
+        >
+          {TYPES.map((type) => (
+            <option key={type} value={type}>
+              {t(`providers.type_${type}`)}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="field">
+        {t("providers.relays")}
+        <input
+          className="admin__control"
+          dir="ltr"
+          maxLength={1000}
+          placeholder="192.168.108.30"
+          aria-describedby={`provider-relays-hint-${key}`}
+          value={relays}
+          onChange={(e) => setRelays(e.target.value)}
+        />
+      </label>
+      <label className="field">
+        {t("providers.collector")}
+        <select
+          className="admin__control"
+          value={value.collector}
+          onChange={(e) => set({ ...value, collector: e.target.value })}
+        >
+          <option value="">{t("providers.no_collector")}</option>
+          {syslogCollectors.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <p id={`provider-relays-hint-${key}`} className="muted admin__wide">
+        {t("providers.relays_hint")}
+      </p>
+      <label className="field admin__wide">
+        {t("sources.notes")}
+        <input
+          className="admin__control"
+          maxLength={500}
+          value={value.notes}
+          onChange={(e) => set({ ...value, notes: e.target.value })}
+        />
+      </label>
+      <label className="admin__check admin__wide">
+        <input
+          type="checkbox"
+          checked={value.enabled}
+          onChange={(e) => set({ ...value, enabled: e.target.checked })}
+        />
+        {t("providers.enabled")}
+      </label>
+    </>
+  );
   const toggle = (p: Provider) =>
     void run("change", async () => {
       await providersApi.update(p.id, { ...formOf(p), enabled: !p.enabled });
@@ -103,7 +198,7 @@ export function Providers({ version }: { version: number }) {
     if (!window.confirm(t("sources.remove_confirm", { name: p.name }))) return;
     void run("change", async () => {
       await providersApi.remove(p.id);
-      if (editing === p.id) reset();
+      if (editing?.id === p.id) setEditing(null);
       reload();
       return { ok: true, key: "sources.removed" };
     });
@@ -138,78 +233,108 @@ export function Providers({ version }: { version: number }) {
             </thead>
             <tbody>
               {data.providers.map((p) => (
-                <tr key={p.id}>
-                  <td>
-                    <bdi>{p.name}</bdi>
-                    <div className="muted">
-                      {t(`providers.type_${p.type}`)} ·{" "}
-                      <span className="mono" dir="ltr">
-                        {p.id}
-                      </span>
-                    </div>
-                    {!p.enabled && <Tag muted>{t("sources.off")}</Tag>}
-                  </td>
-                  <td className="mono" dir="ltr">
-                    {p.relays.length ? p.relays.join(", ") : "—"}
-                  </td>
-                  <td>
-                    <bdi>{collectorName(p.collector)}</bdi>
-                  </td>
-                  <td>
-                    <HealthPill health={p.health} lastSeen={p.last_seen} />
-                  </td>
-                  <td>
-                    {p.unmatched_total > 0 ? (
-                      <StatusPill
-                        status="warning"
-                        label={t("providers.unmatched_count", {
-                          hosts: p.hosts,
-                          unmatched: p.unmatched_total,
+                <Fragment key={p.id}>
+                  <tr>
+                    <td>
+                      <bdi>{p.name}</bdi>
+                      <div className="muted">
+                        {t(`providers.type_${p.type}`)} ·{" "}
+                        <span className="mono" dir="ltr">
+                          {p.id}
+                        </span>
+                      </div>
+                      {!p.enabled && <Tag muted>{t("sources.off")}</Tag>}
+                    </td>
+                    <td className="mono" dir="ltr">
+                      {p.relays.length ? p.relays.join(", ") : "—"}
+                    </td>
+                    <td>
+                      <bdi>{collectorName(p.collector)}</bdi>
+                    </td>
+                    <td>
+                      <HealthPill health={p.health} lastSeen={p.last_seen} />
+                    </td>
+                    <td>
+                      {p.unmatched_total > 0 ? (
+                        <StatusPill
+                          status="warning"
+                          label={t("providers.unmatched_count", {
+                            hosts: p.hosts,
+                            unmatched: p.unmatched_total,
+                          })}
+                        />
+                      ) : (
+                        t("providers.host_count", { hosts: p.hosts })
+                      )}
+                    </td>
+                    <td className="admin__row-actions">
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        iconOnly
+                        aria-label={t("sources.edit", { name: p.name })}
+                        title={t("sources.edit", { name: p.name })}
+                        aria-expanded={editing?.id === p.id}
+                        onClick={() => (editing?.id === p.id ? setEditing(null) : edit(p))}
+                      >
+                        <Pencil size={16} aria-hidden="true" />
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        iconOnly
+                        aria-label={t(p.enabled ? "sources.turn_off" : "sources.turn_on", {
+                          name: p.name,
                         })}
-                      />
-                    ) : (
-                      t("providers.host_count", { hosts: p.hosts })
-                    )}
-                  </td>
-                  <td className="admin__row-actions">
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      iconOnly
-                      aria-label={t("sources.edit", { name: p.name })}
-                      title={t("sources.edit", { name: p.name })}
-                      onClick={() => edit(p)}
-                    >
-                      <Pencil size={16} aria-hidden="true" />
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      iconOnly
-                      aria-label={t(p.enabled ? "sources.turn_off" : "sources.turn_on", {
-                        name: p.name,
-                      })}
-                      title={t(p.enabled ? "sources.turn_off" : "sources.turn_on", {
-                        name: p.name,
-                      })}
-                      disabled={busy !== null}
-                      onClick={() => toggle(p)}
-                    >
-                      <Power size={16} aria-hidden="true" />
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      iconOnly
-                      aria-label={t("sources.remove", { name: p.name })}
-                      title={t("sources.remove", { name: p.name })}
-                      disabled={busy !== null}
-                      onClick={() => remove(p)}
-                    >
-                      <Trash2 size={16} aria-hidden="true" />
-                    </Button>
-                  </td>
-                </tr>
+                        title={t(p.enabled ? "sources.turn_off" : "sources.turn_on", {
+                          name: p.name,
+                        })}
+                        disabled={busy !== null}
+                        onClick={() => toggle(p)}
+                      >
+                        <Power size={16} aria-hidden="true" />
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        iconOnly
+                        aria-label={t("sources.remove", { name: p.name })}
+                        title={t("sources.remove", { name: p.name })}
+                        disabled={busy !== null}
+                        onClick={() => remove(p)}
+                      >
+                        <Trash2 size={16} aria-hidden="true" />
+                      </Button>
+                    </td>
+                  </tr>
+                  {editing?.id === p.id && (
+                    <EditRow colSpan={6} onClose={() => setEditing(null)}>
+                      <form
+                        className="admin__grid"
+                        onSubmit={update}
+                        aria-label={t("sources.edit", { name: p.name })}
+                      >
+                        {fields(
+                          editing.form,
+                          (next) => setEditing({ ...editing, form: next }),
+                          editing.relays,
+                          (relays) => setEditing({ ...editing, relays }),
+                          `edit-${p.id}`,
+                        )}
+                        <div className="admin__actions admin__wide">
+                          <Button variant="primary" type="submit" disabled={busy !== null}>
+                            <Pencil size={16} aria-hidden="true" />
+                            {t("admin.save")}
+                          </Button>
+                          <Button onClick={() => setEditing(null)}>
+                            {t("admin.users.cancel")}
+                          </Button>
+                        </div>
+                        <NoticeLine notice={notice} />
+                      </form>
+                    </EditRow>
+                  )}
+                </Fragment>
               ))}
             </tbody>
           </table>
@@ -225,97 +350,17 @@ export function Providers({ version }: { version: number }) {
             />
           ) : null,
         )}
-        <form
-          className="admin__grid"
-          onSubmit={save}
-          aria-label={t(editing ? "providers.edit" : "providers.add")}
-        >
-          <h3 className="admin__subtitle">{t(editing ? "providers.edit" : "providers.add")}</h3>
-          <label className="field">
-            {t("sources.name")}
-            <input
-              className="admin__control"
-              required
-              maxLength={80}
-              placeholder="Checkmk"
-              value={form.name}
-              onChange={(e) => setForm({ ...form, name: e.target.value })}
-            />
-          </label>
-          <label className="field">
-            {t("sources.kind")}
-            <select
-              className="admin__control"
-              value={form.type}
-              onChange={(e) => setForm({ ...form, type: e.target.value as Provider["type"] })}
-            >
-              {TYPES.map((type) => (
-                <option key={type} value={type}>
-                  {t(`providers.type_${type}`)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="field">
-            {t("providers.relays")}
-            <input
-              className="admin__control"
-              dir="ltr"
-              maxLength={1000}
-              placeholder="192.168.108.30"
-              aria-describedby="provider-relays-hint"
-              value={relayText}
-              onChange={(e) => setRelayText(e.target.value)}
-            />
-          </label>
-          <label className="field">
-            {t("providers.collector")}
-            <select
-              className="admin__control"
-              value={form.collector}
-              onChange={(e) => setForm({ ...form, collector: e.target.value })}
-            >
-              <option value="">{t("providers.no_collector")}</option>
-              {syslogCollectors.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <p id="provider-relays-hint" className="muted admin__wide">
-            {t("providers.relays_hint")}
-          </p>
-          <label className="field admin__wide">
-            {t("sources.notes")}
-            <input
-              className="admin__control"
-              maxLength={500}
-              value={form.notes}
-              onChange={(e) => setForm({ ...form, notes: e.target.value })}
-            />
-          </label>
-          <label className="admin__check admin__wide">
-            <input
-              type="checkbox"
-              checked={form.enabled}
-              onChange={(e) => setForm({ ...form, enabled: e.target.checked })}
-            />
-            {t("providers.enabled")}
-          </label>
+        <form className="admin__grid" onSubmit={add} aria-label={t("providers.add")}>
+          <h3 className="admin__subtitle">{t("providers.add")}</h3>
+          {fields(form, setForm, relayText, setRelayText, "add")}
           <div className="admin__actions admin__wide">
             <Button variant="primary" type="submit" disabled={busy !== null}>
-              {editing ? (
-                <Pencil size={16} aria-hidden="true" />
-              ) : (
-                <Plus size={16} aria-hidden="true" />
-              )}
-              {t(editing ? "admin.save" : "sources.add")}
+              <Plus size={16} aria-hidden="true" />
+              {t("sources.add")}
             </Button>
-            {editing && <Button onClick={reset}>{t("admin.users.cancel")}</Button>}
           </div>
         </form>
-        <NoticeLine notice={notice} />
+        {!editing && <NoticeLine notice={notice} />}
       </div>
     </Panel>
   );

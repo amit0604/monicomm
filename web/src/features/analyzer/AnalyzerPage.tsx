@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
-import type { FormEvent } from "react";
-import { ShieldCheck } from "lucide-react";
-import { AiTag, Button, EmptyState, ErrorState, Panel, Skeleton, Tag } from "../../components/ui";
+import { EmptyState, ErrorState, Panel, Skeleton, Tag } from "../../components/ui";
 import { useI18n } from "../../i18n";
-import { ApiError, createReport, getReport, getTopology, listReports, parseChange } from "./api";
-import type { Change, ChangeKind, Report, ReportSummary, Topology } from "./api";
+import { ApiError, createReport, getReport, getTopology, listReports } from "./api";
+import type { Report, ReportSummary } from "./api";
+import { ChangeForm } from "./ChangeForm";
 import { ImpactReport, RiskPill } from "./ImpactReport";
 import "./analyzer.css";
 
@@ -76,7 +75,7 @@ export function AnalyzerPage() {
       <ChangeForm
         topology={topo.data}
         busy={report.loading}
-        onSimulate={(change) => show(() => createReport(change), saved.reload)}
+        onSimulate={(changes) => show(() => createReport(changes), saved.reload)}
       />
     );
 
@@ -110,151 +109,6 @@ export function AnalyzerPage() {
         </Panel>
       </div>
     </div>
-  );
-}
-
-function ChangeForm({
-  topology,
-  busy,
-  onSimulate,
-}: {
-  topology: Topology;
-  busy: boolean;
-  onSimulate: (change: Change) => void;
-}) {
-  const { t } = useI18n();
-  const [text, setText] = useState("");
-  const [kind, setKind] = useState<ChangeKind>("interface_down");
-  const [device, setDevice] = useState("");
-  const [iface, setIface] = useState("");
-  const [parsing, setParsing] = useState(false);
-  const [parsed, setParsed] = useState(false);
-  const [parseError, setParseError] = useState<string | null>(null);
-
-  const node = topology.nodes.find((n) => n.id === device);
-  const needsIface = kind === "interface_down";
-  const ready = node !== undefined && (!needsIface || node.interfaces.includes(iface));
-
-  async function understand() {
-    setParsing(true);
-    setParseError(null);
-    setParsed(false);
-    try {
-      const { change } = await parseChange(text.trim());
-      setKind(change.kind);
-      setDevice(change.device);
-      setIface(change.interface ?? "");
-      setParsed(true);
-    } catch (e) {
-      const detail = e instanceof ApiError ? e.detail : undefined;
-      setParseError(
-        status(e) === 503
-          ? t("analyzer.modelDown")
-          : detail
-            ? t("analyzer.parseFailed", { reason: detail })
-            : t("analyzer.parseFailedNoReason"),
-      );
-    } finally {
-      setParsing(false);
-    }
-  }
-
-  function submit(e: FormEvent) {
-    e.preventDefault();
-    if (ready) onSimulate({ kind, device, interface: needsIface ? iface : null });
-  }
-
-  return (
-    <form className="analyzer__form" onSubmit={submit}>
-      {topology.source === "demo" && (
-        <p>
-          <Tag>{t("analyzer.demo")}</Tag>
-        </p>
-      )}
-      <label className="field">
-        {t("analyzer.describe")}
-        <textarea
-          rows={3}
-          maxLength={500}
-          value={text}
-          placeholder={t("analyzer.describeHint")}
-          onChange={(e) => setText(e.target.value)}
-        />
-      </label>
-      <div>
-        <Button onClick={understand} disabled={parsing || !text.trim()}>
-          {parsing ? t("analyzer.understanding") : t("analyzer.understand")}
-        </Button>
-      </div>
-      {parseError && (
-        <p className="analyzer__note analyzer__note--error" role="alert">
-          {parseError}
-        </p>
-      )}
-      {parsed && (
-        <p className="analyzer__note" role="status">
-          <AiTag /> {t("analyzer.parsed")}
-        </p>
-      )}
-
-      <label className="field">
-        {t("analyzer.device")}
-        <select
-          className="analyzer__select"
-          value={device}
-          onChange={(e) => {
-            setDevice(e.target.value);
-            setIface("");
-          }}
-        >
-          <option value="">{t("analyzer.choose")}</option>
-          {topology.nodes.map((n) => (
-            <option key={n.id} value={n.id}>
-              {n.id}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label className="field">
-        {t("analyzer.action")}
-        <select
-          className="analyzer__select"
-          value={kind}
-          onChange={(e) => setKind(e.target.value as ChangeKind)}
-        >
-          <option value="interface_down">{t("analyzer.kind.interface_down")}</option>
-          <option value="device_down">{t("analyzer.kind.device_down")}</option>
-        </select>
-      </label>
-      {needsIface && (
-        <label className="field">
-          {t("analyzer.interface")}
-          <select
-            className="analyzer__select mono"
-            value={iface}
-            disabled={!node}
-            onChange={(e) => setIface(e.target.value)}
-          >
-            <option value="">{t("analyzer.choose")}</option>
-            {node?.interfaces.map((i) => (
-              <option key={i} value={i}>
-                {i}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
-
-      <div>
-        <Button type="submit" variant="primary" disabled={!ready || busy}>
-          {busy ? t("analyzer.simulating") : t("analyzer.simulate")}
-        </Button>
-      </div>
-      <p className="analyzer__note muted">
-        <ShieldCheck size={16} aria-hidden="true" />
-        {t("analyzer.safe")}
-      </p>
-    </form>
   );
 }
 

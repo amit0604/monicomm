@@ -17,10 +17,10 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from app.core import inventory
-from app.core.snmp_names import octet_rate
+from app.core.snmp_names import ifkey, octet_rate
 
 FILE = "snmp_metric.jsonl"
 READ_BUDGET = 4 * 1024 * 1024  # bytes read per refresh across today's and yesterday's file
@@ -28,6 +28,9 @@ UP_WITHIN_S = 180  # a device is up if its last snmp_system poll is younger than
 LLDP_STALE_S = 120  # neighbors older than the device's newest LLDP poll by more are gone
 CACHE_S = 10.0
 DAY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+if TYPE_CHECKING:
+    from app.core.live_state import HostState
 
 Record = dict[str, Any]
 _clock = time.time  # wall clock, replaceable in tests
@@ -54,6 +57,9 @@ class Neighbor:
     port_id: str
     port_desc: str
     sys_name: str
+    # Who reported it: "snmp" (Monicomm's poller), or a provider: "checkmk_lldp", "checkmk_cdp",
+    # "checkmk_parent" (Checkmk's parent host: a link without ports)
+    origin: str = "snmp"
 
 
 @dataclass
@@ -80,6 +86,7 @@ class LiveDevice:
     ping_loss_pct: float | None = None
     last_ping_at: datetime | None = None
     down_since: datetime | None = None  # first failed ping since the last answered one
+    provider: "HostState | None" = None  # what a monitoring system (Checkmk) says, see live_state
 
 
 @dataclass(frozen=True)
@@ -373,9 +380,57 @@ def snapshot(ingest_dir: str | Path) -> list[LiveDevice]:
         devices = build(read_lines(key), allowed=inventory.allowed_collectors())
     except OSError:
         devices = []
+    from app.core import live_state  # imports this module
+
+    devices = with_providers(devices, live_state.snapshot(key))
     _cache[key] = (time.monotonic(), devices)
     return devices
 
 
+def with_providers(devices: list[LiveDevice], hosts: "dict[str, HostState]") -> list[LiveDevice]:
+    """Add monitoring-system hosts: on a device SNMP already knows (same IP) as extra facts, else as
+    a device of its own whose reachability is the provider's host state. Never merged silently: the
+    SNMP view stays as it is and the provider's view is kept next to it."""
+    by_ip = {d.ip: d for d in devices}
+    out = list(devices)
+    for ip, h in sorted(hosts.items()):
+        if (d := by_ip.get(ip)) is None:
+            up = h.state == "up"
+            d = LiveDevice(
+                ip=ip,
+                name=h.host,
+                up=False,
+                last_poll_at=h.observed_at,
+                reachable=up,
+                down_since=None if up else h.since,
+            )
+            out.append(d)
+        d.provider = h
+        d.neighbors = d.neighbors + [_provider_neighbor(d, h.provider_type, x) for x in h.links]
+    return out
+
+
+def _provider_neighbor(d: LiveDevice, provider_type: str, link: Any) -> Neighbor:
+    """A provider's link as a neighbor of `d`, so the Mapper and Analyzer read it like LLDP. A local
+    port name the device's own ports know becomes that port's index (its full name and load)."""
+    local = link.local_port or "?"
+    key = ifkey(local)
+    for p in d.ports:
+        if key and key in (ifkey(p.name), ifkey(p.alias)):
+            local = p.index
+            break
+    return Neighbor(
+        local_port=local,
+        chassis_id=link.neighbor_ip,
+        port_id=link.neighbor_port,
+        port_desc="",
+        sys_name=link.neighbor_name,
+        origin=f"{provider_type}_{link.method}",
+    )
+
+
 def clear_cache() -> None:
     _cache.clear()
+    from app.core import live_state
+
+    live_state.clear_cache()

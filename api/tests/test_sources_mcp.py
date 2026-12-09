@@ -384,3 +384,53 @@ def test_monicomm_mcp_tools_cover_every_page(client):
     assert out["list_incidents"] == {"items": [], "total": 0}
     assert out["get_incident"] == {"error": "not_found"}
     assert out["network_map"]["links"]
+
+
+def test_devices_take_a_typed_vendor_and_role_which_then_stay_listed(client):
+    devices = "/api/v1/admin/devices"
+    body = {"name": "fw-1", "ip": "10.0.0.7", "vendor": " Fortinet ", "role": "waf"}
+    made = client.post(devices, json=body).json()
+    assert (made["vendor"], made["role"]) == ("fortinet", "waf")
+    listed = client.get(devices).json()
+    assert listed["vendors"] == ["cisco", "juniper", "other", "fortinet"]
+    assert listed["roles"][-1] == "waf" and listed["roles"][0] == "switch"
+    for bad in ("palo alto", "a,b", 'q"x', "a|b", "x" * 33):  # the collector splits its CSV plainly
+        res = client.post(devices, json=body | {"ip": "10.0.0.8", "vendor": bad})
+        assert res.status_code == 422
+
+
+def test_devices_are_imported_from_csv_with_per_row_results(client):
+    client.post("/api/v1/admin/collectors", json={"id": "s1", "name": "S", "kind": "snmp"})
+    client.post("/api/v1/admin/devices", json={"name": "old", "ip": "10.0.0.1"})
+    text = "\n".join(
+        [
+            "Name,IP,Vendor,Role,credential_profile",
+            "# copied from the collector's inventory/devices.csv",
+            "old-again,10.0.0.1,cisco,switch,ro",  # already listed: skipped
+            "core-2,10.0.0.2,Cisco,router,ro",
+            "",
+            "dup,10.0.0.2,cisco,router,",  # same IP as the row above: skipped
+            "bad-ip,10.0.0.300,cisco,switch,",
+            "bad name!,10.0.0.4,cisco,switch,",
+            "fw-1,10.0.0.5,fortinet,firewall",  # a typed vendor is fine
+        ]
+    )
+    res = client.post("/api/v1/admin/devices/import", json={"csv": text, "poller": "s1"}).json()
+    assert res["added"] == 2
+    assert res["skipped"] == [{"line": 3, "ip": "10.0.0.1"}, {"line": 6, "ip": "10.0.0.2"}]
+    assert res["errors"] == [
+        {"line": 7, "error": "invalid_ip"},
+        {"line": 8, "error": "invalid_name"},
+    ]
+    listed = {d["ip"]: d for d in client.get("/api/v1/admin/devices").json()["devices"]}
+    assert listed["10.0.0.2"]["poller"] == "s1" and listed["10.0.0.2"]["vendor"] == "cisco"
+    assert listed["10.0.0.5"]["vendor"] == "fortinet"
+
+    imp = "/api/v1/admin/devices/import"
+    assert client.post(imp, json={"csv": "host,addr\nx,1"}).json()["detail"] == "missing_columns"
+    rows = "name,ip\n" + "".join(f"d{i},10.1.{i // 250}.{i % 250 + 1}\n" for i in range(2001))
+    assert client.post(imp, json={"csv": rows}).json()["detail"] == "too_many_rows"
+    bad = {"csv": "name,ip\na,10.0.0.9", "poller": "nobody"}
+    assert client.post(imp, json=bad).json()["detail"] == "unknown_poller"
+    row_poller = client.post(imp, json={"csv": "name,ip,poller\na,10.0.0.9,nobody"}).json()
+    assert row_poller["errors"] == [{"line": 2, "error": "unknown_poller"}]

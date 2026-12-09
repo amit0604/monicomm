@@ -1,4 +1,4 @@
-import { Button, EmptyState, Panel } from "../../components/ui";
+import { Button, EmptyState, Panel, Tag } from "../../components/ui";
 import { useState } from "react";
 import { useText } from "./text";
 import { query, useApi, type DeviceList, type DeviceType } from "./api";
@@ -84,6 +84,12 @@ export function Devices(props: { initialStatus?: string; onDevice: (id: string) 
                           <button type="button" className="link">
                             <bdi>{d.name ?? d.ip}</bdi>
                           </button>
+                          {d.sources?.includes("checkmk") && (
+                            <>
+                              {" "}
+                              <Tag muted>{t("src_checkmk")}</Tag>
+                            </>
+                          )}
                         </td>
                         <td className="mono">
                           <bdi>{d.ip}</bdi>

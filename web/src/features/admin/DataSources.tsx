@@ -1,5 +1,5 @@
-import { KeyRound, Pencil, Plus, Power, Trash2 } from "lucide-react";
-import { useEffect, useState, type FormEvent } from "react";
+import { FileSpreadsheet, KeyRound, Pencil, Plus, Power, Trash2 } from "lucide-react";
+import { Fragment, useEffect, useState, type FormEvent } from "react";
 import {
   Button,
   EmptyState,
@@ -10,6 +10,7 @@ import {
   Tag,
 } from "../../components/ui";
 import { useI18n } from "../../i18n";
+import type { MessageKey } from "../../i18n/en";
 import {
   collectorsApi,
   devicesApi,
@@ -19,13 +20,80 @@ import {
   type Device,
   type DeviceForm,
 } from "./api";
-import { HealthPill, TokenOnce, useLoaded } from "./parts";
+import { DeviceImport } from "./DeviceImport";
+import { EditRow, HealthPill, TokenOnce, useLoaded } from "./parts";
 import { Providers } from "./Providers";
 import { NoticeLine, useAction } from "./useAction";
 import "./admin.css";
 
-const VENDORS: Device["vendor"][] = ["cisco", "juniper", "other"];
-const ROLES: Device["role"][] = ["switch", "router", "firewall", "server", "access_point", "other"];
+// Built-in values have translated labels; a value an admin typed is shown as typed.
+const BUILT_IN = {
+  vendor: ["cisco", "juniper", "other"],
+  role: ["switch", "router", "firewall", "server", "access_point", "other"],
+} as const;
+type LabelKind = keyof typeof BUILT_IN;
+/** Same rule as the API (inventory.LABEL): the collector splits its CSV plainly. */
+const LABEL_PATTERN = "[a-z0-9][a-z0-9_\\-]*";
+
+function useLabel() {
+  const { t } = useI18n();
+  return (kind: LabelKind, value: string) =>
+    (BUILT_IN[kind] as readonly string[]).includes(value)
+      ? t(`sources.${kind}_${value}` as MessageKey)
+      : value;
+}
+
+/** A vendor or role: pick one from the list, or pick Other and (optionally) type a new name. */
+function LabelField(props: {
+  kind: LabelKind;
+  value: string;
+  choices: string[];
+  onChange: (value: string) => void;
+}) {
+  const { t } = useI18n();
+  const label = useLabel();
+  const { kind, value, choices, onChange } = props;
+  const listed = choices.includes(value) && value !== "other";
+  const [typing, setTyping] = useState(!listed);
+  const selected = typing ? "other" : value;
+  return (
+    <>
+      <label className="field">
+        {t(`sources.${kind}`)}
+        <select
+          className="admin__control"
+          value={selected}
+          onChange={(e) => {
+            const v = e.target.value;
+            setTyping(v === "other");
+            onChange(v);
+          }}
+        >
+          {choices.map((v) => (
+            <option key={v} value={v}>
+              {v === "other" ? t("sources.other_type") : label(kind, v)}
+            </option>
+          ))}
+        </select>
+      </label>
+      {typing && (
+        <label className="field">
+          {t(`sources.${kind}_new`)}
+          <input
+            className="admin__control"
+            dir="ltr"
+            maxLength={32}
+            pattern={LABEL_PATTERN}
+            placeholder={t("sources.label_hint")}
+            title={t("sources.label_rule")}
+            value={value === "other" ? "" : value}
+            onChange={(e) => onChange(e.target.value.toLowerCase().trim() || "other")}
+          />
+        </label>
+      )}
+    </>
+  );
+}
 const NEW_COLLECTOR: Omit<CollectorForm, "enabled"> & { id: string } = {
   id: "",
   name: "",
@@ -288,7 +356,12 @@ export function Devices({ version }: { version: number }) {
   const { data, error, reload } = useLoaded(devicesApi.list);
   const collectors = useLoaded<CollectorList>(collectorsApi.list);
   const [form, setForm] = useState<DeviceForm>(NEW_DEVICE);
-  const [editing, setEditing] = useState<string | null>(null);
+  // the device whose row has its edit form open, and that form's values
+  const [editing, setEditing] = useState<{ id: string; form: DeviceForm } | null>(null);
+  const [importing, setImporting] = useState(false);
+  // a new key remounts the add form's vendor / role fields after adding
+  const [formKey, setFormKey] = useState(0);
+  const label = useLabel();
   const { busy, notice, run } = useAction<"save" | "remove">();
   const reloadCollectors = collectors.reload;
   useEffect(() => {
@@ -302,30 +375,120 @@ export function Devices({ version }: { version: number }) {
   const pollerName = (id: string) =>
     id ? (pollers.find((c) => c.id === id)?.name ?? id) : t("sources.not_polled");
 
-  function save(e: FormEvent) {
+  function add(e: FormEvent) {
     e.preventDefault();
     void run("save", async () => {
-      if (editing) await devicesApi.update(editing, form);
-      else await devicesApi.add(form);
+      await devicesApi.add(form);
       setForm(NEW_DEVICE);
+      setFormKey((k) => k + 1);
+      reload();
+      return { ok: true, key: "sources.saved" };
+    });
+  }
+
+  function update(e: FormEvent) {
+    e.preventDefault();
+    if (!editing) return;
+    void run("save", async () => {
+      await devicesApi.update(editing.id, editing.form);
       setEditing(null);
       reload();
       return { ok: true, key: "sources.saved" };
     });
   }
 
-  const edit = (d: Device) => {
-    setEditing(d.id);
-    setForm({
-      name: d.name,
-      ip: d.ip,
-      vendor: d.vendor,
-      role: d.role,
-      poller: d.poller,
-      credential_profile: d.credential_profile,
-      enabled: d.enabled,
+  const edit = (d: Device) =>
+    setEditing({
+      id: d.id,
+      form: {
+        name: d.name,
+        ip: d.ip,
+        vendor: d.vendor,
+        role: d.role,
+        poller: d.poller,
+        credential_profile: d.credential_profile,
+        enabled: d.enabled,
+      },
     });
-  };
+  const setDraft = (next: DeviceForm) => editing && setEditing({ ...editing, form: next });
+
+  /** The device fields, for the add form and a row's edit form. */
+  const fields = (value: DeviceForm, set: (next: DeviceForm) => void, key: string) => (
+    <>
+      <label className="field">
+        {t("sources.name")}
+        <input
+          className="admin__control"
+          dir="ltr"
+          required
+          maxLength={80}
+          pattern="[A-Za-z0-9][A-Za-z0-9._ \-]*"
+          value={value.name}
+          onChange={(e) => set({ ...value, name: e.target.value })}
+        />
+      </label>
+      <label className="field">
+        {t("sources.ip")}
+        <input
+          className="admin__control"
+          dir="ltr"
+          required
+          maxLength={45}
+          value={value.ip}
+          onChange={(e) => set({ ...value, ip: e.target.value })}
+        />
+      </label>
+      <LabelField
+        key={`vendor-${key}`}
+        kind="vendor"
+        value={value.vendor}
+        choices={data.vendors}
+        onChange={(vendor) => set({ ...value, vendor })}
+      />
+      <LabelField
+        key={`role-${key}`}
+        kind="role"
+        value={value.role}
+        choices={data.roles}
+        onChange={(role) => set({ ...value, role })}
+      />
+      <label className="field">
+        {t("sources.polled_by")}
+        <select
+          className="admin__control"
+          value={value.poller}
+          onChange={(e) => set({ ...value, poller: e.target.value })}
+        >
+          <option value="">{t("sources.not_polled")}</option>
+          {pollers.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="field">
+        {t("sources.credential_profile")}
+        <input
+          className="admin__control"
+          dir="ltr"
+          maxLength={80}
+          pattern="[A-Za-z0-9._\-]*"
+          placeholder="snmp_ro"
+          value={value.credential_profile}
+          onChange={(e) => set({ ...value, credential_profile: e.target.value })}
+        />
+      </label>
+      <label className="admin__check admin__wide">
+        <input
+          type="checkbox"
+          checked={value.enabled}
+          onChange={(e) => set({ ...value, enabled: e.target.checked })}
+        />
+        {t("sources.enabled")}
+      </label>
+    </>
+  );
   const remove = (d: Device) => {
     if (!window.confirm(t("sources.remove_confirm", { name: d.name }))) return;
     void run("remove", async () => {
@@ -342,186 +505,120 @@ export function Devices({ version }: { version: number }) {
         {data.devices.length === 0 ? (
           <EmptyState title={t("sources.no_devices")} body={t("sources.no_devices_body")} />
         ) : (
-          <table className="admin__table">
-            <thead>
-              <tr>
-                <th>{t("sources.name")}</th>
-                <th>{t("sources.ip")}</th>
-                <th>{t("sources.polled_by")}</th>
-                <th>{t("sources.health")}</th>
-                <th>
-                  <span className="visually-hidden">{t("sources.actions")}</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.devices.map((d) => (
-                <tr key={d.id}>
-                  <td>
-                    <bdi>{d.name}</bdi>
-                    <div className="muted">
-                      {t(`sources.vendor_${d.vendor}`)} · {t(`sources.role_${d.role}`)}
-                    </div>
-                    {!d.enabled && <Tag muted>{t("sources.off")}</Tag>}
-                  </td>
-                  <td className="mono" dir="ltr">
-                    {d.ip}
-                  </td>
-                  <td>
-                    <bdi>{pollerName(d.poller)}</bdi>
-                    {d.credential_profile && (
-                      <div className="muted" dir="ltr">
-                        {d.credential_profile}
-                      </div>
-                    )}
-                  </td>
-                  <td>
-                    <HealthPill health={d.health} lastSeen={d.last_seen} />
-                  </td>
-                  <td className="admin__row-actions">
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      iconOnly
-                      aria-label={t("sources.edit", { name: d.name })}
-                      title={t("sources.edit", { name: d.name })}
-                      onClick={() => edit(d)}
-                    >
-                      <Pencil size={16} aria-hidden="true" />
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      iconOnly
-                      aria-label={t("sources.remove", { name: d.name })}
-                      title={t("sources.remove", { name: d.name })}
-                      disabled={busy !== null}
-                      onClick={() => remove(d)}
-                    >
-                      <Trash2 size={16} aria-hidden="true" />
-                    </Button>
-                  </td>
+          // its own scroll, so a long list doesn't push Providers far down the page
+          <div
+            className="admin__scroll"
+            role="region"
+            tabIndex={0}
+            aria-label={t("sources.device_count", { count: data.devices.length })}
+          >
+            <table className="admin__table">
+              <thead>
+                <tr>
+                  <th>{t("sources.name")}</th>
+                  <th>{t("sources.ip")}</th>
+                  <th>{t("sources.polled_by")}</th>
+                  <th>{t("sources.health")}</th>
+                  <th>
+                    <span className="visually-hidden">{t("sources.actions")}</span>
+                  </th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {data.devices.map((d) => (
+                  <Fragment key={d.id}>
+                    <tr>
+                      <td>
+                        <bdi>{d.name}</bdi>
+                        <div className="muted">
+                          {label("vendor", d.vendor)} · {label("role", d.role)}
+                        </div>
+                        {!d.enabled && <Tag muted>{t("sources.off")}</Tag>}
+                      </td>
+                      <td className="mono" dir="ltr">
+                        {d.ip}
+                      </td>
+                      <td>
+                        <bdi>{pollerName(d.poller)}</bdi>
+                        {d.credential_profile && (
+                          <div className="muted" dir="ltr">
+                            {d.credential_profile}
+                          </div>
+                        )}
+                      </td>
+                      <td>
+                        <HealthPill health={d.health} lastSeen={d.last_seen} />
+                      </td>
+                      <td className="admin__row-actions">
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          iconOnly
+                          aria-label={t("sources.edit", { name: d.name })}
+                          title={t("sources.edit", { name: d.name })}
+                          aria-expanded={editing?.id === d.id}
+                          onClick={() => (editing?.id === d.id ? setEditing(null) : edit(d))}
+                        >
+                          <Pencil size={16} aria-hidden="true" />
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          iconOnly
+                          aria-label={t("sources.remove", { name: d.name })}
+                          title={t("sources.remove", { name: d.name })}
+                          disabled={busy !== null}
+                          onClick={() => remove(d)}
+                        >
+                          <Trash2 size={16} aria-hidden="true" />
+                        </Button>
+                      </td>
+                    </tr>
+                    {editing?.id === d.id && (
+                      <EditRow colSpan={5} onClose={() => setEditing(null)}>
+                        <form
+                          className="admin__grid"
+                          onSubmit={update}
+                          aria-label={t("sources.edit", { name: d.name })}
+                        >
+                          {fields(editing.form, setDraft, `edit-${d.id}`)}
+                          <div className="admin__actions admin__wide">
+                            <Button variant="primary" type="submit" disabled={busy !== null}>
+                              <Pencil size={16} aria-hidden="true" />
+                              {t("admin.save")}
+                            </Button>
+                            <Button onClick={() => setEditing(null)}>
+                              {t("admin.users.cancel")}
+                            </Button>
+                          </div>
+                          <NoticeLine notice={notice} />
+                        </form>
+                      </EditRow>
+                    )}
+                  </Fragment>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
-        <form
-          className="admin__grid"
-          onSubmit={save}
-          aria-label={t(editing ? "sources.edit_device" : "sources.add_device")}
-        >
-          <h3 className="admin__subtitle">
-            {t(editing ? "sources.edit_device" : "sources.add_device")}
-          </h3>
-          <label className="field">
-            {t("sources.name")}
-            <input
-              className="admin__control"
-              dir="ltr"
-              required
-              maxLength={80}
-              pattern="[A-Za-z0-9][A-Za-z0-9._ \-]*"
-              value={form.name}
-              onChange={(e) => setForm({ ...form, name: e.target.value })}
-            />
-          </label>
-          <label className="field">
-            {t("sources.ip")}
-            <input
-              className="admin__control"
-              dir="ltr"
-              required
-              maxLength={45}
-              value={form.ip}
-              onChange={(e) => setForm({ ...form, ip: e.target.value })}
-            />
-          </label>
-          <label className="field">
-            {t("sources.vendor")}
-            <select
-              className="admin__control"
-              value={form.vendor}
-              onChange={(e) => setForm({ ...form, vendor: e.target.value as Device["vendor"] })}
-            >
-              {VENDORS.map((v) => (
-                <option key={v} value={v}>
-                  {t(`sources.vendor_${v}`)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="field">
-            {t("sources.role")}
-            <select
-              className="admin__control"
-              value={form.role}
-              onChange={(e) => setForm({ ...form, role: e.target.value as Device["role"] })}
-            >
-              {ROLES.map((r) => (
-                <option key={r} value={r}>
-                  {t(`sources.role_${r}`)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="field">
-            {t("sources.polled_by")}
-            <select
-              className="admin__control"
-              value={form.poller}
-              onChange={(e) => setForm({ ...form, poller: e.target.value })}
-            >
-              <option value="">{t("sources.not_polled")}</option>
-              {pollers.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="field">
-            {t("sources.credential_profile")}
-            <input
-              className="admin__control"
-              dir="ltr"
-              maxLength={80}
-              pattern="[A-Za-z0-9._\-]*"
-              placeholder="snmp_ro"
-              value={form.credential_profile}
-              onChange={(e) => setForm({ ...form, credential_profile: e.target.value })}
-            />
-          </label>
-          <label className="admin__check admin__wide">
-            <input
-              type="checkbox"
-              checked={form.enabled}
-              onChange={(e) => setForm({ ...form, enabled: e.target.checked })}
-            />
-            {t("sources.enabled")}
-          </label>
+        <div className="admin__actions">
+          <Button aria-expanded={importing} onClick={() => setImporting((v) => !v)}>
+            <FileSpreadsheet size={16} aria-hidden="true" />
+            {t(importing ? "sources.import_close" : "sources.import_open")}
+          </Button>
+        </div>
+        {importing && <DeviceImport pollers={pollers} onDone={reload} />}
+        <form className="admin__grid" onSubmit={add} aria-label={t("sources.add_device")}>
+          <h3 className="admin__subtitle">{t("sources.add_device")}</h3>
+          {fields(form, setForm, `add-${formKey}`)}
           <div className="admin__actions admin__wide">
             <Button variant="primary" type="submit" disabled={busy !== null}>
-              {editing ? (
-                <Pencil size={16} aria-hidden="true" />
-              ) : (
-                <Plus size={16} aria-hidden="true" />
-              )}
-              {t(editing ? "admin.save" : "sources.add")}
+              <Plus size={16} aria-hidden="true" />
+              {t("sources.add")}
             </Button>
-            {editing && (
-              <Button
-                onClick={() => {
-                  setEditing(null);
-                  setForm(NEW_DEVICE);
-                }}
-              >
-                {t("admin.users.cancel")}
-              </Button>
-            )}
           </div>
         </form>
-        <NoticeLine notice={notice} />
+        {!editing && <NoticeLine notice={notice} />}
       </div>
     </Panel>
   );

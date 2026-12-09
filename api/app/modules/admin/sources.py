@@ -1,7 +1,7 @@
 """Admin page API for data sources: collectors and devices to poll. Signed-in admins only.
 
 /api/v1/admin/collectors   the syslog / SNMP collector VMs (with health from the ingest files)
-/api/v1/admin/devices      the devices the SNMP collectors poll
+/api/v1/admin/devices      the devices the SNMP collectors poll (POST /import: many at once, as CSV)
 /api/v1/collectors/targets the SNMP collector pulls its device list here, with its own token
 
 Collector tokens are never returned (shown once). Monicomm holds no device credentials.
@@ -15,7 +15,7 @@ from typing import Literal
 
 from fastapi import APIRouter, Header, HTTPException
 from fastapi.responses import PlainTextResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 
 from app.core import ingest_status, inventory
 from app.core.config import get_settings
@@ -203,7 +203,91 @@ def _check_poller(poller: str) -> None:
 @router.get("/devices")
 def list_devices(_admin: AdminDep) -> dict:
     status = _status()
-    return {"devices": [_device_view(d, status) for d in _load(inventory.devices)]}
+    items = _load(inventory.devices)
+    vendors, roles = inventory.choices(items)
+    return {
+        "devices": [_device_view(d, status) for d in items],
+        "vendors": vendors,  # built-in ones first, then values admins typed
+        "roles": roles,
+    }
+
+
+# Bulk import: the same columns as the SNMP collector's inventory/devices.csv, plus `poller`.
+IMPORT_COLUMNS = ("name", "ip", "vendor", "role", "poller", "credential_profile")
+MAX_IMPORT_ROWS = 2000
+MAX_IMPORT_CHARS = 500_000
+
+
+class DeviceImport(BaseModel):
+    csv: str = Field(min_length=1, max_length=MAX_IMPORT_CHARS)
+    poller: str = Field(default="", max_length=63)  # for rows without a poller column / value
+
+
+def _row_error(err: ValidationError) -> str:
+    field = str(err.errors()[0]["loc"][0]) if err.errors()[0]["loc"] else ""
+    return f"invalid_{field}" if field in IMPORT_COLUMNS else "invalid"
+
+
+def _parse_import(text: str) -> tuple[list[str], list[tuple[int, list[str]]]]:
+    """The header and the data rows with their line numbers; "#" lines and blank lines skipped."""
+    rows: list[tuple[int, list[str]]] = []
+    header: list[str] | None = None
+    for number, line in enumerate(text.splitlines(), start=1):
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        cells = [c.strip() for c in next(csv.reader([line]))]
+        if header is None:
+            header = [c.lower() for c in cells]
+            continue
+        rows.append((number, cells))
+    return header or [], rows
+
+
+@router.post("/devices/import")
+def import_devices(body: DeviceImport, admin: AdminDep) -> dict:
+    """Add many devices at once. A row whose IP is already listed is skipped; a bad row is reported
+    with its line number and the rest still go in."""
+    header, rows = _parse_import(body.csv)
+    if "name" not in header or "ip" not in header:
+        raise HTTPException(422, "missing_columns")
+    if len(rows) > MAX_IMPORT_ROWS:
+        raise HTTPException(422, "too_many_rows")
+    pollers = {c.id for c in _load(inventory.collectors) if c.kind == "snmp"}
+    if body.poller and body.poller not in pollers:
+        raise HTTPException(422, "unknown_poller")
+
+    errors: list[dict] = []
+    ready: list[tuple[int, inventory.Device]] = []
+    for line, cells in rows:
+        given = {k: v for k, v in zip(header, cells, strict=False) if k in IMPORT_COLUMNS and v}
+        given.setdefault("poller", body.poller)
+        try:
+            device = inventory.Device(**DeviceIn(**given).model_dump())
+        except ValidationError as e:  # a bad IP too: Device checks it
+            errors.append({"line": line, "error": _row_error(e)})
+            continue
+        if device.poller and device.poller not in pollers:
+            errors.append({"line": line, "error": "unknown_poller"})
+            continue
+        ready.append((line, device))
+
+    skipped: list[dict] = []
+
+    def add(items):
+        known = {d.ip for d in items}
+        added = 0
+        for line, device in ready:
+            if device.ip in known:
+                skipped.append({"line": line, "ip": device.ip})
+                continue
+            known.add(device.ip)
+            items.append(device)
+            added += 1
+        return added
+
+    added = _changed(inventory.devices, add) if ready else 0
+    log.info("admin: %s imported %d devices (%d skipped)", admin.name, added, len(skipped))
+    return {"added": added, "skipped": skipped, "errors": errors}
 
 
 @router.post("/devices", status_code=201)

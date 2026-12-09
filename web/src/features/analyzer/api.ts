@@ -2,7 +2,15 @@
 const BASE = "/api/v1/analyzer/impact";
 
 export type Source = "demo" | "live";
-export type ChangeKind = "interface_down" | "device_down";
+export type ChangeKind =
+  | "interface_down"
+  | "device_down"
+  | "site_down"
+  | "link_degraded"
+  | "link_remove"
+  | "link_add";
+/** One report can combine up to this many changes (api MAX_CHANGES). */
+export const MAX_CHANGES = 10;
 export type Risk = "low" | "medium" | "high";
 export type ItemStatus = "critical" | "warning" | "neutral";
 
@@ -35,8 +43,14 @@ export interface Topology {
 
 export interface Change {
   kind: ChangeKind;
-  device: string;
-  interface: string | null;
+  device?: string;
+  interface?: string | null;
+  site?: string | null;
+  link?: string | null; // a link id from the topology
+  capacity_pct?: number | null; // link_degraded: capacity left, 1-99
+  peer?: string | null; // link_add: the other device
+  peer_interface?: string | null;
+  capacity_mbps?: number | null; // link_add
 }
 
 export interface Affected {
@@ -84,10 +98,12 @@ export interface ReportSummary {
 export interface Report extends ReportSummary {
   data_as_of: string;
   change: Change;
+  changes?: Change[];
   summary: string;
   affected: Affected[];
   reroutes: Reroute[];
   new_spofs: Spof[];
+  resolved_spofs?: Spof[];
   maintenance_window: Window | null;
   rollback: string;
   warnings: string[];
@@ -105,8 +121,12 @@ export const getTopology = () => request<Topology>("/topology");
 export const parseChange = (text: string) =>
   request<{ change: Change }>("/parse", { method: "POST", body: JSON.stringify({ text }) });
 
-export const createReport = (change: Change) =>
-  request<Report>("/reports", { method: "POST", body: JSON.stringify({ change }) });
+/** One change is sent as `change`, several (applied together) as `changes`. */
+export const createReport = (changes: Change[]) =>
+  request<Report>("/reports", {
+    method: "POST",
+    body: JSON.stringify(changes.length === 1 ? { change: changes[0] } : { changes }),
+  });
 
 export const listReports = () => request<ReportSummary[]>("/reports");
 

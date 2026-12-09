@@ -2,17 +2,22 @@
 import { ApiError, request } from "../../lib/api";
 
 export interface LLMView {
-  provider: "ollama" | "gemini";
+  provider: "ollama" | "openai" | "gemini"; // openai = an OpenAI-compatible server such as vLLM
   base_url: string;
   model: string;
   gemini_model: string;
   key_source: "none" | "env" | "saved";
   saved: boolean;
   dev: boolean; // Gemini and its key can be chosen (developer machines only)
+  llm_key_source: "none" | "env" | "saved"; // the OpenAI-compatible server's key
+  secret_key: boolean; // MONICOMM_SECRET_KEY is set, so a server key can be saved
 }
 
-export interface LLMForm extends Omit<LLMView, "key_source" | "saved" | "dev"> {
-  api_key: string | null; // null = keep the current key
+export interface LLMForm
+  extends Omit<LLMView, "key_source" | "saved" | "dev" | "llm_key_source" | "secret_key"> {
+  api_key: string | null; // Gemini's key. null = keep the current key
+  llm_key: string | null; // the OpenAI-compatible server's key. null = keep it
+  clear_llm_key: boolean;
 }
 
 export interface CheckResult {
@@ -39,6 +44,8 @@ type ErrorCode =
   | "unknown_collector"
   | "unknown_device"
   | "name_taken"
+  | "missing_columns"
+  | "too_many_rows"
   | "database_unavailable"
   | "failed";
 
@@ -58,6 +65,8 @@ const PASSED_ON: ErrorCode[] = [
   "unknown_collector",
   "unknown_device",
   "name_taken",
+  "missing_columns",
+  "too_many_rows",
   "database_unavailable",
 ];
 
@@ -93,8 +102,12 @@ export const llmApi = {
   save: (form: LLMForm) => call<LLMView>("PUT", LLM, form),
   reset: () => call<LLMView>("DELETE", LLM),
   test: (form: LLMForm) => call<CheckResult>("POST", `${LLM}/test`, form),
-  models: (base_url: string) =>
-    call<{ models: string[]; error: "unavailable" | null }>("POST", `${LLM}/models`, { base_url }),
+  models: (base_url: string, provider: "ollama" | "openai", llm_key: string | null) =>
+    call<{ models: string[]; error: "unavailable" | null }>("POST", `${LLM}/models`, {
+      base_url,
+      provider,
+      llm_key,
+    }),
 };
 
 // Login methods (LDAP, SSO). The view holds every setting except the secret.
@@ -149,8 +162,10 @@ export interface Device {
   id: string;
   name: string;
   ip: string;
-  vendor: "cisco" | "juniper" | "other";
-  role: "switch" | "router" | "firewall" | "server" | "access_point" | "other";
+  /** A built-in vendor (cisco, juniper, other) or one an admin typed (lowercase slug). */
+  vendor: string;
+  /** A built-in role (switch, router, firewall, server, access_point, other) or a typed one. */
+  role: string;
   poller: string;
   credential_profile: string;
   enabled: boolean;
@@ -159,6 +174,16 @@ export interface Device {
   health: Health;
 }
 export type DeviceForm = Omit<Device, "id" | "last_seen" | "seen" | "health">;
+export interface DeviceList {
+  devices: Device[];
+  vendors: string[]; // built-in ones first, then typed ones in use
+  roles: string[];
+}
+export interface ImportResult {
+  added: number;
+  skipped: { line: number; ip: string }[];
+  errors: { line: number; error: string }[];
+}
 
 const ADMIN = "/api/v1/admin";
 export const collectorsApi = {
@@ -172,7 +197,9 @@ export const collectorsApi = {
   remove: (id: string) => call<void>("DELETE", `${ADMIN}/collectors/${encodeURIComponent(id)}`),
 };
 export const devicesApi = {
-  list: () => call<{ devices: Device[] }>("GET", `${ADMIN}/devices`),
+  list: () => call<DeviceList>("GET", `${ADMIN}/devices`),
+  importCsv: (csv: string, poller: string) =>
+    call<ImportResult>("POST", `${ADMIN}/devices/import`, { csv, poller }),
   add: (form: DeviceForm) => call<Device>("POST", `${ADMIN}/devices`, form),
   update: (id: string, form: DeviceForm) =>
     call<Device>("PUT", `${ADMIN}/devices/${encodeURIComponent(id)}`, form),
