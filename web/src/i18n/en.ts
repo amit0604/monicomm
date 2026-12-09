@@ -754,6 +754,41 @@ export const en = {
   "sources.edit": "Edit {name}",
   "sources.edit_device": "Edit device",
   "sources.add_device": "Add a device",
+  "sources.other_type": "Other (type a name)",
+  "sources.vendor_new": "New vendor (optional)",
+  "sources.role_new": "New role (optional)",
+  "sources.label_hint": "for example fortinet",
+  "sources.label_rule":
+    "Lowercase letters, digits, - and _ only, up to 32. Once a device uses it, it is offered in the list.",
+  "sources.device_count": "{count} devices",
+  "sources.import_open": "Import from CSV",
+  "sources.import_close": "Close the import",
+  "sources.import": "Import devices from CSV",
+  "sources.import_intro":
+    "Columns: name, ip, vendor, role, poller, credential_profile. Only name and ip are needed, and the SNMP collector's inventory/devices.csv works as it is. Rows whose IP address is already listed are skipped.",
+  "sources.import_text": "CSV text (paste, or choose a file)",
+  "sources.import_poller": "Polled by (rows that don't name a collector)",
+  "sources.import_file": "Choose a file",
+  "sources.import_go": "Import",
+  "sources.import_too_big":
+    "That is too much for one import (about 2000 rows at most). Split the file.",
+  "sources.import_result":
+    "Added {added}. Skipped {skipped} already listed. {errors} rows with errors.",
+  "sources.import_skipped": "Already listed: {ips}",
+  "sources.import_line": "Line {line}",
+  "sources.import_err_invalid_ip": "not a valid IP address",
+  "sources.import_err_invalid_name": "the name may use letters, digits, space, dot, - and _ only",
+  "sources.import_err_invalid_vendor":
+    "the vendor may use letters, digits, - and _ only (no spaces)",
+  "sources.import_err_invalid_role": "the role may use letters, digits, - and _ only (no spaces)",
+  "sources.import_err_invalid_poller": "the collector id is too long",
+  "sources.import_err_invalid_credential_profile":
+    "the credential profile may use letters, digits, dot, - and _ only",
+  "sources.import_err_unknown_poller": "no SNMP collector has that id",
+  "sources.import_err_invalid": "this row can't be read",
+  "admin.error.missing_columns": "The first line must name the columns, with at least name and ip.",
+  "admin.error.too_many_rows":
+    "That is too much for one import (about 2000 rows at most). Split the file.",
   "providers.title": "Providers",
   "providers.intro":
     "Systems your devices already report to, such as Checkmk. A provider relays its devices' syslog to a syslog collector, which takes the device address in a message only from the relay addresses listed here. Monicomm never connects to a provider.",
