@@ -67,6 +67,21 @@ replace `SITE` and `COLLECTOR_IP`. If the main `/etc/rsyslog.conf` already loads
 514, remove those lines there (rsyslog refuses to load a module twice). Check the event pipe path exists:
 `ls -l /omd/sites/SITE/tmp/run/mkeventd/events`.
 
+rsyslog runs as the `syslog` user, which can't write to the site's pipe by default (`Could not open output pipe
+... Permission denied` in `journalctl -u rsyslog`). On Ubuntu both the group and AppArmor have to allow it:
+
+```sh
+usermod -aG SITE syslog
+cat >> /etc/apparmor.d/local/usr.sbin.rsyslogd <<'AA'
+/omd/sites/SITE/tmp/run/mkeventd/events rw,
+/opt/omd/sites/SITE/tmp/run/mkeventd/events rw,
+AA
+apparmor_parser -r /etc/apparmor.d/usr.sbin.rsyslogd
+```
+
+The Event Console drops messages that match no rule: add a rule pack with a rule (state "set by syslog",
+syslog priority emerg to warning) and activate the changes.
+
 Both setups:
 
 ```sh
@@ -80,6 +95,9 @@ still arrive in the Event Console afterwards. To undo, remove the file, restart 
 `MKEVENTD_SYSLOG` back to `on`.
 
 ## 5. Keep the collector's trusted list in step
+
+With the Portainer stack (`deploy/portainer/monicomm-syslog-stack.yml`), set `TRUSTED_RELAYS=<relay-ip>=<provider
+id>` in the stack's variables and update the stack instead. On a VM:
 
 On the syslog collector VM, in `collector/syslog-server/`:
 
