@@ -1,0 +1,15 @@
+{
+  "links": [],
+  "id": "service",
+  "domainType": "service",
+  "value": [
+    {"links": [], "domainType": "dict", "id": "core-sw-01:CPU load",
+     "extensions": {"host_name": "core-sw-01", "host_address": "10.0.1.2", "description": "CPU load", "state": 1, "last_state_change": 1765271000, "plugin_output": "WARN - 15 min load: 4.10 (warn/crit at 4.00/8.00)"}},
+    {"links": [], "domainType": "dict", "id": "core-sw-01:Interface Gi1/0/2",
+     "extensions": {"host_name": "core-sw-01", "host_address": "10.0.1.2", "description": "Interface Gi1/0/2", "state": 2, "last_state_change": 1765272000, "plugin_output": "CRIT - (down)"}},
+    {"links": [], "domainType": "dict", "id": "acc-sw-07:Uptime",
+     "extensions": {"host_name": "acc-sw-07", "description": "Uptime", "state": 3, "last_state_change": 1765270100, "plugin_output": "UNKNOWN - no data"}},
+    {"links": [], "domainType": "dict", "id": "x:ok",
+     "extensions": {"host_name": "core-sw-01", "description": "Memory", "state": 0, "last_state_change": 1, "plugin_output": "OK"}}
+  ]
+}

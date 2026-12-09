@@ -18,16 +18,29 @@ import ipaddress
 import secrets
 import uuid
 from datetime import UTC, datetime
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, BeforeValidator, Field, StringConstraints, field_validator
 
 from app.core.store import Store
 
 SLUG = r"^[a-z0-9][a-z0-9-]{0,62}$"
 
-Vendor = Literal["cisco", "juniper", "other"]
-Role = Literal["switch", "router", "firewall", "server", "access_point", "other"]
+# Vendor and role: the built-in values below, or one an admin typed (stored lowercase). The SNMP
+# collector splits its device list plainly and matches these against its templates, so a value is
+# a short slug: no spaces, commas, quotes or "|".
+VENDORS = ("cisco", "juniper", "other")
+ROLES = ("switch", "router", "firewall", "server", "access_point", "other")
+LABEL = r"^[a-z0-9][a-z0-9_-]{0,31}$"
+
+
+def _lower(value: object) -> object:
+    return value.strip().lower() if isinstance(value, str) else value
+
+
+Label = Annotated[str, BeforeValidator(_lower), StringConstraints(pattern=LABEL)]
+Vendor = Label
+Role = Label
 
 
 class Collector(BaseModel):
@@ -129,3 +142,15 @@ def allowed_collectors() -> frozenset[str] | None:
 
 def accepts(event: dict, allowed: frozenset[str] | None) -> bool:
     return allowed is None or event.get("collector_id") in allowed
+
+
+def choices(devices: list[Device]) -> tuple[list[str], list[str]]:
+    """The vendor and role lists to offer: the built-in ones, then any typed value a device uses."""
+
+    def merge(built_in: tuple[str, ...], used: set[str]) -> list[str]:
+        return [*built_in, *sorted(used - set(built_in))]
+
+    return (
+        merge(VENDORS, {d.vendor for d in devices}),
+        merge(ROLES, {d.role for d in devices}),
+    )

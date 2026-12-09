@@ -15,6 +15,7 @@ from app.modules.dashboard.models import (
     Event,
     Interface,
     Metrics,
+    ProviderProblem,
     Source,
 )
 
@@ -99,7 +100,28 @@ def to_device(d: live_snmp.LiveDevice) -> Device:
         ping_loss_pct=d.ping_loss_pct,
         last_ping_at=d.last_ping_at,
         down_since=d.down_since,
+        sources=sources(d),
+        provider_state=d.provider.state if d.provider else None,  # type: ignore[arg-type]
     )
+
+
+def sources(d: live_snmp.LiveDevice) -> list:
+    out = ["snmp"] if d.snmp_seen or d.last_ping_at else []
+    if d.provider and d.provider.provider_type == "checkmk":
+        out.append("checkmk")
+    return out
+
+
+def problems(d: live_snmp.LiveDevice) -> list[ProviderProblem]:
+    if not d.provider or d.provider.provider_type != "checkmk":
+        return []
+    order = {"critical": 0, "warning": 1, "unknown": 2}
+    return [
+        ProviderProblem(
+            source="checkmk", object=p.object, state=p.state, since=p.since, output=p.output
+        )  # type: ignore[arg-type]
+        for p in sorted(d.provider.problems, key=lambda p: (order.get(p.state, 3), p.object))
+    ]
 
 
 def to_interface(p: live_snmp.Port) -> Interface:
@@ -141,6 +163,7 @@ class LiveSource:
                         temperature_c=d.temperature_c,
                         uptime_seconds=d.uptime_seconds,
                     ),
+                    provider_problems=problems(d),
                 )
         return None
 
@@ -148,6 +171,23 @@ class LiveSource:
         return []  # syslog and traps are the Investigator's for now
 
     def open_alerts(self) -> list[Alert]:
+        devices = self.live_devices()
+        provider = [
+            Alert(
+                id=f"live-alert-{d.ip}-{p.source}-{p.object}",
+                severity="critical" if p.state == "critical" else "warning",
+                code="provider_problem",
+                device_id=device_id(d.ip),
+                device_name=d.name,
+                opened_at=p.since or (d.provider.observed_at if d.provider else datetime.now(UTC)),
+                source=p.source,
+                object=p.object,
+                detail=p.output or None,
+            )
+            for d in devices
+            if status(d) != "offline"  # a down host's services say nothing new
+            for p in problems(d)
+        ]
         return [
             Alert(
                 id=f"live-alert-{d.ip}",
@@ -157,9 +197,9 @@ class LiveSource:
                 device_name=d.name,
                 opened_at=d.last_poll_at or datetime.now(UTC),
             )
-            for d in self.live_devices()
+            for d in devices
             if status(d) == "offline"
-        ]
+        ] + provider
 
 
 class CombinedSource:

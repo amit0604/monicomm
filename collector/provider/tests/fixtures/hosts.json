@@ -1,0 +1,14 @@
+{
+  "links": [],
+  "id": "host",
+  "domainType": "host",
+  "value": [
+    {"links": [], "domainType": "dict", "id": "core-sw-01", "title": "core-sw-01",
+     "extensions": {"name": "core-sw-01", "address": "10.0.1.2", "state": 0, "last_state_change": 1765200000, "plugin_output": "OK - 10.0.1.2: rta 1.2ms, lost 0%", "parents": []}},
+    {"links": [], "domainType": "dict", "id": "acc-sw-07", "title": "acc-sw-07",
+     "extensions": {"name": "acc-sw-07", "address": "10.0.2.7", "state": 1, "last_state_change": 1765270000, "plugin_output": "CRIT - 10.0.2.7: rta nan, lost 100%", "parents": ["core-sw-01"]}},
+    {"links": [], "domainType": "dict", "id": "ap-12", "title": "ap-12",
+     "extensions": {"name": "ap-12", "address": "10.0.3.12", "state": 2, "last_state_change": 0, "plugin_output": "", "parents": ["acc-sw-07"]}},
+    {"links": [], "domainType": "dict", "id": "", "title": "broken", "extensions": {"name": "", "address": "10.9.9.9", "state": 0}}
+  ]
+}

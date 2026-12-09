@@ -39,6 +39,8 @@ type ErrorCode =
   | "unknown_collector"
   | "unknown_device"
   | "name_taken"
+  | "missing_columns"
+  | "too_many_rows"
   | "database_unavailable"
   | "failed";
 
@@ -58,6 +60,8 @@ const PASSED_ON: ErrorCode[] = [
   "unknown_collector",
   "unknown_device",
   "name_taken",
+  "missing_columns",
+  "too_many_rows",
   "database_unavailable",
 ];
 
@@ -149,8 +153,10 @@ export interface Device {
   id: string;
   name: string;
   ip: string;
-  vendor: "cisco" | "juniper" | "other";
-  role: "switch" | "router" | "firewall" | "server" | "access_point" | "other";
+  /** A built-in vendor (cisco, juniper, other) or one an admin typed (lowercase slug). */
+  vendor: string;
+  /** A built-in role (switch, router, firewall, server, access_point, other) or a typed one. */
+  role: string;
   poller: string;
   credential_profile: string;
   enabled: boolean;
@@ -159,6 +165,16 @@ export interface Device {
   health: Health;
 }
 export type DeviceForm = Omit<Device, "id" | "last_seen" | "seen" | "health">;
+export interface DeviceList {
+  devices: Device[];
+  vendors: string[]; // built-in ones first, then typed ones in use
+  roles: string[];
+}
+export interface ImportResult {
+  added: number;
+  skipped: { line: number; ip: string }[];
+  errors: { line: number; error: string }[];
+}
 
 const ADMIN = "/api/v1/admin";
 export const collectorsApi = {
@@ -172,7 +188,9 @@ export const collectorsApi = {
   remove: (id: string) => call<void>("DELETE", `${ADMIN}/collectors/${encodeURIComponent(id)}`),
 };
 export const devicesApi = {
-  list: () => call<{ devices: Device[] }>("GET", `${ADMIN}/devices`),
+  list: () => call<DeviceList>("GET", `${ADMIN}/devices`),
+  importCsv: (csv: string, poller: string) =>
+    call<ImportResult>("POST", `${ADMIN}/devices/import`, { csv, poller }),
   add: (form: DeviceForm) => call<Device>("POST", `${ADMIN}/devices`, form),
   update: (id: string, form: DeviceForm) =>
     call<Device>("PUT", `${ADMIN}/devices/${encodeURIComponent(id)}`, form),

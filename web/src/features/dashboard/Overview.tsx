@@ -116,6 +116,7 @@ export function Overview(props: { onView: (view: View) => void; onDevice: (id: s
                           <SeverityPill group={a.severity} />
                           <span className="alerts__text">
                             {t(`a_${a.code}`)}
+                            {a.object && <bdi>{a.object}</bdi>}
                             <bdi className="muted">{a.device_name}</bdi>
                           </span>
                           <span className="muted nowrap" title={absolute(a.opened_at)}>

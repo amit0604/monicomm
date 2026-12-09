@@ -150,6 +150,13 @@ same data store and the same local LLM service.
   The SNMP collector pulls its list from `GET /api/v1/collectors/targets` with its token (same CSV columns as its
   `inventory/devices.csv`, plus `credential_profile`); it checks every 5 minutes and restarts its poller when the
   list changed, and falls back to `devices.csv` when Monicomm can't be reached.
+  Vendor and role are a built-in value or one an admin typed ("Other", then a name): a lowercase slug of up to 32
+  (`a-z 0-9 - _`), because the collector splits the CSV plainly and matches them against its templates, so a typed
+  vendor gets only the generic SNMP template. `GET` also returns `vendors` and `roles` (built-in first, then typed
+  ones in use). `POST /devices/import` `{csv, poller}` adds many at once (header row with at least `name` and `ip`;
+  `vendor`, `role`, `poller`, `credential_profile` optional; at most 2000 rows): a row whose IP is already listed is
+  skipped, a bad row is reported by line (`errors: [{line, error}]`) and the rest still go in. The device table
+  scrolls in its own box.
 - **Providers** (`/api/v1/admin/providers`, phase 1 of `plans/third-party-providers/plan.md`): systems the
   devices already report to (Checkmk first). A provider relays its devices' syslog to a syslog collector with the
   device address in RFC 5424 `[origin ip="..."]`; the collector trusts it only from the provider's listed relay
@@ -161,6 +168,17 @@ same data store and the same local LLM service.
   name two devices share matches neither), else the admin's mapping for that provider, else it stays an unknown
   host (kept, listed). Setup on the Checkmk host: `collector/syslog-server/relay/README.md`. Monicomm never
   connects to a provider and holds no provider credentials.
+  **Provider poller** (phase 3, `collector/provider/`, Portainer stack `deploy/portainer/monicomm-provider-stack.yml`):
+  reads Checkmk's REST API with a read-only automation user (GET only, secret kept in that stack) every 60 s and
+  writes `monicomm.state.v1` (every host's state, every service that is not OK) into the ingest volume
+  (`state.jsonl`). The api (`api/app/core/live_state.py`) takes the newest complete poll of each provider that is
+  registered and **turned on** under Providers (the on/off switch), ignores one silent for 10 minutes, and adds its
+  hosts to the live devices: same IP as an SNMP device = one device with both views kept side by side, else a
+  device of its own whose reachability is Checkmk's host state. Dashboard: a "Checkmk" source tag, Checkmk's host
+  state and service problems on the device page, and those problems as open alerts (`provider_problem`). Device
+  fields `sources`, `provider_state`; detail `provider_problems`; alert fields `source`, `object`, `detail`.
+  Next: links (`link.v1`) from Checkmk parents and the LLDP neighbors in Checkmk's HW/SW inventory for the Mapper and
+  Analyzer.
 - **MCP servers for Chat AI** (`api/app/ai/mcp_tools.py`, `/api/v1/admin/mcp/servers`): Streamable HTTP servers inside
   the closed network (airgap check), optional bearer token stored encrypted (`MONICOMM_SECRET_KEY`,
   `api/app/core/secret_box.py`). Test connection and "Refresh tools" list the tools. Only tools the server marks
@@ -194,15 +212,18 @@ same data store and the same local LLM service.
   what data it used and how current it is. Anything it couldn't see is marked "unknown", never "safe".
 - **Built v1** (plan: `plans/change-impact/plan.md`): `api/app/modules/analyzer/` (`simulate.py` pure engine, `parse.py`,
   `store.py`, `router.py`, `demo.py`) and the Analyzer page `web/src/features/analyzer/`.
-  - Changes: `interface_down` and `device_down` only. ACL, VLAN, route cost, VM moves and config diffs come later.
-  - Free text: the local LLM only turns it into `{kind, device, interface}`. The result is checked against the topology,
+  - Changes: `interface_down`, `device_down`, `site_down` (every device at a site), `link_degraded` (less
+    capacity), and for planning `link_remove` / `link_add`; up to 10 of them simulated together (a maintenance
+    window). A report also lists the single points of failure a change removes. ACL, VLAN, route cost, VM moves
+    and config diffs come later.
+  - Free text: the local LLM only turns it into `{kind, device, interface}` (`interface_down` / `device_down`). The result is checked against the topology,
     and the device must be named in the request text, or it is a 422.
   - Model: a lost path = no path to a `core` node. A removed link's load moves from its end farther from core along the
     shortest path to the nearest core (no NetFlow yet). New SPOFs = nodes/links whose loss would newly cut someone off.
   - Risk: **high** = a device or service loses core, or a link at 100 % or more. **medium** = only hosts lost, a link ≥ 80 %,
     a new SPOF, or anything unknown. **low** = none of those.
   - **API (`/api/v1/analyzer/impact`):** `GET /topology` · `POST /parse` `{text}` → `{change}` (422 unparsed, 503 model down) ·
-    `POST /reports` `{change}` → 201 report (422 unknown target) · `GET /reports` · `GET /reports/{id}`. 503 `no_data_source`
+    `POST /reports` `{change}` or `{changes: [...]}` → 201 report (422 unknown target) · `GET /reports` · `GET /reports/{id}`. 503 `no_data_source`
     when no topology source is connected. Report JSON shape: plan file, "Contracts".
   - **Config:** `MONICOMM_ANALYZER_DATA_DIR` (`/data/analyzer`, volume `analyzer-data`).
   - **Interim:** the only topology is DEMO data (`MONICOMM_DEMO_DATA=true` + `MONICOMM_ENV=dev`), shown with a DEMO tag;
@@ -354,6 +375,10 @@ and runs the `configurator`, the only component allowed to change device config,
 human-approved request. Monicomm is blocked from network devices (host firewall on the shared
 `192.168.108.0/24` subnet; a separate VLAN later). Full plan:
 `docs/plans/syslog-snmp-deployment.md`. Setup: `docs/runbooks/collector-servers-setup.md`.
+A site without a VM for it can run the **syslog collector as a Portainer stack** on the Monicomm host
+(`deploy/portainer/monicomm-syslog-stack.yml`): the same Vector pipeline, but it writes straight into Monicomm's
+ingest volume (`monicomm-ingest`) instead of sending over mTLS. It suits a site where a provider's relay (Checkmk)
+is the only sender, because the relay queues while the collector is down.
 Event contract between the collectors and Monicomm `ingest`: `collector/README.md`.
 
 ### Containers in the Monicomm deployment (one service each in `docker-compose.yml`)
@@ -800,6 +825,7 @@ and a one-line entry in the decision log below.
 
 | Date | Decision | Status |
 |---|---|---|
+| 2026-12-09 | The syslog collector can also run as a Portainer stack on the Monicomm host (`deploy/portainer/monicomm-syslog-stack.yml`, made by `make-syslog-stack.sh`, checked in CI). Its Vector config is split: `vector.yaml` (shared), `forward.yaml` (VM: mTLS to ingest) and `local.yaml` (stack: JSON files into the `monicomm-ingest` volume, which the api mounts read-only at `/ingest`). The stack keeps the raw archive (365 days) and deletes ingest files after 14 days. The VM deployment stays the default for sites with many direct senders | PROPOSED |
 | 2026-11-25 | System is air-gapped, fully local, delivered as Docker containers | DECIDED |
 | 2026-11-25 | Six modules: Chat AI, Dashboard, Analyzer, Incident Investigator, Mapper, Catchup (PCAP) | DECIDED |
 | 2026-11-25 | UI: pastel design system, Segoe UI font, Grafana + monday.com style, light and dark themes (section 6A) | DECIDED |
@@ -819,6 +845,9 @@ and a one-line entry in the decision log below.
 | 2026-11-25 | One Chat system prompt, `api/app/ai/prompts/chat_live.md` (the unused `chat_system.md` template was merged into it); enforcement stays in code, not in the prompt | PROPOSED |
 | 2026-11-25 | Dev-only exception to C1: `MONICOMM_LLM_PROVIDER=gemini` (Google AI Studio) for local development without a GPU. Works only with `MONICOMM_ENV=dev` set explicitly (default is `prod`), key only in the local `.env`, the Docker api can't reach it (internal network); ChatIAF sends it demo data only; default stays `ollama` | PROPOSED (needs team approval) |
 | 2026-11-26 | LDAP / Active Directory and SSO login (on top of `MONICOMM_AUTH_PROVIDER=local`). **LDAP** (`api/app/core/ldap_auth.py`, `ldap3`): service-account search + user bind, read-only; role from `memberOf` (admin group, technician group, else `*_DEFAULT_ROLE`; `none` = groups only; nested groups not followed). **SSO** (`api/app/core/sso.py`, `PyJWT[crypto]`): OpenID Connect code flow with PKCE, state cookie + nonce, ID token signature checked against the provider's JWKS (RSA/EC only), issuer, audience, expiry; role from the groups claim. SAML is not supported. A local account with the same name always wins. External users' sessions keep the role from sign in for 8 h. Settings from `.env` or the Admin page (`/api/v1/admin/auth/{ldap,sso}` with `/test`, saved in `MONICOMM_AUTH_SETTINGS_FILE`, mode 600, secrets write-only, **not encrypted**, like `.env`). Every LDAP/SSO address must be inside the closed network (`api/app/core/airgap.py`, plus `MONICOMM_INTERNAL_DOMAINS`). Reaching them needs the opt-in `docker-compose.directory.yml`, which gives the api a second, non-internal network: a change to the network boundary in section 3 | PROPOSED (needs team approval) |
+| 2026-12-09 | Providers phase 3, step 1: the provider poller (`collector/provider/`, Python standard library only, own Portainer stack writing into the monicomm-ingest volume) with the Checkmk adapter (REST API, GET only, read-only automation user whose secret never reaches Monicomm). New contract record `monicomm.state.v1` (hosts and non-OK services, one `poll_id` per poll, `poll_count` for completeness) plus `monicomm.provider_health.v1`. Monicomm counts only providers registered and turned on in Admin > Data sources > Providers. The Dashboard shows Checkmk hosts as devices (one device per IP with SNMP), Checkmk's host state and problems, and problems as open alerts. Each source's view is kept, never merged. Next: `link.v1` from Checkmk parents and inventory LLDP, then the SNMP collector stack for port load | PROPOSED |
+| 2026-12-09 | Analyzer: more simulations. Several changes in one report (up to 10, a maintenance window), a whole site down, a degraded link (capacity only), and planning changes that add or remove a link; reports list the single points of failure a change removes. The report API takes `{changes}` besides `{change}`; old reports still load. Free-text parsing still covers only interface / device down | PROPOSED |
+| 2026-12-09 | Admin > Devices to poll: bulk CSV import (`POST /api/v1/admin/devices/import`, the collector's `devices.csv` works as is; existing IPs skipped, errors per line), vendor and role may be typed values (lowercase slug, kept in the list while a device uses them), and the device table scrolls on its own so Providers stays close | PROPOSED |
 | 2026-12-07 | Dashboards: per-user archive (migration 004 `dashboard_archive`, `PUT|DELETE /{id}/archive`) so people can rotate which dashboards they keep in front without affecting anyone else, and an Archived view to bring them back. Delete, export and kiosk moved into a ⋯ More menu, so the dashboard bar keeps only everyday actions and delete is harder to hit by mistake | PROPOSED |
 | 2026-12-07 | Team dashboards phase 3b: dashboard variables (device, site, vendor, type drop-downs; panels use `$device` etc. in their filters, filled in by the browser), four starter templates, JSON export / import between sites (devices matched by IP, then name), kiosk mode for wall screens (dark, no navigation, optional rotation), and the top bar's time picker now drives dashboards (one shared range, `15m` added) | PROPOSED |
 | 2026-12-07 | Team dashboards phase 3a: share a dashboard with people, AD / SSO groups and admin-made teams, each with view or edit rights (migration 003: `team`, `team_member`, `dashboard_share`); Admin > Teams. Sign-in keeps the user's groups on the session (`User.groups`, server side only) so sharing needs no directory call. Only the owner and admins change sharing or delete; an edit share lets technicians save content; viewers never edit. Sharing moved out of the editor into its own dialog, and a save without `sharing` keeps it | PROPOSED |

@@ -1,0 +1,50 @@
+# Monicomm provider poller (Checkmk) for Portainer: Stacks > Add stack, name it monicomm-provider, Web editor,
+# paste this. The service is collector/provider/ (keep the two in step). It runs on the same Docker host as the
+# monicomm stack, deploy that one first: this stack writes into its ingest volume (monicomm-ingest), which the
+# api reads when MONICOMM_INVESTIGATOR_INGEST_DIR=/ingest is set on the monicomm stack.
+#
+# Image: build collector/provider (docker build -t monicomm-provider:0.1.0 collector/provider) and push it to
+# your registry (README "Portainer"). Reads Checkmk's REST API with GET only, and never writes to Checkmk or
+# to any device.
+#
+# Environment variables:
+#   MONICOMM_PROVIDER_IMAGE   your registry copy, e.g. nexus.example.internal:5000/monicomm-provider:0.1.0
+#   PROVIDER_ID               Admin > Data sources > Providers > the Checkmk provider's id. Turning that
+#                             provider off there makes Monicomm ignore what this stack writes.
+#   CHECKMK_URL               e.g. https://192.0.2.50 (the Checkmk server; no site name)
+#   CHECKMK_SITE              the Checkmk site name
+#   CHECKMK_USER              an automation user in a role without write permissions
+#   CHECKMK_SECRET            its automation secret (kept in Portainer, never sent to Monicomm)
+#   CHECKMK_VERIFY_TLS=true   false only for a lab with a self-signed certificate
+#   COLLECTOR_ID=moni-provider-01, POLL_SECONDS=60, INGEST_KEEP_DAYS=14, MONICOMM_INGEST_VOLUME=monicomm-ingest
+name: monicomm-provider
+
+services:
+  provider:
+    image: ${MONICOMM_PROVIDER_IMAGE:?set MONICOMM_PROVIDER_IMAGE to your registry copy of monicomm-provider}
+    restart: unless-stopped
+    environment:
+      PROVIDER_ID: ${PROVIDER_ID:?set PROVIDER_ID from Admin > Data sources > Providers}
+      PROVIDER_TYPE: checkmk
+      COLLECTOR_ID: ${COLLECTOR_ID:-moni-provider-01}
+      CHECKMK_URL: ${CHECKMK_URL:?set CHECKMK_URL}
+      CHECKMK_SITE: ${CHECKMK_SITE:?set CHECKMK_SITE}
+      CHECKMK_USER: ${CHECKMK_USER:?set CHECKMK_USER}
+      CHECKMK_SECRET: ${CHECKMK_SECRET:?set CHECKMK_SECRET}
+      CHECKMK_VERIFY_TLS: ${CHECKMK_VERIFY_TLS:-true}
+      POLL_SECONDS: ${POLL_SECONDS:-60}
+      INGEST_DIR: /ingest
+      INGEST_KEEP_DAYS: ${INGEST_KEEP_DAYS:-14}
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    volumes:
+      - ingest:/ingest
+    logging:
+      driver: json-file
+      options: {max-size: "20m", max-file: "5"}
+
+volumes:
+  ingest:
+    external: true
+    name: ${MONICOMM_INGEST_VOLUME:-monicomm-ingest}
