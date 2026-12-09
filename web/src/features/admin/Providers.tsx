@@ -64,7 +64,7 @@ export function Providers({ version }: { version: number }) {
   const [relayText, setRelayText] = useState("");
   // the provider whose row has its edit form open, and that form's values
   const [editing, setEditing] = useState<Draft | null>(null);
-  const { busy, notice, run } = useAction<"save" | "change">();
+  const { busy, notice, setNotice, run } = useAction<"save" | "change">();
   const reloadCollectors = collectors.reload;
   useEffect(() => {
     if (version) reloadCollectors();
@@ -102,8 +102,10 @@ export function Providers({ version }: { version: number }) {
     });
   }
 
-  const edit = (p: Provider) =>
+  const edit = (p: Provider) => {
+    setNotice(null); // the last add's notice isn't about this provider
     setEditing({ id: p.id, form: formOf(p), relays: p.relays.join(", ") });
+  };
 
   /** The provider fields, for the add form and a row's edit form. */
   const fields = (
