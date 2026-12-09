@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Builds deploy/portainer/monicomm-all-stack.yml: Monicomm, the syslog collector and the SNMP collector in ONE
+# Builds deploy/portainer/monicomm-all-stack.yml: Monicomm, the syslog and SNMP collectors and the Checkmk provider in ONE
 # Portainer stack. It is the monicomm stack (make-stack.sh's sources) plus the collectors' services from
 # make-syslog-stack.sh --embedded and make-snmp-stack.sh --embedded, which share the api's ingest-data volume.
 # Never edit the stack file by hand: change the sources, then run this again.
 #
 # Trade-off (PROJECT.md decision log, 2026-12-09): Portainer writes all stack variables to stack.env and the api
-# reads that file, so the SNMP credentials are also in the api container's environment. Sites that don't
+# reads that file, so the SNMP credentials and the Checkmk secret are also in the api container's environment. Sites that don't
 # accept that use the separate stack files.
 #
 #   bash deploy/portainer/make-all-stack.sh           write the stack file
@@ -19,9 +19,18 @@ TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 bash deploy/portainer/make-syslog-stack.sh --embedded >"$TMP/syslog.yml"
 bash deploy/portainer/make-snmp-stack.sh --embedded >"$TMP/snmp.yml"
+# The Checkmk provider poller (monicomm-provider-stack.yml), adapted: the api's ingest-data volume, its own
+# collector ID variable, and no required variables, so the stack deploys before Checkmk is set up (the
+# provider container then logs what is missing).
+sed -e '/^volumes:/,$d' \
+  -e 's#- ingest:/ingest#- ingest-data:/ingest#' \
+  -e 's#[$]{COLLECTOR_ID:-#${PROVIDER_COLLECTOR_ID:-#' \
+  -e 's#[$]{MONICOMM_PROVIDER_IMAGE:?[^}]*}#${MONICOMM_PROVIDER_IMAGE:-monicomm-provider:0.1.0}#' \
+  -e 's#[$]{\([A-Z_]*\):?[^}]*}#${\1:-}#' \
+  deploy/portainer/monicomm-provider-stack.yml >"$TMP/provider.yml"
 
 # The collectors first, the monicomm files last (their project name and settings win).
-SOURCES=(-f "$TMP/syslog.yml" -f "$TMP/snmp.yml" -f docker-compose.yml -f docker-compose.traefik.yml
+SOURCES=(-f "$TMP/syslog.yml" -f "$TMP/snmp.yml" -f "$TMP/provider.yml" -f docker-compose.yml -f docker-compose.traefik.yml
   -f docker-compose.directory.yml -f deploy/portainer/portainer.override.yml)
 
 as_json() { docker compose "$@" config --no-interpolate --no-path-resolution --format json; }
@@ -38,7 +47,9 @@ render() {
 #   SNMP (polls UDP 161, read-only): MONICOMM_SNMP_POLLER_IMAGE, MONICOMM_SNMP_SHIPPER_IMAGE, MONICOMM_TARGETS_URL,
 #     MONICOMM_TARGETS_TOKEN, MONICOMM_TARGETS_CA_PEM, SNMP_VERSION (3 or 2c), SNMP_USER / SNMP_AUTH_PASS /
 #     SNMP_PRIV_PASS or SNMP_COMMUNITY, SNMP_COLLECTOR_ID (moni-snmp-01), PING_DEVICES
-# Note: the SNMP credentials are also visible in the api container's environment (Portainer's stack.env).
+#   Checkmk provider (REST API, GET only): MONICOMM_PROVIDER_IMAGE, PROVIDER_ID, CHECKMK_URL, CHECKMK_SITE,
+#     CHECKMK_USER, CHECKMK_SECRET, CHECKMK_VERIFY_TLS (true), CHECKMK_INVENTORY (true), PROVIDER_COLLECTOR_ID
+# Note: the SNMP credentials and the Checkmk secret are also visible in the api container's environment (Portainer's stack.env).
 EOF
   docker compose "${SOURCES[@]}" config --no-interpolate --no-normalize --no-path-resolution
 }

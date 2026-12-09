@@ -8,7 +8,9 @@
 #   SNMP (polls UDP 161, read-only): MONICOMM_SNMP_POLLER_IMAGE, MONICOMM_SNMP_SHIPPER_IMAGE, MONICOMM_TARGETS_URL,
 #     MONICOMM_TARGETS_TOKEN, MONICOMM_TARGETS_CA_PEM, SNMP_VERSION (3 or 2c), SNMP_USER / SNMP_AUTH_PASS /
 #     SNMP_PRIV_PASS or SNMP_COMMUNITY, SNMP_COLLECTOR_ID (moni-snmp-01), PING_DEVICES
-# Note: the SNMP credentials are also visible in the api container's environment (Portainer's stack.env).
+#   Checkmk provider (REST API, GET only): MONICOMM_PROVIDER_IMAGE, PROVIDER_ID, CHECKMK_URL, CHECKMK_SITE,
+#     CHECKMK_USER, CHECKMK_SECRET, CHECKMK_VERIFY_TLS (true), CHECKMK_INVENTORY (true), PROVIDER_COLLECTOR_ID
+# Note: the SNMP credentials and the Checkmk secret are also visible in the api container's environment (Portainer's stack.env).
 name: monicomm
 networks:
   backend:
@@ -125,6 +127,37 @@ services:
     volumes:
       - source: llm-models
         target: /root/.ollama
+        type: volume
+        volume: {}
+  provider:
+    cap_drop:
+      - ALL
+    environment:
+      CHECKMK_INVENTORY: ${CHECKMK_INVENTORY:-true}
+      CHECKMK_SECRET: ${CHECKMK_SECRET:-}
+      CHECKMK_SITE: ${CHECKMK_SITE:-}
+      CHECKMK_URL: ${CHECKMK_URL:-}
+      CHECKMK_USER: ${CHECKMK_USER:-}
+      CHECKMK_VERIFY_TLS: ${CHECKMK_VERIFY_TLS:-true}
+      COLLECTOR_ID: ${PROVIDER_COLLECTOR_ID:-moni-provider-01}
+      INGEST_DIR: /ingest
+      INGEST_KEEP_DAYS: ${INGEST_KEEP_DAYS:-14}
+      POLL_SECONDS: ${POLL_SECONDS:-60}
+      PROVIDER_ID: ${PROVIDER_ID:-}
+      PROVIDER_TYPE: checkmk
+    image: ${MONICOMM_PROVIDER_IMAGE:-monicomm-provider:0.1.0}
+    logging:
+      driver: json-file
+      options:
+        max-file: "5"
+        max-size: 20m
+    read_only: true
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - source: ingest-data
+        target: /ingest
         type: volume
         volume: {}
   queue:

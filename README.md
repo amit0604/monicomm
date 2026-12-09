@@ -299,10 +299,12 @@ Check: `docker logs monicomm-snmp-poller-1` shows `device list from Monicomm (N 
 loaded. Change the templates in `collector/snmp-server/`, then run `bash deploy/portainer/make-snmp-stack.sh`.
 
 **Everything in one stack (optional).** [deploy/portainer/monicomm-all-stack.yml](deploy/portainer/monicomm-all-stack.yml)
-is the `monicomm` stack plus both collectors (services `syslog`, `syslog-retention`, `snmp-poller`,
-`snmp-shipper`), sharing the api's `ingest-data` volume. Use it instead of the three files, with the same variables
-(collector IDs: `SYSLOG_COLLECTOR_ID`, `SNMP_COLLECTOR_ID`). Trade-off: Portainer gives the api every stack variable
-(`stack.env`), so the SNMP credentials are also in the api container's environment. Made by
+is the `monicomm` stack plus both collectors and the Checkmk provider poller (services `syslog`, `syslog-retention`,
+`snmp-poller`, `snmp-shipper`, `provider`), sharing the api's `ingest-data` volume. Use it instead of the three files, with the same variables
+(collector IDs: `SYSLOG_COLLECTOR_ID`, `SNMP_COLLECTOR_ID`, `PROVIDER_COLLECTOR_ID`; the provider image is built from
+`collector/provider`). Until `PROVIDER_ID` and the `CHECKMK_*` variables are set, the `provider` container stops with a
+message saying what is missing. Trade-off: Portainer gives the api every stack variable
+(`stack.env`), so the SNMP credentials and the Checkmk secret are also in the api container's environment. Made by
 `bash deploy/portainer/make-all-stack.sh` (CI checks it).
 
 **Network address ranges.** Monicomm's three networks have fixed ranges: `monicomm-internal` 172.16.10.0/24,
