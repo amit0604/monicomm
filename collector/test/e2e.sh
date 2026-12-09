@@ -97,7 +97,7 @@ docker run -d --name "$P-syslog" --network "$NET" \
   -v "$W/pki/syslog-server:/etc/monicomm/certs:ro" \
   -v "$W/archive:/var/lib/monicomm/syslog" \
   -v "$W/syslog-buffer:/var/lib/vector" \
-  "$VECTOR_IMAGE" --config /etc/vector/vector.yaml >/dev/null
+  "$VECTOR_IMAGE" --config /etc/vector/vector.yaml --config /etc/vector/forward.yaml >/dev/null
 
 echo "== start device"
 docker run -d --name "$P-device" --network "$NET" "$DEVICE_IMAGE" >/dev/null

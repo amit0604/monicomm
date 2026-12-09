@@ -84,6 +84,15 @@ describe("Mapper page", () => {
     expect(graph.added.find((e) => e.data.id === "l2")!.data.line).toBe("dotted");
   });
 
+  it("shows no DEMO label for live data", async () => {
+    respond(200, { ...TOPOLOGY, source: "live" });
+    renderPage();
+    expect(await screen.findByText("5 devices · 3 links")).toBeInTheDocument();
+    // Not in the page at all: CSS that sets display would override a `hidden` attribute.
+    expect(screen.queryByText("DEMO")).toBeNull();
+    expect(screen.queryByText("Demo data – not a real network")).toBeNull();
+  });
+
   it("shows a legend with every link type and status, each with text", async () => {
     respond(200, TOPOLOGY);
     renderPage();

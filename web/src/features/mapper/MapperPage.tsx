@@ -74,11 +74,13 @@ function MapperView({ topology, theme }: { topology: Topology; theme: string }) 
   return (
     <div className="mapper">
       <div className="mapper__bar">
-        <span className="mapper__demo" role="note" hidden={topology.source !== "demo"}>
-          <FlaskConical size={16} aria-hidden="true" />
-          <strong>DEMO</strong>
-          {t("demo")}
-        </span>
+        {topology.source === "demo" && (
+          <span className="mapper__demo" role="note">
+            <FlaskConical size={16} aria-hidden="true" />
+            <strong>DEMO</strong>
+            {t("demo")}
+          </span>
+        )}
         <span className="mapper__summary num">
           {t("summary", { devices: topology.nodes.length, links: topology.links.length })}
         </span>
