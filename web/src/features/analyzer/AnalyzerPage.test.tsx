@@ -30,7 +30,15 @@ const TOPO: Topology = {
       services: [],
     },
   ],
-  links: [],
+  links: [
+    {
+      id: "L1",
+      a: { device: "DEMO-core-sw-01", interface: "GigabitEthernet1/0/1" },
+      b: { device: "DEMO-acc-sw-01", interface: "Gi0/1" },
+      capacity_mbps: 1000,
+      util_pct: 30,
+    },
+  ],
 };
 
 const REPORT: Report = {
@@ -244,5 +252,106 @@ describe("AnalyzerPage", () => {
     fail = false;
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(await screen.findByRole("article", { name: REPORT.title })).toBeInTheDocument();
+  });
+
+  it("simulates several changes together, and a change can be taken out of the plan", async () => {
+    const post = vi.fn(() => [201, REPORT] as [number, unknown]);
+    stubFetch({ ...base, [`POST ${B}/reports`]: post });
+    renderPage();
+    fireEvent.change(await screen.findByRole("combobox", { name: "Action" }), {
+      target: { value: "device_down" },
+    });
+    fireEvent.change(select("Device"), { target: { value: "DEMO-acc-sw-01" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add another change" }));
+    const plan = screen.getByRole("region", { name: "Changes in this plan" });
+    expect(plan).toHaveTextContent("Take DEMO-acc-sw-01 down");
+    expect(select("Device").value).toBe(""); // ready for the next one
+
+    fireEvent.change(select("Device"), { target: { value: "DEMO-core-sw-01" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add another change" }));
+    fireEvent.change(select("Action"), { target: { value: "site_down" } });
+    fireEvent.change(select("Site"), { target: { value: "Site A" } });
+    fireEvent.click(
+      within(plan).getByRole("button", { name: "Remove from the plan: Take DEMO-core-sw-01 down" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Simulate 2 changes together" }));
+    await screen.findByRole("article", { name: REPORT.title });
+    expect(post).toHaveBeenCalledWith({
+      changes: [
+        { kind: "device_down", device: "DEMO-acc-sw-01", interface: null },
+        { kind: "site_down", site: "Site A" },
+      ],
+    });
+  });
+
+  it("degrades a link chosen from the topology", async () => {
+    const post = vi.fn(() => [201, REPORT] as [number, unknown]);
+    stubFetch({ ...base, [`POST ${B}/reports`]: post });
+    renderPage();
+    fireEvent.change(await screen.findByRole("combobox", { name: "Action" }), {
+      target: { value: "link_degraded" },
+    });
+    expect(screen.queryByRole("combobox", { name: "Device" })).toBeNull();
+    fireEvent.change(select("Link"), { target: { value: "L1" } });
+    expect(select("Link").selectedOptions[0].textContent).toBe(
+      "L1: DEMO-core-sw-01 GigabitEthernet1/0/1 ↔ DEMO-acc-sw-01 Gi0/1",
+    );
+    fireEvent.change(screen.getByRole("spinbutton", { name: "Capacity left (%)" }), {
+      target: { value: "30" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Simulate impact" }));
+    await screen.findByRole("article", { name: REPORT.title });
+    expect(post).toHaveBeenCalledWith({
+      change: { kind: "link_degraded", link: "L1", capacity_pct: 30 },
+    });
+  });
+
+  it("plans a new link between two different devices", async () => {
+    const post = vi.fn(() => [201, REPORT] as [number, unknown]);
+    stubFetch({ ...base, [`POST ${B}/reports`]: post });
+    renderPage();
+    fireEvent.change(await screen.findByRole("combobox", { name: "Action" }), {
+      target: { value: "link_add" },
+    });
+    fireEvent.change(select("Device"), { target: { value: "DEMO-acc-sw-01" } });
+    fireEvent.change(select("Other device"), { target: { value: "DEMO-acc-sw-01" } });
+    expect(screen.getByRole("alert")).toHaveTextContent("Choose two different devices.");
+    const simulate = screen.getByRole("button", { name: "Simulate impact" });
+    expect(simulate).toBeDisabled();
+    fireEvent.change(select("Other device"), { target: { value: "DEMO-core-sw-01" } });
+    fireEvent.change(screen.getByRole("spinbutton", { name: "Capacity (Mbit/s, optional)" }), {
+      target: { value: "10000" },
+    });
+    fireEvent.click(simulate);
+    await screen.findByRole("article", { name: REPORT.title });
+    expect(post).toHaveBeenCalledWith({
+      change: {
+        kind: "link_add",
+        device: "DEMO-acc-sw-01",
+        interface: null,
+        peer: "DEMO-core-sw-01",
+        peer_interface: null,
+        capacity_mbps: 10000,
+      },
+    });
+  });
+
+  it("lists the single points of failure a change removes", async () => {
+    const resolved = {
+      ...REPORT,
+      resolved_spofs: [{ kind: "node", id: "a", label: "DEMO-acc-sw-01" }],
+    };
+    stubFetch({
+      ...base,
+      [`GET ${B}/reports`]: () => [200, [SUMMARY]],
+      [`GET ${B}/reports/imp-old`]: () => [200, { ...resolved, title: SUMMARY.title }],
+    });
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: /Reboot DEMO-acc-sw-01/ }));
+    const report = await screen.findByRole("article", { name: SUMMARY.title });
+    expect(
+      within(report).getByRole("heading", { name: "Single points of failure removed" }),
+    ).toBeInTheDocument();
+    expect(within(report).getByText("Removed")).toBeInTheDocument();
   });
 });

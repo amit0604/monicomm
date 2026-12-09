@@ -167,9 +167,9 @@ def test_route_ok(client, monkeypatch):
     fake_llm(monkeypatch, json.dumps({"kind": "device_down", "device": "DEMO-core-sw-01"}))
     r = client.post(URL, json={"text": "reboot core-sw-01"})
     assert r.status_code == 200
-    assert r.json() == {
-        "change": {"kind": "device_down", "device": "DEMO-core-sw-01", "interface": None}
-    }
+    change = r.json()["change"]
+    assert change["kind"] == "device_down" and change["device"] == "DEMO-core-sw-01"
+    assert change["interface"] is None
 
 
 def test_route_prompt_injection_422(client, monkeypatch):
