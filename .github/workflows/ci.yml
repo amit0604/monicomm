@@ -87,6 +87,7 @@ jobs:
       - run: bash deploy/portainer/make-stack.sh --check
       - run: bash deploy/portainer/make-syslog-stack.sh --check
       - run: bash deploy/portainer/make-snmp-stack.sh --check
+      - run: bash deploy/portainer/make-all-stack.sh --check
       - run: bash scripts/smoke_test.sh
       - if: failure()
         run: docker compose logs --no-color

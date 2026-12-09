@@ -298,6 +298,13 @@ shows syslog arriving. Change the pipeline in `collector/syslog-server/vector/`,
 Check: `docker logs monicomm-snmp-poller-1` shows `device list from Monicomm (N device(s))` and the templates it
 loaded. Change the templates in `collector/snmp-server/`, then run `bash deploy/portainer/make-snmp-stack.sh`.
 
+**Everything in one stack (optional).** [deploy/portainer/monicomm-all-stack.yml](deploy/portainer/monicomm-all-stack.yml)
+is the `monicomm` stack plus both collectors (services `syslog`, `syslog-retention`, `snmp-poller`,
+`snmp-shipper`), sharing the api's `ingest-data` volume. Use it instead of the three files, with the same variables
+(collector IDs: `SYSLOG_COLLECTOR_ID`, `SNMP_COLLECTOR_ID`). Trade-off: Portainer gives the api every stack variable
+(`stack.env`), so the SNMP credentials are also in the api container's environment. Made by
+`bash deploy/portainer/make-all-stack.sh` (CI checks it).
+
 **Network address ranges.** Monicomm's three networks have fixed ranges: `monicomm-internal` 172.16.10.0/24,
 `monicomm-edge` 172.16.11.0/24 and `monicomm-directory` 172.16.12.0/24. Without them, a host whose Docker has used up
 172.17-31 hands out 192.168.x.x, which can clash with the site's network. If a range is taken on your host or

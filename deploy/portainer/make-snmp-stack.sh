@@ -8,6 +8,7 @@
 #
 #   bash deploy/portainer/make-snmp-stack.sh           write the stack file
 #   bash deploy/portainer/make-snmp-stack.sh --check   fail if it's out of date (CI)
+#   bash deploy/portainer/make-snmp-stack.sh --embedded  print the services for the one-file stack (make-all-stack.sh)
 set -euo pipefail
 
 ROOT="$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
@@ -21,6 +22,13 @@ TEMPLATES=(10-all 20-cisco 21-juniper 30-routing)
 # A file as a YAML block, indented for the stack; $ doubled so Compose leaves ${VARS} for the container.
 block() { tr -d '\r' <"$1" | sed -e 's/\$/$$/g' -e 's/^/        /' -e 's/^ *$//'; }
 var() { printf '%s' "$1" | tr 'a-z-' 'A-Z_'; }
+
+# Standalone stack names, or the one-file stack's (prefixed, sharing the monicomm stack's ingest-data volume).
+IDVAR=COLLECTOR_ID POLLER=poller SHIPPER=shipper BUFFER=buffer INGEST=ingest
+if [ "${1:-}" = --embedded ]; then
+  IDVAR=SNMP_COLLECTOR_ID
+  POLLER=snmp-poller SHIPPER=snmp-shipper BUFFER=snmp-buffer INGEST=ingest-data
+fi
 
 render() {
   local t writes=""
@@ -66,7 +74,7 @@ x-hardening: &hardening
     options: {max-size: "20m", max-file: "5"}
 
 services:
-  poller:
+  $POLLER:
     <<: *hardening
     image: \${MONICOMM_SNMP_POLLER_IMAGE:-$TELEGRAF_IMAGE}
     entrypoint: ["/bin/sh", "-c"]
@@ -103,9 +111,9 @@ EOF
     block "$SNMP/telegraf/templates/$t.conf.tmpl"
   done
   cat <<EOF
-    depends_on: [shipper]
+    depends_on: [$SHIPPER]
 
-  shipper:
+  $SHIPPER:
     <<: *hardening
     image: \${MONICOMM_SNMP_SHIPPER_IMAGE:-$VECTOR_IMAGE}
     entrypoint: ["/bin/sh", "-c"]
@@ -114,25 +122,30 @@ EOF
         exec vector --config /tmp/vector.yaml --config /tmp/local.yaml
     environment:
       VECTOR_DANGEROUSLY_ALLOW_ENV_VAR_INTERPOLATION: "true"
-      COLLECTOR_ID: \${COLLECTOR_ID:-moni-snmp-01}
+      COLLECTOR_ID: \${$IDVAR:-moni-snmp-01}
       VECTOR_MAIN: |
 $(block "$SNMP/vector/vector.yaml")
       VECTOR_LOCAL: |
 $(block "$SNMP/vector/local.yaml")
     cap_drop: [ALL]
     volumes:
-      - buffer:/var/lib/vector
-      - ingest:/ingest
+      - $BUFFER:/var/lib/vector
+      - $INGEST:/ingest
 
 volumes:
-  buffer: {}
+  $BUFFER: {}
+EOF
+  [ "$INGEST" = ingest ] || return 0
+  cat <<EOF
   ingest:
     name: \${MONICOMM_INGEST_VOLUME:-monicomm-ingest}
     external: true   # made by the monicomm stack
 EOF
 }
 
-if [ "${1:-}" = --check ]; then
+if [ "${1:-}" = --embedded ]; then
+  render
+elif [ "${1:-}" = --check ]; then
   if ! diff -u "$OUT" <(render); then
     echo "deploy/portainer/monicomm-snmp-stack.yml is out of date: run bash deploy/portainer/make-snmp-stack.sh" >&2
     exit 1
