@@ -796,7 +796,6 @@ export const en = {
   "sources.credential_profile": "Credential profile (name on the collector)",
   "sources.enabled": "Poll this device",
   "sources.edit": "Edit {name}",
-  "sources.edit_device": "Edit device",
   "sources.add_device": "Add a device",
   "sources.other_type": "Other (type a name)",
   "sources.vendor_new": "New vendor (optional)",
@@ -851,7 +850,6 @@ export const en = {
   "providers.type_syslog_relay": "Other syslog relay",
   "providers.enabled": "Trust this provider's relays",
   "providers.add": "Add a provider",
-  "providers.edit": "Edit provider",
   "providers.added":
     "Provider added. Run relay-sync.sh on the collector, or wait for its next run.",
   "providers.mapping_title": "Hosts from {name}",

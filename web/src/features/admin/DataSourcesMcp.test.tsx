@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { I18nProvider } from "../../i18n";
 import { AdminTabs } from "./AdminTabs";
 import { DataSources } from "./DataSources";
@@ -97,6 +97,7 @@ const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
     return json({ collector: COLLECTORS.collectors[0], token: "secret-token-123" }, 201);
   if (url.endsWith("/collectors")) return json(COLLECTORS);
   if (url.endsWith("/devices") && method === "POST") return json(DEVICES.devices[0], 201);
+  if (url.includes("/devices/d") && method === "PUT") return json(DEVICES.devices[1]);
   if (url.endsWith("/devices/import"))
     return json({
       added: 1,
@@ -203,9 +204,40 @@ describe("Devices to poll", () => {
   it("edits a device with a typed vendor without losing it", async () => {
     show(<DataSources />);
     fireEvent.click(await screen.findByRole("button", { name: "Edit fw-01" }));
-    const form = screen.getByRole("form", { name: "Edit device" });
+    const form = screen.getByRole("form", { name: "Edit fw-01" });
     expect(within(form).getByLabelText("Vendor")).toHaveValue("fortinet");
     expect(within(form).getByLabelText("Role")).toHaveValue("firewall");
+  });
+
+  it("opens a device's edit form right under its row, and Esc gives focus back", async () => {
+    show(<DataSources />);
+    const pencil = await screen.findByRole("button", { name: "Edit fw-01" });
+    pencil.focus();
+    fireEvent.click(pencil);
+    expect(pencil).toHaveAttribute("aria-expanded", "true");
+    const form = screen.getByRole("form", { name: "Edit fw-01" });
+    // in the next table row after the device, not at the bottom of the page
+    expect(form.closest("tr")?.previousElementSibling).toHaveTextContent("fw-01");
+    expect(within(form).getByLabelText("Name")).toHaveFocus();
+    // the add form at the bottom is still there, empty
+    expect(
+      within(screen.getByRole("form", { name: "Add a device" })).getByLabelText("Name"),
+    ).toHaveValue("");
+    fireEvent.keyDown(within(form).getByLabelText("IP address"), { key: "Escape" });
+    expect(screen.queryByRole("form", { name: "Edit fw-01" })).toBeNull();
+    expect(pencil).toHaveFocus();
+
+    fireEvent.click(pencil);
+    const again = screen.getByRole("form", { name: "Edit fw-01" });
+    fireEvent.change(within(again).getByLabelText("IP address"), {
+      target: { value: "10.0.0.10" },
+    });
+    fireEvent.click(within(again).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.queryByRole("form", { name: "Edit fw-01" })).toBeNull());
+    expect(last("PUT")).toMatchObject({
+      url: "/api/v1/admin/devices/d2",
+      body: { name: "fw-01", ip: "10.0.0.10", vendor: "fortinet" },
+    });
   });
 
   it("imports pasted CSV and lists what was skipped and which lines failed", async () => {

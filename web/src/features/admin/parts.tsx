@@ -1,5 +1,5 @@
 import { Copy, KeyRound } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Button, StatusPill, type Status } from "../../components/ui";
 import { useI18n } from "../../i18n";
 import type { MessageKey } from "../../i18n/en";
@@ -74,4 +74,48 @@ export function useLoaded<T>(load: () => Promise<T>) {
   }, [load]);
   useEffect(reload, [reload]);
   return { data, error, reload };
+}
+
+/**
+ * The edit form of one table row, opened right under that row instead of at the bottom of the page.
+ * Focus moves into it, Esc closes it, and closing gives focus back to the button that opened it.
+ */
+export function EditRow({
+  colSpan,
+  onClose,
+  children,
+}: {
+  colSpan: number;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  const cell = useRef<HTMLTableCellElement>(null);
+  useEffect(() => {
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const here = cell.current;
+    here?.scrollIntoView?.({ block: "nearest" });
+    here?.querySelector<HTMLElement>("input, select, textarea")?.focus();
+    return () => {
+      // back to the pencil, unless the user already moved somewhere else (another row's pencil)
+      const now = document.activeElement;
+      if (opener?.isConnected && (!now || now === document.body || here?.contains(now)))
+        opener.focus();
+    };
+  }, []);
+  return (
+    <tr className="admin__edit-row">
+      <td
+        colSpan={colSpan}
+        ref={cell}
+        onKeyDown={(e) => {
+          if (e.key !== "Escape") return;
+          e.preventDefault();
+          e.stopPropagation();
+          onClose();
+        }}
+      >
+        {children}
+      </td>
+    </tr>
+  );
 }
