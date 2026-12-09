@@ -2,17 +2,22 @@
 import { ApiError, request } from "../../lib/api";
 
 export interface LLMView {
-  provider: "ollama" | "gemini";
+  provider: "ollama" | "openai" | "gemini"; // openai = an OpenAI-compatible server such as vLLM
   base_url: string;
   model: string;
   gemini_model: string;
   key_source: "none" | "env" | "saved";
   saved: boolean;
   dev: boolean; // Gemini and its key can be chosen (developer machines only)
+  llm_key_source: "none" | "env" | "saved"; // the OpenAI-compatible server's key
+  secret_key: boolean; // MONICOMM_SECRET_KEY is set, so a server key can be saved
 }
 
-export interface LLMForm extends Omit<LLMView, "key_source" | "saved" | "dev"> {
-  api_key: string | null; // null = keep the current key
+export interface LLMForm
+  extends Omit<LLMView, "key_source" | "saved" | "dev" | "llm_key_source" | "secret_key"> {
+  api_key: string | null; // Gemini's key. null = keep the current key
+  llm_key: string | null; // the OpenAI-compatible server's key. null = keep it
+  clear_llm_key: boolean;
 }
 
 export interface CheckResult {
@@ -97,8 +102,12 @@ export const llmApi = {
   save: (form: LLMForm) => call<LLMView>("PUT", LLM, form),
   reset: () => call<LLMView>("DELETE", LLM),
   test: (form: LLMForm) => call<CheckResult>("POST", `${LLM}/test`, form),
-  models: (base_url: string) =>
-    call<{ models: string[]; error: "unavailable" | null }>("POST", `${LLM}/models`, { base_url }),
+  models: (base_url: string, provider: "ollama" | "openai", llm_key: string | null) =>
+    call<{ models: string[]; error: "unavailable" | null }>("POST", `${LLM}/models`, {
+      base_url,
+      provider,
+      llm_key,
+    }),
 };
 
 // Login methods (LDAP, SSO). The view holds every setting except the secret.

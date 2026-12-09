@@ -11,6 +11,8 @@ const view = {
   key_source: "none",
   saved: false,
   dev: true,
+  llm_key_source: "none",
+  secret_key: true,
 };
 const prodView = { ...view, provider: "ollama", dev: false };
 let replies: Record<string, () => Response>;
@@ -97,7 +99,11 @@ describe("AdminPage", () => {
     replies.PUT = () => json({ ...prodView, model: "llama3:8b", saved: true });
     open();
     expect(await screen.findByText(/Chat AI uses it right away/)).toBeInTheDocument();
-    expect(screen.queryByLabelText("AI provider")).toBeNull();
+    const provider = await screen.findByLabelText("AI provider");
+    const kinds = within(provider)
+      .getAllByRole("option")
+      .map((o) => o.getAttribute("value"));
+    expect(kinds).toEqual(["ollama", "openai"]); // no cloud model outside dev
     expect(screen.queryByLabelText("API key")).toBeNull();
     expect(
       await screen.findByText("2 models on this server. Choose one or type its name."),
@@ -116,6 +122,44 @@ describe("AdminPage", () => {
       model: "llama3:8b",
       api_key: null,
     });
+  });
+
+  it("in production: an OpenAI-compatible server (vLLM) with its own key", async () => {
+    replies.GET = () => json(prodView);
+    replies.PUT = () =>
+      json({ ...prodView, provider: "openai", llm_key_source: "saved", saved: true });
+    open();
+    fireEvent.change(await screen.findByLabelText("AI provider"), {
+      target: { value: "openai" },
+    });
+    fireEvent.change(screen.getByLabelText("Server address"), {
+      target: { value: "http://vllm:8000/v1" },
+    });
+    const key = screen.getByLabelText("Server API key (optional)");
+    expect(key).toHaveAttribute("type", "password");
+    fireEvent.change(key, { target: { value: " v-key " } });
+    fireEvent.blur(key);
+    // the models are listed from the vLLM server, with the typed key
+    expect(sentTo("MODELS").at(-1)).toEqual({
+      base_url: "http://vllm:8000/v1",
+      provider: "openai",
+      llm_key: "v-key",
+    });
+    click("Save");
+    expect(await screen.findByText(/Saved\. Chat AI/)).toBeInTheDocument();
+    expect(sentTo("PUT")[0]).toMatchObject({
+      provider: "openai",
+      base_url: "http://vllm:8000/v1",
+      llm_key: "v-key",
+      clear_llm_key: false,
+      api_key: null,
+    });
+    expect(key).toHaveValue("");
+    expect(screen.getByText(/A key is saved here, encrypted/)).toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText("Forget the saved key"));
+    click("Save");
+    expect(await screen.findByText(/Saved\. Chat AI/)).toBeInTheDocument();
+    expect(sentTo("PUT")[1]).toMatchObject({ llm_key: null, clear_llm_key: true });
   });
 
   it("lists the models again for a new server address, and says when it can't", async () => {

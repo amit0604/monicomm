@@ -27,8 +27,10 @@ class Settings(BaseSettings):
     llm_timeout_s: float = 120.0
     pcap_data_dir: str = "/data/pcap"
     pcap_max_upload_mb: int = 500
-    # "ollama" = local, the only option on the closed network; "gemini" = dev-only (env=dev)
+    # Inside the closed network: "ollama" (Ollama's API) or "openai" (an OpenAI-compatible server
+    # such as vLLM: /v1/chat/completions). "gemini" = dev-only (env=dev).
     llm_provider: str = "ollama"
+    llm_api_key: str = ""  # openai only, optional: the server's key (vLLM --api-key)
     gemini_api_key: str = ""  # local .env only, never in git
     gemini_model: str = "gemini-3.5-flash-lite"  # 2.5-flash is deprecated (shutdown 2026-12-01)
     llm_settings_file: str = "/data/auth/llm-settings.json"  # Admin page model connection

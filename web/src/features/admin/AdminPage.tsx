@@ -13,6 +13,13 @@ const KEY_LABEL: Record<LLMView["key_source"], MessageKey> = {
   saved: "admin.key_saved",
 };
 
+// the server whose models are listed: its address and kind, and a key typed for it
+interface ModelsAt {
+  url: string;
+  provider: "ollama" | "openai";
+  key: string | null;
+}
+
 interface Models {
   names: string[];
   error: boolean;
@@ -23,8 +30,10 @@ export function AdminPage() {
   const [view, setView] = useState<LLMView | null>(null);
   const [loadError, setLoadError] = useState<MessageKey | null>(null);
   const [apiKey, setApiKey] = useState("");
-  // the Ollama server whose models are listed: the saved one, then whatever address was typed
-  const [modelsAt, setModelsAt] = useState("");
+  const [llmKey, setLlmKey] = useState("");
+  const [clearKey, setClearKey] = useState(false);
+  // the server whose models are listed: the saved one, then whatever address was typed
+  const [modelsAt, setModelsAt] = useState<ModelsAt | null>(null);
   const [models, setModels] = useState<Models | null>(null);
   const { busy, notice, setNotice, run } = useAction<"test" | "save" | "reset">();
 
@@ -33,7 +42,8 @@ export function AdminPage() {
     llmApi.read().then(
       (v) => {
         setView(v);
-        setModelsAt(v.base_url);
+        if (v.provider !== "gemini")
+          setModelsAt({ url: v.base_url, provider: v.provider, key: null });
       },
       (e: unknown) => setLoadError(errorKey(e)),
     );
@@ -44,7 +54,7 @@ export function AdminPage() {
     if (!modelsAt) return;
     let current = true;
     setModels(null);
-    llmApi.models(modelsAt).then(
+    llmApi.models(modelsAt.url, modelsAt.provider, modelsAt.key).then(
       ({ models: names, error }) => current && setModels({ names, error: error !== null }),
       () => current && setModels({ names: [], error: true }),
     );
@@ -58,16 +68,30 @@ export function AdminPage() {
   if (!view) return <Skeleton />;
 
   const gemini = view.provider === "gemini";
+  const openai = view.provider === "openai";
   const form: LLMForm = {
     provider: view.provider,
     base_url: view.base_url,
     model: view.model,
     gemini_model: view.gemini_model,
     api_key: apiKey.trim() || null,
+    llm_key: openai ? llmKey.trim() || null : null,
+    clear_llm_key: openai && clearKey && !llmKey.trim(),
   };
   const change = (patch: Partial<LLMView>) => {
-    setView({ ...view, ...patch });
+    const next = { ...view, ...patch };
+    setView(next);
     setNotice(null);
+    if (patch.provider && next.provider !== "gemini")
+      setModelsAt({
+        url: next.base_url.trim(),
+        provider: next.provider,
+        key: llmKey.trim() || null,
+      });
+  };
+  const listModels = () => {
+    if (view.provider !== "gemini")
+      setModelsAt({ url: view.base_url.trim(), provider: view.provider, key: form.llm_key });
   };
 
   const test = () =>
@@ -83,6 +107,8 @@ export function AdminPage() {
     void run("save", async () => {
       setView(await llmApi.save(form));
       setApiKey("");
+      setLlmKey("");
+      setClearKey(false);
       return { ok: true, key: "admin.saved" };
     });
   }
@@ -92,6 +118,8 @@ export function AdminPage() {
     void run("reset", async () => {
       setView(await llmApi.reset());
       setApiKey("");
+      setLlmKey("");
+      setClearKey(false);
       return { ok: true, key: "admin.was_reset" };
     });
   }
@@ -112,19 +140,18 @@ export function AdminPage() {
           {import.meta.env.VITE_CHAT_BACKEND !== "api" && <p>{t("admin.mock")}</p>}
           {/* Locked while a request runs, so what is on screen is what was sent. */}
           <fieldset className="admin__fields" disabled={busy !== null}>
-            {view.dev && (
-              <label className="field">
-                {t("admin.provider")}
-                <select
-                  className="admin__control"
-                  value={view.provider}
-                  onChange={(e) => change({ provider: e.target.value as LLMView["provider"] })}
-                >
-                  <option value="gemini">{t("admin.gemini")}</option>
-                  <option value="ollama">{t("admin.ollama")}</option>
-                </select>
-              </label>
-            )}
+            <label className="field">
+              {t("admin.provider")}
+              <select
+                className="admin__control"
+                value={view.provider}
+                onChange={(e) => change({ provider: e.target.value as LLMView["provider"] })}
+              >
+                <option value="ollama">{t("admin.ollama")}</option>
+                <option value="openai">{t("admin.openai")}</option>
+                {(view.dev || gemini) && <option value="gemini">{t("admin.gemini")}</option>}
+              </select>
+            </label>
             {gemini ? (
               <label className="field">
                 {t("admin.key")}
@@ -153,10 +180,60 @@ export function AdminPage() {
                   required
                   maxLength={300}
                   value={view.base_url}
+                  placeholder={openai ? "http://vllm:8000/v1" : "http://llm:11434"}
                   onChange={(e) => change({ base_url: e.target.value })}
-                  onBlur={() => setModelsAt(view.base_url.trim())}
+                  onBlur={listModels}
                 />
               </label>
+            )}
+            {openai && (
+              <>
+                <label className="field">
+                  {t("admin.llm_key")}
+                  <input
+                    className="admin__control"
+                    type="password"
+                    dir="ltr"
+                    autoComplete="new-password"
+                    spellCheck={false}
+                    maxLength={500}
+                    disabled={!view.secret_key}
+                    placeholder={
+                      view.llm_key_source === "none"
+                        ? t("admin.llm_key_optional")
+                        : t("admin.key_keep")
+                    }
+                    aria-describedby="admin-llm-key-hint"
+                    value={llmKey}
+                    onChange={(e) => {
+                      setLlmKey(e.target.value);
+                      setNotice(null);
+                    }}
+                    onBlur={listModels}
+                  />
+                </label>
+                <p id="admin-llm-key-hint" className="muted">
+                  {t(
+                    view.secret_key
+                      ? `admin.llm_key_${view.llm_key_source}`
+                      : "admin.llm_key_no_secret",
+                  )}
+                </p>
+                {view.llm_key_source === "saved" && (
+                  <label className="admin__check">
+                    <input
+                      type="checkbox"
+                      checked={clearKey}
+                      disabled={llmKey.trim() !== ""}
+                      onChange={(e) => {
+                        setClearKey(e.target.checked);
+                        setNotice(null);
+                      }}
+                    />
+                    {t("admin.llm_key_clear")}
+                  </label>
+                )}
+              </>
             )}
             <label className="field">
               {t("admin.model")}
