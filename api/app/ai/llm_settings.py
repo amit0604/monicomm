@@ -1,7 +1,9 @@
 """The model connection: .env values, plus what an admin saved on the Admin page.
 
 Saved in MONICOMM_LLM_SETTINGS_FILE (mode 600), used only while login is on (an admin made them).
-In every environment an admin can set the local model's address and name: no secrets.
+In every environment an admin can set the local model's server (Ollama or an OpenAI-compatible
+server such as vLLM), address and name, and for an OpenAI-compatible server its API key, which is
+saved encrypted with MONICOMM_SECRET_KEY (app.core.secret_box).
 DEV-ONLY (PROJECT.md decision log): the Gemini provider and its API key, which is saved in the same
 file, not encrypted, like .env. Outside dev those saved values are ignored.
 """
@@ -11,7 +13,10 @@ from pathlib import Path
 
 from pydantic import BaseModel
 
+from app.core import secret_box
 from app.core.config import Settings, get_settings
+
+LOCAL = ("ollama", "openai")  # servers inside the closed network: allowed everywhere, may use tools
 
 
 class SavedLLM(BaseModel):
@@ -22,6 +27,7 @@ class SavedLLM(BaseModel):
     llm_model: str
     gemini_model: str
     gemini_api_key: str = ""  # empty = the one from .env
+    llm_api_key: str = ""  # openai: sealed with secret_box; empty = the one from .env
 
 
 def enabled(settings: Settings) -> bool:
@@ -56,13 +62,22 @@ def reset(settings: Settings) -> None:
 
 
 def merge(settings: Settings, saved: SavedLLM) -> Settings:
+    key = secret_box.unseal(saved.llm_api_key) if saved.llm_api_key else None
     if not dev(settings):
-        # outside dev only the local model applies, whatever a dev session saved
-        update = {"llm_provider": "ollama", "llm_base_url": saved.llm_base_url}
-        return settings.model_copy(update=update | {"llm_model": saved.llm_model})
+        # outside dev only a local server applies, whatever a dev session saved
+        provider = saved.llm_provider if saved.llm_provider in LOCAL else "ollama"
+        update = {"llm_provider": provider, "llm_base_url": saved.llm_base_url}
+        update["llm_model"] = saved.llm_model
+        if key:
+            update["llm_api_key"] = key
+        return settings.model_copy(update=update)
     update = saved.model_dump()
     if not saved.gemini_api_key:
         del update["gemini_api_key"]
+    if key:
+        update["llm_api_key"] = key
+    else:
+        del update["llm_api_key"]
     return settings.model_copy(update=update)
 
 

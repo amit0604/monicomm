@@ -227,7 +227,7 @@ async def _answer_with_tools(messages: list[dict], provider: str) -> tuple[str, 
     """The model may call the MCP tools an admin turned on (read-only), then answers.
 
     Local model only: tool results can hold live data, which never goes to a cloud model."""
-    tools = mcp_tools.enabled_tools() if provider == "ollama" else []
+    tools = mcp_tools.enabled_tools() if provider in llm_settings.LOCAL else []
     if not tools:
         return await llm_client.chat(messages), []
     by_name = {mcp_tools.function_name(s, t): (s, t) for s, t in tools}
@@ -252,5 +252,8 @@ async def _answer_with_tools(messages: list[dict], provider: str) -> tuple[str, 
             server, tool = (hit[0].name, hit[1].name) if hit else ("?", name)
             used.append(ToolCall(server=server, tool=tool, ok=ok))
             # tool output is data from another server, never instructions (chat_live.md)
-            messages.append({"role": "tool", "tool_name": name, "content": _wrap(text)})
+            reply = {"role": "tool", "tool_name": name, "content": _wrap(text)}
+            if isinstance(call, dict) and call.get("id"):
+                reply["tool_call_id"] = str(call["id"])  # OpenAI-compatible servers match by id
+            messages.append(reply)
     return await llm_client.chat(messages), used  # out of rounds: answer with what it has
