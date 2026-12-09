@@ -248,3 +248,127 @@ def test_touched_links_without_history_are_unknown():
     r = shut(topo, "core", "p1")
     assert r.maintenance_window is not None
     assert r.unknowns == ["no traffic history for L2"]
+
+
+# Phase 2: several changes at once, site down, degraded links, links added or removed
+
+
+def test_several_changes_together_can_cut_what_each_alone_doesnt(demo):
+    first = Change(kind="interface_down", device="DEMO-dist-sw-01", interface=G + "6")
+    second = Change(kind="interface_down", device="DEMO-dist-sw-02", interface="ge-0/0/4")
+    for alone in (first, second):
+        assert not [a for a in simulate(demo, alone).affected if a.status == "critical"]
+    r = simulate(demo, [first, second])  # both uplinks of DEMO-acc-sw-04
+    assert r.risk == "high"
+    lost = {a.id for a in r.affected if a.kind == "node" and a.status == "critical"}
+    assert lost == {"DEMO-acc-sw-04", "DEMO-ap-202"}
+    assert r.title == f"Shut {G}6 on DEMO-dist-sw-01 + Shut ge-0/0/4 on DEMO-dist-sw-02"
+    assert r.change == first and r.changes == [first, second]
+    assert len(r.rollback.splitlines()) == 2  # one line per change
+
+
+def test_many_changes_get_a_short_title(demo):
+    devices = ["DEMO-ap-101", "DEMO-ap-102", "DEMO-ap-201"]
+    r = simulate(demo, [Change(kind="device_down", device=d) for d in devices])
+    assert r.title == "Take DEMO-ap-101 down (reboot / replace) + 2 more changes"
+    assert [a.id for a in r.affected if a.kind == "node"] == devices
+
+
+def test_site_down_takes_every_device_there(demo):
+    site_b = {n.id for n in demo.nodes if n.site == "Site B"}
+    r = simulate(demo, Change(kind="site_down", site="site b"))  # any case
+    down_now = {a.id for a in r.affected if a.kind == "node" and a.status == "warning"}
+    assert down_now == site_b
+    assert r.title == f"Site down: Site B ({len(site_b)} devices)"
+    assert "Restore power / the WAN at Site B" in r.rollback
+    everything = simulate(demo, Change(kind="site_down", site="Site A"))  # the cores are there
+    assert "No core device remains: everything is unreachable." in everything.warnings
+    assert everything.risk == "high"
+    with pytest.raises(UnknownTarget, match="unknown site"):
+        simulate(demo, Change(kind="site_down", site="Mars"))
+
+
+def test_degraded_link_runs_hot_on_its_own_traffic(demo):
+    r = simulate(demo, Change(kind="link_degraded", link="L2", capacity_pct=50))  # 45 % today
+    (hot,) = [a for a in r.affected if a.kind == "link"]
+    assert (hot.id, hot.status) == ("L2", "warning")
+    assert hot.detail == "45.0% → 90.0% after the change at 50% capacity"
+    assert r.risk == "medium" and r.reroutes == []
+    assert r.title.endswith("at 50% capacity")
+    with pytest.raises(UnknownTarget, match="unknown link"):
+        simulate(demo, Change(kind="link_degraded", link="L999", capacity_pct=50))
+
+
+def test_rerouting_onto_a_degraded_link_counts_both(demo):
+    shut_l2 = Change(kind="interface_down", device="DEMO-core-sw-01", interface=G + "2")
+    slow_l3 = Change(kind="link_degraded", link="L3", capacity_pct=50)
+    r = simulate(demo, [shut_l2, slow_l3])
+    l3 = next(la for la in r.reroutes[0].after if la.link == "L3")
+    assert (l3.util_before, l3.util_after) == (40.0, 170.0)  # 40 % doubled + the moved 4.5 Gbit/s
+    assert r.risk == "high"
+
+
+def test_adding_a_link_removes_single_points_of_failure():
+    topo = tiny([link("L1", "core", "a"), link("L2", "a", "b", a_if="p2")])
+    r = simulate(topo, Change(kind="link_add", device="core", peer="b", capacity_mbps=1000))
+    assert {(s.kind, s.id) for s in r.resolved_spofs} == {
+        ("node", "a"),
+        ("link", "L1"),
+        ("link", "L2"),
+    }
+    assert r.new_spofs == [] and r.risk == "low"
+    assert r.summary.endswith("removes 3 single points of failure.")
+    assert r.title == "Add a link core ↔ b"
+    assert r.rollback.startswith("Planning only")
+
+
+def test_a_new_link_takes_rerouted_load_and_needs_a_capacity():
+    topo = tiny([link("L1", "core", "a", util=30.0)])
+    new = Change(kind="link_add", device="a", peer="core", capacity_mbps=1000)
+    gone = Change(kind="link_remove", link="L1")
+    r = simulate(topo, [new, gone])
+    (rr,) = r.reroutes
+    assert rr.via == ["new-1"] and rr.after[0].util_after == 30.0
+    assert not [a for a in r.affected if a.kind == "node"]
+    unsized = simulate(topo, [Change(kind="link_add", device="a", peer="core"), gone])
+    assert any("capacity of the new link" in u for u in unsized.unknowns)
+    assert unsized.risk == "medium"
+    with pytest.raises(UnknownTarget, match="unknown interface"):
+        simulate(topo, Change(kind="link_add", device="a", peer="core", interface="nope"))
+
+
+def test_removing_a_link_is_planned_like_a_shut_port(demo):
+    r = simulate(demo, Change(kind="link_remove", link="L5"))
+    shut_too = shut(demo, "DEMO-dist-sw-02", "ge-0/0/1")
+    assert r.title.startswith("Remove the link DEMO-core-sw-02")
+    assert [x.via for x in r.reroutes] == [x.via for x in shut_too.reroutes]
+    assert r.rollback.startswith("Reconnect")
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"kind": "site_down"},
+        {"kind": "link_degraded", "link": "L1"},
+        {"kind": "link_degraded", "link": "L1", "capacity_pct": 100},
+        {"kind": "link_remove"},
+        {"kind": "link_add", "device": "a"},
+        {"kind": "link_add", "device": "a", "peer": "a"},
+        {"kind": "device_down"},
+    ],
+)
+def test_each_change_kind_needs_its_fields(fields):
+    with pytest.raises(ValueError):
+        Change(**fields)
+
+
+def test_degrading_an_unpolled_link_is_unknown_not_low(demo):
+    r = simulate(demo, Change(kind="link_degraded", link="L10", capacity_pct=40))
+    (item,) = [a for a in r.affected if a.kind == "link"]
+    assert (item.status, item.detail) == (
+        "neutral",
+        "utilization after the change at 40% capacity unknown",
+    )
+    assert r.risk == "medium"
+    with pytest.raises(ValueError):
+        simulate(demo, [])

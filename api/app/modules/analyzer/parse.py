@@ -3,18 +3,19 @@
 import json
 import re
 from pathlib import Path
-from typing import get_args
 
 from pydantic import ValidationError
 
 from app.ai import llm_client
 from app.core.snmp_names import ifkey
-from app.modules.analyzer.models import Change, ChangeKind, Topology
+from app.modules.analyzer.models import Change, Topology
 
 PROMPT_FILE = Path(__file__).resolve().parents[2] / "ai" / "prompts" / "analyzer_change_parse.md"
 # ponytail: caps keep the prompt small; past ~300 devices send only names that appear in the text
 MAX_DEVICES = 300
 MAX_INTERFACES = 100
+# The model only turns text into these two; the other kinds are built in the form.
+PARSED = ("interface_down", "device_down")
 _FENCE_RE = re.compile(r"```(?:json)?\s*(.*?)```", re.DOTALL)
 
 
@@ -51,7 +52,7 @@ def _validate(data: dict, topo: Topology, text: str) -> Change:
     if isinstance(error, str) and error.strip():
         raise Unparsed(error.strip()[:200])
     kind, device, interface = data.get("kind"), data.get("device"), data.get("interface")
-    if kind not in get_args(ChangeKind):
+    if kind not in PARSED:
         raise Unparsed("unsupported change kind")
     if not isinstance(device, str):
         raise Unparsed("no device")

@@ -63,7 +63,8 @@ def client(store, monkeypatch):
     app.dependency_overrides[router_mod.source_or_503] = FakeSource
     app.dependency_overrides[service.get_store] = lambda: store
 
-    def fake_simulate(topo, change, util_warn=0.8):
+    def fake_simulate(topo, changes, util_warn=0.8):
+        change = changes[0]
         if change.device != "DEMO-core-sw-01":
             raise UnknownTarget(f"unknown device {change.device}")
         return make_report("imp-20261125-abcdef", datetime.now(UTC), change)
@@ -96,7 +97,7 @@ def test_create_then_get_and_list(client):
     assert r.status_code == 201
     rid = r.json()["id"]
     got = client.get(f"{BASE}/reports/{rid}")
-    assert got.status_code == 200 and got.json()["change"] == change
+    assert got.status_code == 200 and got.json()["change"].items() >= change.items()
     listed = client.get(f"{BASE}/reports").json()
     assert [i["id"] for i in listed] == [rid]
     assert set(listed[0]) == {"id", "created_at", "title", "risk", "source"}
@@ -205,3 +206,11 @@ def test_mounted_in_main_app(store):
     finally:
         app.dependency_overrides.pop(service.get_store)
     assert r.status_code == 200 and r.json() == []
+
+
+def test_several_changes_in_one_report(client):
+    one = {"kind": "device_down", "device": "DEMO-core-sw-01"}
+    r = client.post(f"{BASE}/reports", json={"changes": [one, one | {"kind": "device_down"}]})
+    assert r.status_code == 201
+    assert client.post(f"{BASE}/reports", json={}).status_code == 422
+    assert client.post(f"{BASE}/reports", json={"changes": [one] * 11}).status_code == 422

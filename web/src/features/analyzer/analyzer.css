@@ -9,6 +9,7 @@
 
 .analyzer__main {
   display: grid;
+  grid-template-columns: minmax(0, 1fr); /* a wide reroutes table scrolls in its own box */
   gap: var(--page-gap);
 }
 
@@ -202,4 +203,44 @@
   .analyzer {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+/* Changes already in the plan (several changes simulated together) */
+.analyzer__planned {
+  padding: var(--space-2) var(--space-3);
+  background: var(--surface-2);
+  border-radius: var(--radius-sm);
+}
+
+.analyzer__planned-title {
+  margin: 0 0 var(--space-1);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+
+.analyzer__planned ol {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding-inline-start: var(--space-5);
+  font-size: var(--text-sm);
+}
+
+.analyzer__planned li span {
+  overflow-wrap: anywhere;
+}
+
+.analyzer__planned li {
+  display: list-item;
+}
+
+.analyzer__planned li > button {
+  margin-inline-start: var(--space-1);
+  vertical-align: middle;
+}
+
+.analyzer__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
 }
