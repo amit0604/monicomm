@@ -10,6 +10,7 @@ collector/
 │   └── relay/         a provider (Checkmk) relays its devices' syslog: rsyslog snippets, relay-sync.sh
 ├── snmp-server/       trapd (net-snmp) + poller (Telegraf, SNMPv3) + shipper (Vector) → Monicomm (mTLS)
 │   └── snmpq          ad-hoc read-only SNMP (get/walk/test-inform/poll-test) with the stored credentials
+├── provider/         poller for monitoring systems (Checkmk REST API, read-only) → monicomm.state.v1
 ├── dev-ingest/        temporary stand-in for Monicomm `ingest` (TCP 6000, mTLS) that writes JSON files
 ├── pki/make-certs.sh  internal CA + mTLS certificates
 ├── certs/             this VM's certificates (git-ignored)
@@ -59,6 +60,38 @@ Vendor parsing (Cisco `%FAC-SEV-MNEMONIC`, Junos event tags) is Monicomm's job (
 | `tags` | object | `source` (polled device IP), `sysName`, `index` (table row index), plus tag columns (`ifName`, `descr`...) |
 | `fields` | object | counter/gauge/string values named after the MIB object |
 | `polled_at` | integer | Unix ms |
+
+**`monicomm.state.v1`** (`kind: state`, file `state.jsonl`; written by `provider/`, added 2026-12-09)
+
+| Field | Type | Notes |
+|---|---|---|
+| `collector_id`, `provider_id`, `provider_type` | string | which poller ran which provider (`provider_id` = Admin > Data sources > Providers; `provider_type` = `checkmk`) |
+| `poll_id`, `poll_count` | string, integer | one poll's records share an id; `poll_count` says how many there are, so a reader can skip a poll it sees only in part |
+| `source_ip` | string | the host's address in the provider: the device key Monicomm matches on (identity rule: IP, name, mapping) |
+| `provider_host` | string | the provider's name for the host |
+| `object` | string | `host`, or the service name (`Interface Gi1/0/2`, `CPU load`) |
+| `state` | string | host: `up` / `down` / `unreachable`; service: `warning` / `critical` / `unknown` (OK services are not sent) |
+| `since` | timestamp or null | when the state started |
+| `output` | string | the check's text, at most 1,000 characters |
+| `parents` | array of strings | host records only: the provider's parent hosts |
+| `observed_at` | timestamp (UTC) | when the poller read it |
+
+**`monicomm.link.v1`** (`kind: link`, same file and poll as the states; added 2026-12-09)
+
+| Field | Type | Notes |
+|---|---|---|
+| `collector_id`, `provider_id`, `provider_type`, `poll_id`, `poll_count`, `observed_at` | | as in `monicomm.state.v1`; `poll_count` counts states and links together |
+| `method` | string | `lldp` / `cdp`: a neighbor row from the provider's HW/SW inventory; `parent`: the provider's parent host (no ports) |
+| `source_ip`, `provider_host` | string | the host that reports the neighbor |
+| `local_port` | string or null | the host's port, as the inventory names it |
+| `neighbor_name`, `neighbor_ip` | string or null | the neighbor's system name and address (at least one is set) |
+| `neighbor_port` | string or null | the neighbor's port |
+
+Every poll sends every host plus every service that is not OK, and every link (the inventory is re-read every 15
+minutes, in between its last result is sent again), so the newest complete poll is the current picture. After each
+poll, one `monicomm.provider_health.v1` (`kind: provider_health`) line: `ok`, `error` (never the secret), `states`,
+`hosts`, `links`, `inventory_error` (why no inventory links, or null), `observed_at`. Monicomm reads only records
+whose `provider_id` is registered and turned on.
 
 **Collector health** (Vector metric events, not logs): `component_*_events_total`, `buffer_*`, tagged `collector_id`.
 

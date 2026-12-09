@@ -14,6 +14,7 @@ interface Alert {
   device_id: string;
   device_name: string | null;
   opened_at: string;
+  object?: string | null; // provider_problem: the service, e.g. "Interface Gi1/0/2"
 }
 interface Summary {
   open_alerts: Alert[];
@@ -65,7 +66,8 @@ export function Notifications() {
 
   const alerts = data?.open_alerts ?? [];
   const unseen = alerts.filter((a) => !seen.has(a.id)).length;
-  const text = (a: Alert) => t(`dash.a_${a.code}` as MessageKey);
+  const text = (a: Alert) =>
+    t(`dash.a_${a.code}` as MessageKey) + (a.object ? `: ${a.object}` : "");
 
   // Toast for critical alerts that appear while the app is open (not for those already open).
   useEffect(() => {

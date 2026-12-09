@@ -13,7 +13,14 @@ DeviceStatus = Literal["online", "warning", "critical", "suspected_offline", "of
 DeviceType = Literal["router", "switch", "firewall", "server", "access_point", "unknown"]
 Severity = Literal["emerg", "alert", "crit", "err", "warning", "notice", "info", "debug"]
 SeverityGroup = Literal["critical", "warning", "info", "neutral"]
-AlertCode = Literal["device_unreachable", "interface_down", "high_temperature", "high_utilization"]
+AlertCode = Literal[
+    "device_unreachable",
+    "interface_down",
+    "high_temperature",
+    "high_utilization",
+    "provider_problem",
+]
+DataOrigin = Literal["snmp", "checkmk"]
 
 STATUSES: tuple[DeviceStatus, ...] = (
     "online",
@@ -42,6 +49,19 @@ class Device(BaseModel):
     ping_loss_pct: float | None = None
     last_ping_at: datetime | None = None
     down_since: datetime | None = None  # first failed ping since it last answered
+    # Where the facts come from: Monicomm's own SNMP poller, and/or a monitoring system (Checkmk).
+    sources: list[DataOrigin] = []
+    provider_state: Literal["up", "down", "unreachable"] | None = None  # the provider's host state
+
+
+class ProviderProblem(BaseModel):
+    """A service a monitoring system reports as not OK (Checkmk: WARN / CRIT / UNKNOWN)."""
+
+    source: DataOrigin
+    object: str
+    state: Literal["warning", "critical", "unknown"]
+    since: datetime | None
+    output: str
 
 
 class Interface(BaseModel):
@@ -67,6 +87,7 @@ class Metrics(BaseModel):
 class DeviceDetails(Device):
     interfaces: list[Interface]
     metrics: Metrics
+    provider_problems: list[ProviderProblem] = []
 
 
 class Event(BaseModel):
@@ -88,6 +109,10 @@ class Alert(BaseModel):
     device_id: str
     device_name: str | None
     opened_at: datetime
+    # provider_problem only: which system, which service, and the check's text
+    source: DataOrigin | None = None
+    object: str | None = None
+    detail: str | None = None
 
 
 class DeviceCounts(BaseModel):

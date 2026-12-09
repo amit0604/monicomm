@@ -133,6 +133,19 @@ export function ImpactReport({ report }: { report: Report }) {
         )}
       </Section>
 
+      {(report.resolved_spofs?.length ?? 0) > 0 && (
+        <Section title={t("analyzer.resolved")}>
+          <ul className="impact__list">
+            {report.resolved_spofs?.map((s) => (
+              <li key={`${s.kind}:${s.id}`} className="impact__item">
+                <StatusPill status="ok" label={t("analyzer.status.resolved")} />
+                <span className="mono">{s.label}</span>
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )}
+
       <Section title={t("analyzer.window")}>
         <p className="num">
           {w

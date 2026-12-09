@@ -1,0 +1,39 @@
+{
+  "result_code": 0,
+  "result": {
+    "core-sw-01": {
+      "Attributes": {}, "Table": {},
+      "Nodes": {
+        "hardware": {"Attributes": {"Pairs": {"model": "C9300-48P"}}, "Table": {}, "Nodes": {}},
+        "networking": {
+          "Attributes": {}, "Table": {},
+          "Nodes": {
+            "lldp_cache": {
+              "Attributes": {"Pairs": {"local_name": "core-sw-01"}}, "Table": {},
+              "Nodes": {
+                "neighbours": {
+                  "Attributes": {},
+                  "Table": {
+                    "KeyColumns": ["local_port", "neighbour_name"],
+                    "Rows": [
+                      {"local_port": "Gi1/0/7", "neighbour_name": "acc-sw-07.site", "neighbour_port": "Gi0/1", "neighbour_address": "10.0.2.7"},
+                      {"local_port": "Gi1/0/9", "neighbour_name": "", "neighbour_port": "", "neighbour_address": ""}
+                    ]
+                  },
+                  "Nodes": {}
+                }
+              }
+            },
+            "interfaces": {"Attributes": {}, "Table": {"KeyColumns": ["index"], "Rows": [{"index": 1, "description": "Gi1/0/1"}]}, "Nodes": {}}
+          }
+        }
+      }
+    },
+    "acc-sw-07": {
+      "networking": {"cdp_cache": {"neighbours": [
+        {"local_port": "Gi0/1", "neighbour_id": "core-sw-01", "neighbour_port": "GigabitEthernet1/0/7", "neighbour_address": "10.0.1.2"}
+      ]}}
+    },
+    "ap-12": {"Attributes": {}, "Table": {}, "Nodes": {}}
+  }
+}

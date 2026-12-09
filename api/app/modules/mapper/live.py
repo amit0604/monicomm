@@ -20,32 +20,49 @@ def _remote_port(remote: live_snmp.LiveDevice | None, n: live_snmp.Neighbor) -> 
     return named or "?"
 
 
+# Best source first. A provider's link between two devices a better source already links is left
+# out: Monicomm's own LLDP wins over Checkmk's inventory, and both over Checkmk's parents.
+RANK = {"snmp": 0, "checkmk_lldp": 1, "checkmk_cdp": 1, "checkmk_parent": 2}
+
+
 def links_from(devices: list[live_snmp.LiveDevice]) -> list[LinkRecord]:
     by_name = {short_name(d.name): d for d in devices if d.name}
     by_ip = {d.ip: d for d in devices}
     seen: set[frozenset[tuple[str, str]]] = set()
+    linked: dict[frozenset[str], int] = {}  # device pair -> best rank that links it
     links = []
-    for d in devices:
-        if not d.name:
-            continue
-        ports = {p.index: p for p in d.ports}
-        for n in d.neighbors:
-            local = ports.get(n.local_port)
-            remote = by_name.get(short_name(n.sys_name)) if n.sys_name else None
-            remote = remote or by_ip.get(n.chassis_id)
-            a = LinkEnd(device=d.name, port=local.name if local else n.local_port)
-            b_name = remote.name if remote and remote.name else n.sys_name or n.chassis_id
-            b = LinkEnd(device=b_name, port=_remote_port(remote, n))
-            key = frozenset({(a.device, a.port), (b.device, b.port)})
-            if key in seen:  # the other side reports the same link
+    for rank in sorted(set(RANK.values())):
+        new_pairs: dict[frozenset[str], int] = {}
+        for d in devices:
+            if not d.name:
                 continue
-            seen.add(key)
-            # LLDP doesn't say copper or fiber; copper is a placeholder until the ifType mapping
-            links.append(
-                LinkRecord(
-                    a=a, b=b, medium="copper", speed_mbps=local.speed_mbps if local else None
+            ports = {p.index: p for p in d.ports}
+            for n in d.neighbors:
+                if RANK.get(n.origin, 0) != rank:
+                    continue
+                local = ports.get(n.local_port)
+                remote = by_name.get(short_name(n.sys_name)) if n.sys_name else None
+                remote = remote or by_ip.get(n.chassis_id)
+                a = LinkEnd(device=d.name, port=local.name if local else n.local_port)
+                b_name = remote.name if remote and remote.name else n.sys_name or n.chassis_id
+                b = LinkEnd(device=b_name, port=_remote_port(remote, n))
+                key = frozenset({(a.device, a.port), (b.device, b.port)})
+                pair = frozenset({a.device, b.device})
+                if key in seen or pair in linked:  # the other side, or a better source, has it
+                    continue
+                seen.add(key)
+                new_pairs[pair] = rank
+                # LLDP doesn't say copper or fiber; copper is a placeholder until the ifType mapping
+                links.append(
+                    LinkRecord(
+                        a=a,
+                        b=b,
+                        medium="copper",
+                        speed_mbps=local.speed_mbps if local else None,
+                        origin=n.origin if n.origin in RANK else "snmp",  # type: ignore[arg-type]
+                    )
                 )
-            )
+        linked.update(new_pairs)  # within one rank, parallel links (LAG members) all stay
     return links
 
 

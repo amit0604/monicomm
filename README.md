@@ -260,6 +260,25 @@ and the `llm` service starts with the stack.
    (`monicomm_` is the stack name; with images from your registry, use your `MONICOMM_LLM_IMAGE` instead of
    `ollama/ollama:0.5.7`.) Set `MONICOMM_LLM_MODEL` to the model's name.
 
+**Syslog collector as a stack (optional).** Without a VM for the syslog server, run it next to Monicomm:
+Stacks > Add stack, name it `monicomm-syslog`, Web editor: paste
+[deploy/portainer/monicomm-syslog-stack.yml](deploy/portainer/monicomm-syslog-stack.yml). Deploy the `monicomm` stack
+first: this one writes into its `monicomm-ingest` volume.
+
+1. Push the collector image to your registry once, like the database image:
+   `timberio/vector:0.61.0-debian` (`docker pull` it on a connected machine, then `docker save` or tag and push),
+   and set `MONICOMM_SYSLOG_IMAGE=<registry>/timberio/vector:0.61.0-debian` in the stack's variables.
+2. Optional variables: `SYSLOG_PORT` (default 514, on the host), `TRUSTED_RELAYS` (a provider relay, e.g. the Checkmk
+   host: `192.168.108.50=<provider id>`, from Admin > Data sources > Providers), `ARCHIVE_KEEP_DAYS` (365),
+   `INGEST_KEEP_DAYS` (14).
+3. In the `monicomm` stack's variables set `MONICOMM_INVESTIGATOR_INGEST_DIR=/ingest` and update the stack.
+4. Point the senders at the Docker host's address, port 514 (for Checkmk: `target=` in
+   `/etc/rsyslog.d/60-monicomm-relay.conf`, see `collector/syslog-server/relay/README.md`).
+
+Check: `docker logs monicomm-syslog-vector-1` shows `Listening ... 0.0.0.0:514`, and Admin > Data sources
+shows syslog arriving. Change the pipeline in `collector/syslog-server/vector/`, then run
+`bash deploy/portainer/make-syslog-stack.sh` (CI checks it).
+
 **Network address ranges.** Monicomm's three networks have fixed ranges: `monicomm-internal` 172.16.10.0/24,
 `monicomm-edge` 172.16.11.0/24 and `monicomm-directory` 172.16.12.0/24. Without them, a host whose Docker has used up
 172.17-31 hands out 192.168.x.x, which can clash with the site's network. If a range is taken on your host or
@@ -270,6 +289,12 @@ data are not affected.
 
 Don't edit the stack file: change the compose files and run `bash deploy/portainer/make-stack.sh`. CI fails if
 they differ.
+
+**Checkmk as a data source** (optional, a second stack on the same host): when the devices are already monitored by
+Checkmk, [deploy/portainer/monicomm-provider-stack.yml](deploy/portainer/monicomm-provider-stack.yml) reads its REST
+API (GET only, a read-only automation user) and the Dashboard shows those hosts, their state and Checkmk's problems.
+Register the provider in Admin > Data sources > Providers first and give its id as `PROVIDER_ID`; the image is built
+from `collector/provider` and pushed to your registry (`collector/provider/README.md`).
 
 ## CI and CD
 

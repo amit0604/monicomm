@@ -22,6 +22,12 @@ try {
     Invoke-Step "API: tests" { uv run pytest }
     Pop-Location
 
+    Push-Location collector/provider
+    Invoke-Step "Provider poller: format" { uv run --project ../../api ruff format --check . }
+    Invoke-Step "Provider poller: lint" { uv run --project ../../api ruff check . }
+    Invoke-Step "Provider poller: tests" { uv run --project ../../api python -m pytest -q -p no:cacheprovider }
+    Pop-Location
+
     Push-Location web
     Invoke-Step "Web: install" { npm ci }
     Invoke-Step "Web: format, lint, typecheck, tests, build" { npm run check }

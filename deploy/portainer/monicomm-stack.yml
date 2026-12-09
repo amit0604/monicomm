@@ -87,6 +87,11 @@ services:
         target: /data/chat
         type: volume
         volume: {}
+      - read_only: true
+        source: ingest-data
+        target: /ingest
+        type: volume
+        volume: {}
   db:
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-monicomm}
@@ -177,6 +182,8 @@ volumes:
   chat-data: {}
   config-data: {}
   db-data: {}
+  ingest-data:
+    name: ${MONICOMM_INGEST_VOLUME:-monicomm-ingest}
   investigator-data: {}
   llm-models: {}
   pcap-data: {}
