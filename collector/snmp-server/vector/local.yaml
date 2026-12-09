@@ -1,5 +1,6 @@
 # Portainer stack (deploy/portainer/monicomm-snmp-stack.yml): the collector runs on the Monicomm host and
-# writes straight into Monicomm's ingest volume, in the same layout as collector/dev-ingest. Used with vector.yaml.
+# writes straight into Monicomm's ingest volume, in the same layout as collector/dev-ingest, so the api reads
+# it with MONICOMM_INVESTIGATOR_INGEST_DIR=/ingest. No mTLS hop: both stacks are on one host. Used with vector.yaml.
 
 transforms:
   health_as_log:

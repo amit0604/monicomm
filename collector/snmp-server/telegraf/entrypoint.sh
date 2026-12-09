@@ -2,14 +2,14 @@
 # Generates Telegraf SNMP input configs from inventory/devices.csv and the templates,
 # then starts Telegraf. Credentials come from the snmp_ro secret as environment variables
 # that Telegraf substitutes (${SNMP_USER} etc.), so they never land in a config file.
+# The Portainer stack (deploy/portainer/monicomm-snmp-stack.yml) has no secret file: it sets the same
+# variables on the container and points the paths below at the files it writes into /tmp.
 set -eu
 
-# The Portainer stack has no files: it writes the config to TELEGRAF_DIR and passes the credentials
-# as environment variables instead of the snmp_ro secret file.
-SECRET_FILE="${SECRET_FILE:-/run/secrets/snmp_ro}"
-TELEGRAF_DIR="${TELEGRAF_DIR:-/etc/telegraf}"
-INVENTORY="${INVENTORY:-/etc/monicomm/inventory/devices.csv}"
-TEMPLATES="$TELEGRAF_DIR/templates"
+SECRET_FILE="${SNMP_SECRET_FILE:-/run/secrets/snmp_ro}"
+INVENTORY="${DEVICES_CSV_FILE:-/etc/monicomm/inventory/devices.csv}"
+TEMPLATES="${TELEGRAF_TEMPLATES:-/etc/telegraf/templates}"
+CONF="${TELEGRAF_CONF:-/etc/telegraf/telegraf.conf}"
 OUT=/tmp/telegraf.d
 V3_BLOCK=/tmp/snmp_v3_block
 
@@ -19,16 +19,8 @@ if [ -r "$SECRET_FILE" ]; then
   . "$SECRET_FILE"
   set +a
 elif [ -z "${SNMP_USER:-}${SNMP_COMMUNITY:-}" ]; then
-  echo "poller: missing secret $SECRET_FILE (or SNMP_USER / SNMP_COMMUNITY in the environment)" >&2
+  echo "poller: missing secret $SECRET_FILE (or SNMP_USER and the passwords, or SNMP_COMMUNITY, in the environment)" >&2
   exit 1
-fi
-
-# The CA that signed Monicomm's HTTPS certificate, given as PEM text (Portainer stack).
-if [ -n "${MONICOMM_TARGETS_CA_PEM:-}" ]; then
-  printf '%s
-' "$MONICOMM_TARGETS_CA_PEM" > /tmp/monicomm-ca.pem
-  MONICOMM_TARGETS_CA=/tmp/monicomm-ca.pem
-  unset MONICOMM_TARGETS_CA_PEM
 fi
 
 # Optional: the device list from Monicomm's Admin page (Data sources > Devices to poll).
@@ -154,12 +146,12 @@ if [ "${PING_DEVICES:-true}" != "false" ]; then
 fi
 
 if [ "$INVENTORY" != "$PULLED" ]; then
-  exec telegraf --config "$TELEGRAF_DIR/telegraf.conf" --config-directory "$OUT"
+  exec telegraf --config "$CONF" --config-directory "$OUT"
 fi
 
 # Pulled from Monicomm: check every 5 minutes. When the list changed, stop; the restart policy
 # starts the poller again with the new list. Polling never stops because Monicomm is away.
-telegraf --config "$TELEGRAF_DIR/telegraf.conf" --config-directory "$OUT" &
+telegraf --config "$CONF" --config-directory "$OUT" &
 TELEGRAF=$!
 trap 'kill -TERM "$TELEGRAF" 2>/dev/null' TERM INT
 while kill -0 "$TELEGRAF" 2>/dev/null; do

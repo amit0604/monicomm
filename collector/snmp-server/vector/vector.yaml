@@ -1,8 +1,8 @@
 # SNMP server shipper (docs/plans/syslog-snmp-deployment.md §2.2)
 #   trapd ─► /var/log/trapd/traps-*.jsonl ─┐
-#   Telegraf ─► tcp 127.0.0.1:9100 (JSON) ─┼─► disk buffer ─► Monicomm ingest (mTLS)
-#   Vector internal metrics (health) ──────┘
-# The sink is in forward.yaml (VM: mTLS to Monicomm) or local.yaml (Portainer stack: Monicomm's ingest volume).
+#   Telegraf ─► tcp 127.0.0.1:9100 (JSON) ─┼─► forward.yaml: disk buffer ─► Monicomm ingest (mTLS)
+#   Vector internal metrics (health) ──────┘   or local.yaml: files in Monicomm's ingest volume (Portainer)
+# This file is the shared part; run it together with forward.yaml (VM) or local.yaml (Portainer stack).
 
 data_dir: /var/lib/vector
 
@@ -78,3 +78,4 @@ transforms:
     inputs: [health_filter]
     source: |
       .tags.collector_id = "${COLLECTOR_ID}"
+

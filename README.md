@@ -279,28 +279,32 @@ Check: `docker logs monicomm-syslog-vector-1` shows `Listening ... 0.0.0.0:514`,
 shows syslog arriving. Change the pipeline in `collector/syslog-server/vector/`, then run
 `bash deploy/portainer/make-syslog-stack.sh` (CI checks it).
 
-**SNMP collector as a stack (optional).** Fills the Dashboard, Mapper and Analyzer: it polls the devices read-only
-(SNMP, UDP 161) and pings them every 60 s. Stacks > Add stack, name it `monicomm-snmp`, Web editor: paste
-[deploy/portainer/monicomm-snmp-stack.yml](deploy/portainer/monicomm-snmp-stack.yml). It writes into the same
-`monicomm-ingest` volume; the syslog stack's retention service cleans it. Traps are not part of it yet (VM only).
+**SNMP poller as a stack (optional).** For port load (interfaces, their traffic and errors), LLDP neighbors, CPU and
+memory, and ping, without a VM for the SNMP server: Stacks > Add stack, name it `monicomm-snmp`, Web editor: paste
+[deploy/portainer/monicomm-snmp-stack.yml](deploy/portainer/monicomm-snmp-stack.yml). Like the syslog stack, it writes
+into the `monicomm` stack's `monicomm-ingest` volume.
 
-1. Push `telegraf:1.40.2` to your registry once and set `MONICOMM_SNMP_POLLER_IMAGE`; set
-   `MONICOMM_SNMP_SHIPPER_IMAGE` to the same Vector image as the syslog stack.
-2. Admin > Data sources > Collectors: add `moni-snmp-01`, type SNMP, and make a token. In Devices to poll, set
-   "Polled by" to it.
-3. Stack variables: `MONICOMM_TARGETS_URL=https://<monicomm host>/api/v1/collectors/targets`,
-   `MONICOMM_TARGETS_TOKEN=<token>`, and `MONICOMM_TARGETS_CA_PEM` (the CA certificate as text) if the HTTPS
-   certificate comes from an internal CA. Credentials: SNMPv3 `SNMP_USER`, `SNMP_AUTH_PASS`, `SNMP_PRIV_PASS`
-   (`SNMP_AUTH_PROTOCOL` SHA, `SNMP_PRIV_PROTOCOL` AES), or `SNMP_VERSION=2c` with a read-only `SNMP_COMMUNITY`.
-   They stay in the stack; Monicomm never holds them. Without a token, list the devices in `DEVICES_CSV`
-   (`name,ip,vendor,role` lines separated by `;`).
+1. Push its two images to your registry once: `telegraf:1.40.2` and `timberio/vector:0.61.0-debian` (the syslog
+   stack's), and set `MONICOMM_TELEGRAF_IMAGE` and `MONICOMM_SNMP_SHIPPER_IMAGE` to them.
+2. In Admin > Data sources > Collectors, add an SNMP collector (its id, e.g. `moni-snmp-01`, is the stack's
+   `COLLECTOR_ID`) and copy its token. In Devices to poll, set "Polled by" to it on each device.
+3. Stack variables: `SNMP_USER`, `SNMP_AUTH_PASS`, `SNMP_PRIV_PASS` (the devices' read-only SNMPv3 user;
+   `SNMP_AUTH_PROTOCOL` SHA and `SNMP_PRIV_PROTOCOL` AES by default), `MONICOMM_TARGETS_TOKEN` (the token),
+   `COLLECTOR_ID`. If the `monicomm` stack's web port isn't 8080 on 127.0.0.1, set
+   `MONICOMM_TARGETS_URL=http://<address>:<port>/api/v1/collectors/targets`. Optional: `PING_DEVICES` (true),
+   `INGEST_KEEP_DAYS` (14). Portainer shows stack variables to its admins: use the read-only SNMP user only.
+   Devices with only SNMPv2c: `SNMP_VERSION=2c` and a read-only `SNMP_COMMUNITY` instead of the v3 variables.
+4. As for syslog, the `monicomm` stack needs `MONICOMM_INVESTIGATOR_INGEST_DIR=/ingest`.
 
-Check: `docker logs monicomm-snmp-poller-1` shows `device list from Monicomm (N device(s))` and the templates it
-loaded. Change the templates in `collector/snmp-server/`, then run `bash deploy/portainer/make-snmp-stack.sh`.
+The devices must allow SNMP (UDP 161) and ping from the Docker host. Check: `docker logs monicomm-snmp-poller-1`
+shows `poller: device list from Monicomm (N device(s))`, and Admin > Data sources shows the devices' health.
+The poller checks the list every 5 minutes and restarts itself when it changed. Traps still need the SNMP server
+VM (`collector/snmp-server`). Change the poller in `collector/snmp-server/telegraf/` or `vector/`, then run
+`bash deploy/portainer/make-snmp-stack.sh` (CI checks it).
 
 **Everything in one stack (optional).** [deploy/portainer/monicomm-all-stack.yml](deploy/portainer/monicomm-all-stack.yml)
 is the `monicomm` stack plus both collectors and the Checkmk provider poller (services `syslog`, `syslog-retention`,
-`snmp-poller`, `snmp-shipper`, `provider`), sharing the api's `ingest-data` volume. Use it instead of the three files, with the same variables
+`snmp-poller`, `snmp-shipper`, `snmp-retention`, `provider`), sharing the api's `ingest-data` volume. Use it instead of the three files, with the same variables
 (collector IDs: `SYSLOG_COLLECTOR_ID`, `SNMP_COLLECTOR_ID`, `PROVIDER_COLLECTOR_ID`; the provider image is built from
 `collector/provider`). Until `PROVIDER_ID` and the `CHECKMK_*` variables are set, the `provider` container stops with a
 message saying what is missing. Trade-off: Portainer gives the api every stack variable

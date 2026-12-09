@@ -1,4 +1,5 @@
-# SNMP server on its own VM: send to Monicomm over mTLS. Loaded with vector.yaml.
+# SNMP server VM: send everything to Monicomm's ingest endpoint over mTLS, through a disk buffer.
+# Used with vector.yaml (docker-compose.yml in this folder).
 
 sinks:
   to_monicomm:

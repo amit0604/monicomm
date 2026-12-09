@@ -5,8 +5,8 @@
 # images...), plus set MONICOMM_INVESTIGATOR_INGEST_DIR=/ingest, plus the collectors':
 #   Syslog (UDP/TCP 514 on the host): MONICOMM_SYSLOG_IMAGE, TRUSTED_RELAYS, SYSLOG_PORT, SYSLOG_COLLECTOR_ID
 #     (moni-syslog-01), ARCHIVE_KEEP_DAYS (365), INGEST_KEEP_DAYS (14)
-#   SNMP (polls UDP 161, read-only): MONICOMM_SNMP_POLLER_IMAGE, MONICOMM_SNMP_SHIPPER_IMAGE, MONICOMM_TARGETS_URL,
-#     MONICOMM_TARGETS_TOKEN, MONICOMM_TARGETS_CA_PEM, SNMP_VERSION (3 or 2c), SNMP_USER / SNMP_AUTH_PASS /
+#   SNMP (polls UDP 161, read-only): MONICOMM_TELEGRAF_IMAGE, MONICOMM_SNMP_SHIPPER_IMAGE, MONICOMM_TARGETS_URL (http://127.0.0.1:<MONICOMM_HTTP_PORT>/...),
+#     MONICOMM_TARGETS_TOKEN, SNMP_VERSION (3 or 2c), SNMP_USER / SNMP_AUTH_PASS /
 #     SNMP_PRIV_PASS or SNMP_COMMUNITY, SNMP_COLLECTOR_ID (moni-snmp-01), PING_DEVICES
 #   Checkmk provider (REST API, GET only): MONICOMM_PROVIDER_IMAGE, PROVIDER_ID, CHECKMK_URL, CHECKMK_SITE,
 #     CHECKMK_USER, CHECKMK_SECRET, CHECKMK_VERIFY_TLS (true), CHECKMK_INVENTORY (true), PROVIDER_COLLECTOR_ID
@@ -183,13 +183,13 @@ services:
     cap_drop:
       - ALL
     command:
-      - mkdir -p /tmp/telegraf/templates && printenv TELEGRAF_CONF >/tmp/telegraf/telegraf.conf
-        && printenv POLLER_START >/tmp/telegraf/entrypoint.sh && printenv TMPL_10_ALL
-        >/tmp/telegraf/templates/10-all.conf.tmpl && printenv TMPL_20_CISCO >/tmp/telegraf/templates/20-cisco.conf.tmpl
-        && printenv TMPL_21_JUNIPER >/tmp/telegraf/templates/21-juniper.conf.tmpl
-        && printenv TMPL_30_ROUTING >/tmp/telegraf/templates/30-routing.conf.tmpl
-        && printf '%s\n' "$${DEVICES_CSV:-name,ip,vendor,role}" | tr ';' '\n' >/tmp/devices.csv
-        && exec sh /tmp/telegraf/entrypoint.sh
+      - mkdir -p /tmp/telegraf/templates && printenv POLLER_START >/tmp/telegraf/entrypoint.sh
+        && printenv TELEGRAF_MAIN >/tmp/telegraf/telegraf.conf && printenv TPL_10_ALL
+        >/tmp/telegraf/templates/10-all.conf.tmpl && printenv TPL_20_CISCO >/tmp/telegraf/templates/20-cisco.conf.tmpl
+        && printenv TPL_21_JUNIPER >/tmp/telegraf/templates/21-juniper.conf.tmpl &&
+        printenv TPL_30_ROUTING >/tmp/telegraf/templates/30-routing.conf.tmpl && {
+        [ -z "$${DEVICES_CSV}" ] || printenv DEVICES_CSV >/tmp/telegraf/devices.csv;
+        } && exec /bin/sh /tmp/telegraf/entrypoint.sh
     depends_on:
       snmp-shipper:
         condition: service_started
@@ -199,24 +199,24 @@ services:
       - -c
     environment:
       DEVICES_CSV: ${DEVICES_CSV:-}
-      INVENTORY: /tmp/devices.csv
-      MONICOMM_TARGETS_CA_PEM: ${MONICOMM_TARGETS_CA_PEM:-}
+      DEVICES_CSV_FILE: /tmp/telegraf/devices.csv
+      MONICOMM_TARGETS_CA: ${MONICOMM_TARGETS_CA:-}
       MONICOMM_TARGETS_TOKEN: ${MONICOMM_TARGETS_TOKEN:-}
-      MONICOMM_TARGETS_URL: ${MONICOMM_TARGETS_URL:-}
+      MONICOMM_TARGETS_URL: ${MONICOMM_TARGETS_URL:-http://127.0.0.1:8080/api/v1/collectors/targets}
       PING_DEVICES: ${PING_DEVICES:-true}
       POLLER_START: |
         #!/bin/sh
         # Generates Telegraf SNMP input configs from inventory/devices.csv and the templates,
         # then starts Telegraf. Credentials come from the snmp_ro secret as environment variables
         # that Telegraf substitutes ($${SNMP_USER} etc.), so they never land in a config file.
+        # The Portainer stack (deploy/portainer/monicomm-snmp-stack.yml) has no secret file: it sets the same
+        # variables on the container and points the paths below at the files it writes into /tmp.
         set -eu
 
-        # The Portainer stack has no files: it writes the config to TELEGRAF_DIR and passes the credentials
-        # as environment variables instead of the snmp_ro secret file.
-        SECRET_FILE="$${SECRET_FILE:-/run/secrets/snmp_ro}"
-        TELEGRAF_DIR="$${TELEGRAF_DIR:-/etc/telegraf}"
-        INVENTORY="$${INVENTORY:-/etc/monicomm/inventory/devices.csv}"
-        TEMPLATES="$$TELEGRAF_DIR/templates"
+        SECRET_FILE="$${SNMP_SECRET_FILE:-/run/secrets/snmp_ro}"
+        INVENTORY="$${DEVICES_CSV_FILE:-/etc/monicomm/inventory/devices.csv}"
+        TEMPLATES="$${TELEGRAF_TEMPLATES:-/etc/telegraf/templates}"
+        CONF="$${TELEGRAF_CONF:-/etc/telegraf/telegraf.conf}"
         OUT=/tmp/telegraf.d
         V3_BLOCK=/tmp/snmp_v3_block
 
@@ -226,16 +226,8 @@ services:
           . "$$SECRET_FILE"
           set +a
         elif [ -z "$${SNMP_USER:-}$${SNMP_COMMUNITY:-}" ]; then
-          echo "poller: missing secret $$SECRET_FILE (or SNMP_USER / SNMP_COMMUNITY in the environment)" >&2
+          echo "poller: missing secret $$SECRET_FILE (or SNMP_USER and the passwords, or SNMP_COMMUNITY, in the environment)" >&2
           exit 1
-        fi
-
-        # The CA that signed Monicomm's HTTPS certificate, given as PEM text (Portainer stack).
-        if [ -n "$${MONICOMM_TARGETS_CA_PEM:-}" ]; then
-          printf '%s
-        ' "$$MONICOMM_TARGETS_CA_PEM" > /tmp/monicomm-ca.pem
-          MONICOMM_TARGETS_CA=/tmp/monicomm-ca.pem
-          unset MONICOMM_TARGETS_CA_PEM
         fi
 
         # Optional: the device list from Monicomm's Admin page (Data sources > Devices to poll).
@@ -361,12 +353,12 @@ services:
         fi
 
         if [ "$$INVENTORY" != "$$PULLED" ]; then
-          exec telegraf --config "$$TELEGRAF_DIR/telegraf.conf" --config-directory "$$OUT"
+          exec telegraf --config "$$CONF" --config-directory "$$OUT"
         fi
 
         # Pulled from Monicomm: check every 5 minutes. When the list changed, stop; the restart policy
         # starts the poller again with the new list. Polling never stops because Monicomm is away.
-        telegraf --config "$$TELEGRAF_DIR/telegraf.conf" --config-directory "$$OUT" &
+        telegraf --config "$$CONF" --config-directory "$$OUT" &
         TELEGRAF=$$!
         trap 'kill -TERM "$$TELEGRAF" 2>/dev/null' TERM INT
         while kill -0 "$$TELEGRAF" 2>/dev/null; do
@@ -385,9 +377,11 @@ services:
       SNMP_COMMUNITY: ${SNMP_COMMUNITY:-}
       SNMP_PRIV_PASS: ${SNMP_PRIV_PASS:-}
       SNMP_PRIV_PROTOCOL: ${SNMP_PRIV_PROTOCOL:-AES}
+      SNMP_SECRET_FILE: /nonexistent
       SNMP_USER: ${SNMP_USER:-}
       SNMP_VERSION: ${SNMP_VERSION:-3}
-      TELEGRAF_CONF: |
+      TELEGRAF_CONF: /tmp/telegraf/telegraf.conf
+      TELEGRAF_MAIN: |
         # Telegraf agent for the Monicomm SNMP server. Inputs are generated from templates/ by entrypoint.sh.
         [agent]
           interval = "60s"
@@ -409,8 +403,8 @@ services:
           startup_error_behavior = "retry"
           data_format = "json"
           json_timestamp_units = "1ms"
-      TELEGRAF_DIR: /tmp/telegraf
-      TMPL_10_ALL: |
+      TELEGRAF_TEMPLATES: /tmp/telegraf/templates
+      TPL_10_ALL: |
         # moni-match: vendor=* role=*
         # Standard MIBs, every device. Numeric OIDs so polling needs no MIB files.
 
@@ -571,7 +565,7 @@ services:
             [[inputs.snmp.table.field]]
               name = "entPhysicalModelName"
               oid = ".1.3.6.1.2.1.47.1.1.1.1.13"
-      TMPL_20_CISCO: |
+      TPL_20_CISCO: |
         # moni-match: vendor=cisco role=*
         # Cisco-specific MIBs. Numeric OIDs so polling needs no MIB files.
 
@@ -676,7 +670,7 @@ services:
             [[inputs.snmp.table.field]]
               name = "cdpCachePlatform"
               oid = ".1.3.6.1.4.1.9.9.23.1.2.1.1.8"
-      TMPL_21_JUNIPER: |
+      TPL_21_JUNIPER: |
         # moni-match: vendor=juniper role=*
         # Juniper-specific MIBs. Numeric OIDs so polling needs no MIB files.
 
@@ -712,7 +706,7 @@ services:
             [[inputs.snmp.table.field]]
               name = "jnxOperatingBuffer"
               oid = ".1.3.6.1.4.1.2636.3.1.13.1.11"
-      TMPL_30_ROUTING: |
+      TPL_30_ROUTING: |
         # moni-match: vendor=* role=router|firewall
         # Routing peers, standard MIBs (both vendors). Never walk the routing table itself (plan §4.4).
         # BGP4-MIB covers IPv4 peers in the default instance; IPv6/VRF peers need the vendor MIBs (later).
@@ -769,7 +763,7 @@ services:
             [[inputs.snmp.table.field]]
               name = "ospfNbrState"
               oid = ".1.3.6.1.2.1.14.10.1.6"
-    image: ${MONICOMM_SNMP_POLLER_IMAGE:-telegraf:1.40.2@sha256:3992a56245a9477dfad5b98d9354d3ea7c1bced0aab6630ba49f23ac9a4d269e}
+    image: ${MONICOMM_TELEGRAF_IMAGE:-telegraf:1.40.2@sha256:3992a56245a9477dfad5b98d9354d3ea7c1bced0aab6630ba49f23ac9a4d269e}
     logging:
       driver: json-file
       options:
@@ -782,6 +776,36 @@ services:
       - no-new-privileges:true
     tmpfs:
       - /tmp
+  snmp-retention:
+    cap_drop:
+      - ALL
+    command:
+      - while true; do find /ingest -type f \( -name snmp_metric.jsonl -o -name trap.jsonl
+        \) -mtime +$${INGEST_KEEP_DAYS} -delete; find /ingest -mindepth 1 -type d
+        -empty -delete; sleep 86400; done
+    entrypoint:
+      - /bin/sh
+      - -c
+    environment:
+      INGEST_KEEP_DAYS: ${INGEST_KEEP_DAYS:-14}
+    image: ${MONICOMM_SNMP_SHIPPER_IMAGE:-timberio/vector:0.61.0-debian@sha256:f6c23b5a7e16fb2838d33619ef7acf4bad2289a7cf22bc90efc2371f520c4ea2}
+    logging:
+      driver: json-file
+      options:
+        max-file: "5"
+        max-size: 20m
+    network_mode: none
+    read_only: true
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp
+    volumes:
+      - source: ingest-data
+        target: /ingest
+        type: volume
+        volume: {}
   snmp-shipper:
     cap_drop:
       - ALL
@@ -796,7 +820,8 @@ services:
       VECTOR_DANGEROUSLY_ALLOW_ENV_VAR_INTERPOLATION: "true"
       VECTOR_LOCAL: |
         # Portainer stack (deploy/portainer/monicomm-snmp-stack.yml): the collector runs on the Monicomm host and
-        # writes straight into Monicomm's ingest volume, in the same layout as collector/dev-ingest. Used with vector.yaml.
+        # writes straight into Monicomm's ingest volume, in the same layout as collector/dev-ingest, so the api reads
+        # it with MONICOMM_INVESTIGATOR_INGEST_DIR=/ingest. No mTLS hop: both stacks are on one host. Used with vector.yaml.
 
         transforms:
           health_as_log:
@@ -820,9 +845,9 @@ services:
       VECTOR_MAIN: |
         # SNMP server shipper (docs/plans/syslog-snmp-deployment.md §2.2)
         #   trapd ─► /var/log/trapd/traps-*.jsonl ─┐
-        #   Telegraf ─► tcp 127.0.0.1:9100 (JSON) ─┼─► disk buffer ─► Monicomm ingest (mTLS)
-        #   Vector internal metrics (health) ──────┘
-        # The sink is in forward.yaml (VM: mTLS to Monicomm) or local.yaml (Portainer stack: Monicomm's ingest volume).
+        #   Telegraf ─► tcp 127.0.0.1:9100 (JSON) ─┼─► forward.yaml: disk buffer ─► Monicomm ingest (mTLS)
+        #   Vector internal metrics (health) ──────┘   or local.yaml: files in Monicomm's ingest volume (Portainer)
+        # This file is the shared part; run it together with forward.yaml (VM) or local.yaml (Portainer stack).
 
         data_dir: /var/lib/vector
 
