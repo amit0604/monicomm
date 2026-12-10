@@ -21,12 +21,17 @@ export function MessageBubble({
   message,
   actions,
   handlers,
+  live,
 }: {
   message: ChatMessage;
   actions: Record<string, ProposedAction>;
   handlers: ActionHandlers;
+  /** The chat's answers come from the real model. */
+  live: boolean;
 }) {
   const { t } = useI18n();
+  // A saved chat can hold prototype answers too: each answer says what made it.
+  const real = message.meta ? message.meta.engine === "model" : live;
   const isUser = message.role === "user";
   const time = timeFormat.format(message.createdAt);
 
@@ -41,16 +46,20 @@ export function MessageBubble({
         {!isUser && (
           <div className="msg__author">
             <span>{message.role === "assistant" ? t("chat.title") : t("chat.configurator")}</span>
-            {message.role === "assistant" && <Tag>{t("chat.aiTag")}</Tag>}
+            {message.role === "assistant" && (
+              <Tag>{t(real ? "chat.aiTag.live" : "chat.aiTag")}</Tag>
+            )}
           </div>
         )}
         {message.meta && (
           <p className="msg__meta" title={message.meta.reason}>
-            {t("chat.meta", {
-              engine: message.meta.engine,
-              intent: message.meta.intent,
-              confidence: message.meta.confidence,
-            })}
+            {real
+              ? message.meta.reason
+              : t("chat.meta", {
+                  engine: message.meta.engine,
+                  intent: message.meta.intent,
+                  confidence: message.meta.confidence,
+                })}
           </p>
         )}
 

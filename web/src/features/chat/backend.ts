@@ -21,6 +21,8 @@ export interface AskContext extends ConversationContext {
 }
 
 export interface ChatBackend {
+  /** Answers come from the real model and Monicomm's data, not from the in-browser prototype. */
+  live: boolean;
   /**
    * Streams one assistant reply. Read-only: the reply can propose actions but never apply them.
    * `context` summarizes earlier replies in this chat (empty after "New chat") so follow-ups can refer back.
@@ -37,6 +39,7 @@ export interface ChatBackend {
 
 export function createMockBackend(pace = 1): ChatBackend {
   return {
+    live: false,
     ask: (question, signal, context) =>
       assistant.respond(question, { signal, pace: 18 * pace, context }),
     applyApproved: (action, approvalId, approvers) =>
@@ -72,6 +75,7 @@ export function createHttpBackend(t: Translate, fetcher: typeof fetch = fetch): 
   const unavailable = () => Promise.reject(new Error("Changes are not available on the live API"));
 
   return {
+    live: true,
     async *ask(question, signal, context) {
       const messages = [
         ...(context?.history ?? []).slice(-MAX_HISTORY),

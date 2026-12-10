@@ -44,6 +44,17 @@ describe("ChatIAF transparency", () => {
     expect(screen.getByText(/no AI model or real network connected/)).toBeInTheDocument();
   });
 
+  it("says nothing is simulated when the real model answers", () => {
+    render(
+      <I18nProvider>
+        <ChatPage backend={{ ...createMockBackend(0), live: true }} />
+      </I18nProvider>,
+    );
+    expect(screen.queryByText(/Simulated|Prototype|Mock|no AI model/)).not.toBeInTheDocument();
+    expect(screen.getByText(/Answers from your AI model/)).toBeInTheDocument();
+    expect(screen.getByText("Read-only")).toBeInTheDocument();
+  });
+
   it("says how each answer was made", async () => {
     const { user } = setup();
     const msg = await reply(user, "What is DNS?");

@@ -23,6 +23,13 @@ import { chatId, subjectOf, summarizeCapture, type ChatStart } from "./subject";
 import { useChat } from "./useChat";
 import "./chat.css";
 
+const LIVE_SUGGESTIONS = [
+  "chat.suggest.status",
+  "chat.suggest.alerts",
+  "chat.suggest.down",
+  "chat.suggest.tcp",
+] as const;
+
 export function ChatPage({
   backend: injected,
   start,
@@ -39,6 +46,9 @@ export function ChatPage({
   // Chat memory needs a signed-in user: with login off there is nobody to remember a chat for.
   const memory = useChatMemory(chat, useSession() !== null, Boolean(start));
   const subject = useMemo(() => subjectOf(memory.currentId), [memory.currentId]);
+
+  // A chat about a capture or incident always uses the real model (createBackend).
+  const live = backend.live || subject !== undefined;
 
   // Questions to ask by themselves, one after the other: those a chat about something starts with.
   const [queue, setQueue] = useState<{ text: string; summary?: boolean }[]>([]);
@@ -107,29 +117,33 @@ export function ChatPage({
           ) : (
             <p>
               <ShieldCheck size={14} aria-hidden="true" />
-              {t("chat.subtitle")}
+              {t(live ? "chat.subtitle.live" : "chat.subtitle")}
             </p>
           )}
         </div>
-        <ul className="chat__badges" aria-label="Prototype status">
-          <li>
-            <Tag muted>
-              <FlaskConical size={12} aria-hidden="true" />
-              {t("chat.badge.prototype")}
-            </Tag>
-          </li>
-          <li>
-            <Tag muted>
-              <Database size={12} aria-hidden="true" />
-              {t("chat.badge.mock")}
-            </Tag>
-          </li>
-          <li>
-            <Tag muted>
-              <Cpu size={12} aria-hidden="true" />
-              {t("chat.badge.simulated")}
-            </Tag>
-          </li>
+        <ul className="chat__badges" aria-label={t(live ? "chat.status" : "chat.status.prototype")}>
+          {!live && (
+            <>
+              <li>
+                <Tag muted>
+                  <FlaskConical size={12} aria-hidden="true" />
+                  {t("chat.badge.prototype")}
+                </Tag>
+              </li>
+              <li>
+                <Tag muted>
+                  <Database size={12} aria-hidden="true" />
+                  {t("chat.badge.mock")}
+                </Tag>
+              </li>
+              <li>
+                <Tag muted>
+                  <Cpu size={12} aria-hidden="true" />
+                  {t("chat.badge.simulated")}
+                </Tag>
+              </li>
+            </>
+          )}
           <li>
             <Tag muted>
               <Lock size={12} aria-hidden="true" />
@@ -152,10 +166,10 @@ export function ChatPage({
           <EmptyState
             icon={<Bot size={28} />}
             title={t("chat.emptyTitle")}
-            body={t("chat.emptyBody")}
+            body={t(live ? "chat.emptyBody.live" : "chat.emptyBody")}
           >
             <ul className="chat__suggestions">
-              {SUGGESTIONS.map((s) => (
+              {(live ? LIVE_SUGGESTIONS.map((key) => t(key)) : SUGGESTIONS).map((s) => (
                 <li key={s}>
                   <button type="button" onClick={() => send(s)}>
                     {s}
@@ -166,7 +180,12 @@ export function ChatPage({
           </EmptyState>
         </div>
       ) : (
-        <MessageList messages={chat.messages} actions={chat.actions} handlers={handlers} />
+        <MessageList
+          messages={chat.messages}
+          actions={chat.actions}
+          handlers={handlers}
+          live={live}
+        />
       )}
 
       <Composer busy={chat.busy} onSend={send} onStop={stop} />

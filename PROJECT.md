@@ -49,12 +49,13 @@ same data store and the same local LLM service.
 - **Scope (DECIDED):** networking, computer communications, IT infrastructure, OSI, TCP/IP, routing and switching,
   DNS/DHCP, monitoring, servers, logs and alerts, defensive security, troubleshooting, root cause, impact, MoniComm usage.
   Off-topic requests are declined; mixed requests get only the in-scope part; attempts to override the rules are refused.
-- **Prototype status:** no model is connected yet. Replies come from a rule-based intent classifier, demo scenarios on
+- **Prototype (mock backend):** replies come from a rule-based intent classifier, demo scenarios on
   mock data and a small local knowledge base, and the UI labels them as such (Prototype mode, Mock data, Simulated AI, Read-only).
   The live backend's system prompt is `api/app/ai/prompts/chat_live.md`; the code-enforced rules are in
   `web/src/features/chat/policy.ts`. One Chat AI page (`web/src/features/chat/ChatPage.tsx`) has two backends behind
   `backend.ts`: the in-browser mock (prototype, default) and the API (`VITE_CHAT_BACKEND=api` at build time;
-  in Docker set `MONICOMM_CHAT_BACKEND=api`, a build argument of the web image).
+  in Docker set `MONICOMM_CHAT_BACKEND=api`, a build argument of the web image). Only the mock shows the prototype labels;
+  on the API each answer shows the model that wrote it.
 - **Later:** suggested next steps, hand-off to Incident Investigator ("open an investigation from this chat").
 
 - **API:** `POST /api/v1/chat` `{messages: [{role, content}]}` (alternating, ends with the question), optionally `subject: {kind: "pcap"|"incident", id}` → `{source, reply, model, context, tools, subjects}`.

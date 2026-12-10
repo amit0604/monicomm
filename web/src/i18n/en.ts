@@ -36,6 +36,16 @@ export const en = {
   "chat.title": "ChatIAF",
   "chat.subtitle": "Simulated AI · no AI model or real network connected",
   "chat.newChat": "New chat",
+  "chat.subtitle.live": "Answers from your AI model and Monicomm's network data",
+  "chat.emptyBody.live":
+    "It reads the devices, alerts and events Monicomm knows and answers with sources. It is read-only: it can't change anything on the network.",
+  "chat.aiTag.live": "AI",
+  "chat.status": "Chat status",
+  "chat.status.prototype": "Prototype status",
+  "chat.suggest.status": "What is the state of the network right now?",
+  "chat.suggest.alerts": "Show active alerts",
+  "chat.suggest.down": "Which devices are down, and since when?",
+  "chat.suggest.tcp": "What is the difference between TCP and UDP?",
   "chat.about": "About: {title}",
   "chat.about.summarize": "Summarize this capture",
   "chat.about.incident":
