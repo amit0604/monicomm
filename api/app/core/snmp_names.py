@@ -1,6 +1,7 @@
 """How Monicomm reads names and counters in collector SNMP rows. Pure; shared by the Investigator,
 the live Dashboard / Mapper / Analyzer source (`live_snmp`) and the Analyzer parser."""
 
+import ipaddress
 import re
 
 IFINDEX = re.compile(r"^ifIndex (\d+)$")  # how an event names a port it knows only by index
@@ -18,8 +19,13 @@ def ifkey(name: str | None) -> str | None:
 
 
 def short_name(name: str) -> str:
-    """'r1.example.net' and 'R1' are the same device."""
-    return name.split(".")[0].lower()
+    """'r1.example.net' and 'R1' are the same device. An IP address used as a name stays whole:
+    cut at the first dot, every device named 192.168.x.x would be the same one."""
+    name = name.strip().lower().rstrip(".")
+    try:
+        return str(ipaddress.ip_address(name))
+    except ValueError:
+        return name.split(".", 1)[0]
 
 
 def remote_port(port_id: object, port_desc: object) -> str | None:

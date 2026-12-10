@@ -3,7 +3,8 @@
 import pytest
 
 from app.core import inventory
-from app.core.identity import Resolver, short_name
+from app.core.identity import Resolver
+from app.core.snmp_names import short_name
 
 from .test_sources_mcp import client, ingest  # noqa: F401  (the fixture)
 
