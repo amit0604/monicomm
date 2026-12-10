@@ -224,6 +224,12 @@ def llm_context(a: dict) -> dict:
     return ctx
 
 
+def chat_subject(capture_id: str) -> dict:
+    """What Chat AI gets when a chat is about this capture."""
+    meta = _read(_dir(capture_id) / "meta.json") or {}
+    return {"filename": meta.get("filename", "capture"), **llm_context(_analysis(capture_id))}
+
+
 def _rank(anomaly_type: str) -> int:
     return SEVERITY.index(anomaly_type) if anomaly_type in SEVERITY else len(SEVERITY)
 

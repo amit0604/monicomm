@@ -176,7 +176,7 @@ On **Admin > MCP**:
 | Module | Status | Code |
 |---|---|---|
 | Dashboard | Built: demo or live data from the SNMP collector (port load, ping) and from providers such as Checkmk (host states and their problems); the top bar's bell shows open alerts | `api/app/modules/dashboard/`, `web/src/features/dashboard/` |
-| Chat AI (ChatIAF) | Built: in-browser demo, or the local model (Ollama, or an OpenAI-compatible server such as vLLM) with MCP tools (`MONICOMM_CHAT_BACKEND=api`); with login on, each user's conversations are saved | `api/app/modules/chat/`, `web/src/features/chat/` |
+| Chat AI (ChatIAF) | Built: in-browser demo, or the local model (Ollama, or an OpenAI-compatible server such as vLLM) with MCP tools (`MONICOMM_CHAT_BACKEND=api`); with login on, each user's conversations are saved; chats about one packet capture or incident, opened from Catchup or the Investigator | `api/app/modules/chat/`, `web/src/features/chat/` |
 | Analyzer | Built: change impact ("what if") simulation of one change or a plan of up to 10 (interface, device or whole site down, a degraded link, links added or removed), with the single points of failure a change adds or removes; demo or live topology | `api/app/modules/analyzer/`, `web/src/features/analyzer/` |
 | Incident Investigator | Built: live incident analyzer, with predicted and recommended rerouting | `api/app/modules/investigator/`, `web/src/features/investigator/` |
 | Mapper | Built: demo or live links, from Monicomm's own LLDP and CDP poll or from Checkmk (LLDP / CDP in its inventory, then parents), each tagged with where it comes from | `api/app/modules/mapper/`, `web/src/features/mapper/` |

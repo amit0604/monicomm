@@ -1,6 +1,6 @@
 import { Button, AiTag, ErrorState, Skeleton, StatusPill, type Status } from "../../components/ui";
 import { useCallback, useEffect, useState } from "react";
-import { Lock, LockOpen, Save, Sparkles, X } from "lucide-react";
+import { Lock, LockOpen, MessageSquare, Save, Sparkles, X } from "lucide-react";
 import {
   analyzeIncident,
   ApiError,
@@ -11,6 +11,7 @@ import {
   type IncidentStatus,
   type Severity,
 } from "./api";
+import type { ChatStart } from "../chat/subject";
 import { Reroute } from "./Reroute";
 
 export const STATUS_PILL: Record<IncidentStatus, { status: Status; label: string }> = {
@@ -32,10 +33,12 @@ export function IncidentDetail({
   id,
   onClose,
   onChanged,
+  onChat,
 }: {
   id: string;
   onClose: () => void;
   onChanged: () => void;
+  onChat?: (start: ChatStart) => void;
 }) {
   const [incident, setIncident] = useState<Incident | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -125,8 +128,24 @@ export function IncidentDetail({
       <div className="detail__meta">
         <StatusPill {...SEVERITY_PILL[incident.severity]} />
         <StatusPill {...STATUS_PILL[incident.status]} />
+        <span className="muted">
+          Event ID <span className="mono">{incident.id}</span>
+        </span>
         <span className="mono">{incident.devices.join(", ")}</span>
         <time dateTime={incident.started_at}>{formatTime(incident.started_at)}</time>
+        {onChat && (
+          <Button
+            onClick={() =>
+              onChat({
+                subject: { kind: "incident", id: incident.id },
+                title: `${incident.title} (${incident.id})`,
+              })
+            }
+          >
+            <MessageSquare size={16} aria-hidden="true" />
+            Chat about this incident
+          </Button>
+        )}
       </div>
 
       <section className="detail__section">

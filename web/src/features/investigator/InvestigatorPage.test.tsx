@@ -96,6 +96,18 @@ describe("InvestigatorPage", () => {
     expect(container.querySelector("#ev-e1")).toHaveClass("timeline__row--source");
   });
 
+  it("shows the event ID and opens a chat about the incident", async () => {
+    stubFetch({ [LIST]: () => [200, [SUMMARY]], [ONE]: () => [200, INCIDENT] });
+    const onChat = vi.fn();
+    render(<InvestigatorPage selectedId={SUMMARY.id} onSelect={() => {}} onChat={onChat} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Chat about this incident" }));
+    expect(screen.getAllByText(SUMMARY.id)).toHaveLength(2); // in the list and in the details
+    expect(onChat).toHaveBeenCalledWith({
+      subject: { kind: "incident", id: SUMMARY.id },
+      title: `${SUMMARY.title} (${SUMMARY.id})`,
+    });
+  });
+
   it("closes an incident via PATCH", async () => {
     const fetchMock = stubFetch({
       [LIST]: () => [200, [SUMMARY]],

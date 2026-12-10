@@ -18,11 +18,6 @@ export function createApi(base) {
     if (tEnd !== null) p.set("t_end", tEnd);
     return p;
   };
-  const json = (body) => ({
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(body),
-  });
 
   return {
     list: () => request("/captures"),
@@ -43,6 +38,5 @@ export function createApi(base) {
     timeline: (id) => request(`/captures/${id}/timeline`),
     host: (id, ip) => request(`/captures/${id}/hosts/${encodeURIComponent(ip)}`),
     summary: (id) => request(`/captures/${id}/summary`, { method: "POST" }),
-    ask: (id, question) => request(`/captures/${id}/chat`, json({ question })),
   };
 }

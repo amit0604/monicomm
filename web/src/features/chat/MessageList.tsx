@@ -12,10 +12,12 @@ export function MessageList({
   messages,
   actions,
   handlers,
+  live,
 }: {
   messages: ChatMessage[];
   actions: Record<string, ProposedAction>;
   handlers: ActionHandlers;
+  live: boolean;
 }) {
   const { t } = useI18n();
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -53,7 +55,13 @@ export function MessageList({
         </div>
         <ol className="msg-list__items">
           {messages.map((m) => (
-            <MessageBubble key={m.id} message={m} actions={actions} handlers={handlers} />
+            <MessageBubble
+              key={m.id}
+              message={m}
+              actions={actions}
+              handlers={handlers}
+              live={live}
+            />
           ))}
         </ol>
       </div>

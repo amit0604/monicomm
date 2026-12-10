@@ -1,4 +1,5 @@
 import { EmptyState, ErrorState, Skeleton, StatusPill } from "../../components/ui";
+import type { ChatStart } from "../chat/subject";
 import type { IncidentStatus, IncidentSummary } from "./api";
 import { formatTime, IncidentDetail, SEVERITY_PILL, STATUS_PILL } from "./IncidentDetail";
 import { useIncidentList } from "./useIncidents";
@@ -9,9 +10,11 @@ const GROUPS: IncidentStatus[] = ["open", "recovered", "closed"];
 export function InvestigatorPage({
   selectedId,
   onSelect,
+  onChat,
 }: {
   selectedId: string | null;
   onSelect: (id: string | null) => void;
+  onChat?: (start: ChatStart) => void;
 }) {
   const { data, error, loading, reload } = useIncidentList();
 
@@ -48,6 +51,7 @@ export function InvestigatorPage({
           id={selectedId}
           onClose={() => onSelect(null)}
           onChanged={reload}
+          onChat={onChat}
         />
       )}
     </div>
@@ -84,6 +88,9 @@ function IncidentGroup({
               <StatusPill {...SEVERITY_PILL[inc.severity]} />
               <StatusPill {...STATUS_PILL[inc.status]} />
               <span className="board-row__title">{inc.title}</span>
+              <span className="mono muted board-row__id" title="Event ID">
+                {inc.id}
+              </span>
               <span className="mono board-row__devices">{inc.devices.join(", ")}</span>
               <time className="board-row__time" dateTime={inc.started_at}>
                 {formatTime(inc.started_at)}

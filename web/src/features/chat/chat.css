@@ -55,6 +55,12 @@
   line-height: var(--leading-sm);
 }
 
+.chat__about {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .chat__badges {
   display: flex;
   flex-wrap: wrap;
