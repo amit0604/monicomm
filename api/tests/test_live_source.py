@@ -245,6 +245,16 @@ def test_lldp_wins_over_cdp_for_the_same_devices():
     assert [(x.a.port, x.b.port) for x in links] == [("1", "Gi1/0/2")]
 
 
+def test_devices_named_by_ip_are_not_mixed_up():
+    """Checkmk hosts are often named by IP: a link must reach that device, not another 192.*."""
+    names = ("192.168.108.5", "192.168.199.182", "192.168.199.254")
+    lines = [rec(n, n, "snmp_system", {"sysUpTime": 1}) for n in names]
+    lldp = {"lldpRemSysName": "192.168.199.182", "lldpRemPortId": "Gi1/0/2"}
+    lines.append(rec(names[0], names[0], "snmp_lldp_neighbor", lldp, index="0.1.1"))
+    links = links_from(live_snmp.build(lines, now=NOW))
+    assert [(x.a.device, x.b.device) for x in links] == [(names[0], "192.168.199.182")]
+
+
 def test_neighbors_survive_a_flood_of_port_rows(ingest, monkeypatch):
     """A few minutes of port rows on a large network are more than READ_BUDGET."""
     lldp = {"lldpRemSysName": "sw-b", "lldpRemPortId": "Gi1/0/2"}
