@@ -202,6 +202,69 @@ def test_lldp_links_are_matched_and_deduplicated(devices):
     assert links[0].speed_mbps == 10
 
 
+def cdp(ip, name, index, device_id, port, address="", t=NOW):
+    fields = {
+        "cdpCacheDeviceId": device_id,
+        "cdpCacheDevicePort": port,
+        "cdpCacheAddress": address,
+    }
+    return rec(ip, name, "snmp_cdp_neighbor", fields, t=t, index=index)
+
+
+def test_cdp_neighbors_make_links():
+    a, b, c = "10.0.0.1", "10.0.0.2", "10.0.0.3"
+    lines = [
+        iface(a, "sw-a", "10101", "Gi1/0/1", 0, 0, NOW),
+        iface(b, "sw-b", "10102", "Gi1/0/2", 0, 0, NOW),
+        rec(c, "nexus", "snmp_system", {"sysUpTime": 1}),
+        cdp(a, "sw-a", "10101.1", "sw-b.corp.local", "GigabitEthernet1/0/2"),
+        cdp(b, "sw-b", "10102.4", "sw-a.corp.local", "GigabitEthernet1/0/1"),  # same link
+        cdp(b, "sw-b", "10103.1", "nexus(FOX123)", "Ethernet1/1"),
+        cdp(a, "sw-a", "10104.1", "another-name", "Ethernet1/2", address=c),  # known by address
+        cdp(a, "sw-a", "10105.1", "left", "Gi0/1", t=NOW - 3600),  # gone
+        cdp(a, "sw-a", "10106.1", "", ""),
+    ]
+    links = links_from(live_snmp.build(lines, now=NOW))
+    assert [(x.a.device, x.a.port, x.b.device, x.b.port) for x in links] == [
+        ("sw-a", "Gi1/0/1", "sw-b", "Gi1/0/2"),
+        ("sw-a", "10104", "nexus", "Ethernet1/2"),
+        ("sw-b", "10103", "nexus", "Ethernet1/1"),
+    ]
+    assert {x.origin for x in links} == {"snmp"}
+
+
+def test_lldp_wins_over_cdp_for_the_same_devices():
+    a, b = "10.0.0.1", "10.0.0.2"
+    lldp = {"lldpRemSysName": "sw-b", "lldpRemPortId": "Gi1/0/2"}
+    lines = [
+        rec(a, "sw-a", "snmp_lldp_neighbor", lldp, index="0.1.1"),
+        rec(b, "sw-b", "snmp_system", {"sysUpTime": 1}),
+        cdp(a, "sw-a", "10101.1", "sw-b", "GigabitEthernet1/0/2"),
+    ]
+    links = links_from(live_snmp.build(lines, now=NOW))
+    assert [(x.a.port, x.b.port) for x in links] == [("1", "Gi1/0/2")]
+
+
+def test_neighbors_survive_a_flood_of_port_rows(ingest, monkeypatch):
+    """A few minutes of port rows on a large network are more than READ_BUDGET."""
+    lldp = {"lldpRemSysName": "sw-b", "lldpRemPortId": "Gi1/0/2"}
+    lines = [rec("10.0.0.1", "sw-a", "snmp_lldp_neighbor", lldp, index="0.1.1", t=NOW - 240)]
+    lines += [
+        iface(ip, name, str(i), f"Gi1/0/{i}", 0, 0, NOW)
+        for ip, name in (("10.0.0.1", "sw-a"), ("10.0.0.2", "sw-b"))
+        for i in range(50)
+    ]
+    write(ingest, "2026-11-26", lines)
+    monkeypatch.setattr(live_snmp, "READ_BUDGET", 32_768)
+    monkeypatch.setattr(live_snmp.inventory, "allowed_collectors", lambda: None)
+    assert len(live_snmp.read_lines(ingest)) < 101 and "snmp_lldp" not in "".join(
+        live_snmp.read_lines(ingest)
+    )
+    live_snmp.clear_cache()
+    links = links_from(live_snmp.snapshot(ingest))
+    assert ("sw-a", "sw-b") in {(x.a.device, x.b.device) for x in links}
+
+
 def test_analyzer_topology_from_live(tmp_path, devices):
     live_snmp._cache[str(tmp_path)] = (time.monotonic(), list(devices.values()))
     try:

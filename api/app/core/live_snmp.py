@@ -24,6 +24,11 @@ from app.core.snmp_names import ifkey, octet_rate
 
 FILE = "snmp_metric.jsonl"
 READ_BUDGET = 4 * 1024 * 1024  # bytes read per refresh across today's and yesterday's file
+# Rows polled every 5 minutes or slower. On a large network a few minutes of port rows fill
+# READ_BUDGET and push these out, so they are looked for further back, and less often.
+SLOW = (b"snmp_lldp_neighbor", b"snmp_cdp_neighbor", b"snmp_identity", b"snmp_entity")
+SLOW_BUDGET = 64 * 1024 * 1024  # bytes scanned for SLOW rows
+SLOW_CACHE_S = 60.0
 UP_WITHIN_S = 180  # a device is up if its last snmp_system poll is younger than this
 LLDP_STALE_S = 120  # neighbors older than the device's newest LLDP poll by more are gone
 CACHE_S = 10.0
@@ -57,8 +62,8 @@ class Neighbor:
     port_id: str
     port_desc: str
     sys_name: str
-    # Who reported it: "snmp" (Monicomm's poller), or a provider: "checkmk_lldp", "checkmk_cdp",
-    # "checkmk_parent" (Checkmk's parent host: a link without ports)
+    # Who reported it: "snmp" (Monicomm's poller, LLDP), "snmp_cdp" (its CDP), or a provider:
+    # "checkmk_lldp", "checkmk_cdp", "checkmk_parent" (Checkmk's parent host: a link without ports)
     origin: str = "snmp"
 
 
@@ -254,6 +259,30 @@ def _neighbors(recs: list[Record]) -> list[Neighbor]:
     return out
 
 
+def _cdp_neighbors(recs: list[Record]) -> list[Neighbor]:
+    """cdpCacheTable rows; the index is ifIndex.deviceIndex, so the local port is the ifIndex."""
+    newest = max((r["_t"] for r in recs), default=0.0)
+    out = []
+    for r in recs:
+        f = r["fields"]
+        # NX-OS sends "name(serial)" as the device id
+        name = _str(f.get("cdpCacheDeviceId")).split("(")[0].strip()
+        address = _str(f.get("cdpCacheAddress"))
+        if r["_t"] < newest - LLDP_STALE_S or not (name or address):
+            continue
+        out.append(
+            Neighbor(
+                local_port=_str(r["tags"].get("index")).split(".")[0],
+                chassis_id=address,
+                port_id=_str(f.get("cdpCacheDevicePort")),
+                port_desc="",
+                sys_name=name,
+                origin="snmp_cdp",
+            )
+        )
+    return out
+
+
 def build(
     lines: Iterable[str], now: float | None = None, allowed: frozenset[str] | None = None
 ) -> list[LiveDevice]:
@@ -337,6 +366,7 @@ def build(
             ports, key=lambda p: (_int(p.index) is None, _int(p.index) or 0, p.index)
         )
         dev.neighbors = _neighbors(recs.get("snmp_lldp_neighbor", []))
+        dev.neighbors += _cdp_neighbors(recs.get("snmp_cdp_neighbor", []))
         devices.append(dev)
     return devices
 
@@ -367,6 +397,32 @@ def read_lines(ingest_dir: str | Path, file: str = FILE) -> list[str]:
     return older + _tail(today, READ_BUDGET)
 
 
+_slow_cache: dict[str, tuple[float, list[str]]] = {}
+
+
+def slow_lines(ingest_dir: str | Path) -> list[str]:
+    """The SLOW rows in the newest SLOW_BUDGET bytes of today's and yesterday's SNMP files."""
+    key = str(ingest_dir)
+    hit = _slow_cache.get(key)
+    if hit is not None and time.monotonic() - hit[0] < SLOW_CACHE_S:
+        return hit[1]
+    root, out, budget = Path(ingest_dir), [], SLOW_BUDGET
+    days = [p for p in root.iterdir() if p.is_dir() and DAY.match(p.name)] if root.is_dir() else []
+    for day in sorted(days, reverse=True)[:2]:
+        path = day / FILE
+        if budget <= 0 or not path.is_file():
+            continue
+        size = path.stat().st_size
+        with path.open("rb") as f:
+            f.seek(max(0, size - budget))  # a line cut by the seek isn't JSON: build() skips it
+            out += [
+                line.decode("utf-8", errors="replace") for line in f if any(m in line for m in SLOW)
+            ]
+        budget -= size
+    _slow_cache[key] = (time.monotonic(), out)
+    return out
+
+
 _cache: dict[str, tuple[float, list[LiveDevice]]] = {}
 
 
@@ -377,7 +433,7 @@ def snapshot(ingest_dir: str | Path) -> list[LiveDevice]:
     if hit is not None and time.monotonic() - hit[0] < CACHE_S:
         return hit[1]
     try:
-        devices = build(read_lines(key), allowed=inventory.allowed_collectors())
+        devices = build(slow_lines(key) + read_lines(key), allowed=inventory.allowed_collectors())
     except OSError:
         devices = []
     from app.core import live_state  # imports this module
@@ -431,6 +487,7 @@ def _provider_neighbor(d: LiveDevice, provider_type: str, link: Any) -> Neighbor
 
 def clear_cache() -> None:
     _cache.clear()
+    _slow_cache.clear()
     from app.core import live_state
 
     live_state.clear_cache()
