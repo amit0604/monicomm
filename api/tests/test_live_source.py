@@ -245,6 +245,60 @@ def test_lldp_wins_over_cdp_for_the_same_devices():
     assert [(x.a.port, x.b.port) for x in links] == [("1", "Gi1/0/2")]
 
 
+def _cisco_pair(extra=()):
+    """LLDP port number 1 is Gi1/0/1 (ifIndex 9) on these switches; ifIndex 1 is Gi0/0, down."""
+    a, b = "10.0.0.1", "10.0.0.2"
+    lines = list(extra)
+    for ip, name in ((a, "sw-a"), (b, "sw-b")):
+        lines += [
+            rec(ip, name, "snmp_system", {"sysUpTime": 1}),
+            iface(ip, name, "1", "Gi0/0", 0, 0, NOW, oper=2),
+            iface(ip, name, "9", "Gi1/0/1", 0, 0, NOW),
+            iface(ip, name, "16", "Gi1/0/8", 0, 0, NOW),
+        ]
+    lines += [
+        rec(a, "sw-a", "snmp_lldp_neighbor", LLDP_B, index="0.1.1"),
+        rec(
+            b,
+            "sw-b",
+            "snmp_lldp_neighbor",
+            {"lldpRemSysName": "sw-a", "lldpRemPortId": "Gi1/0/1"},
+            index="0.8.1",
+        ),
+    ]
+    return links_from(live_snmp.build(lines, now=NOW))
+
+
+LLDP_B = {"lldpRemSysName": "sw-b", "lldpRemPortId": "Gi1/0/8"}
+
+
+def test_one_cable_is_one_link_with_the_ports_each_end_names():
+    """It was two links, one of them on the wrong port (Gi0/0) and so wrongly down."""
+    assert [(x.a.port, x.b.port) for x in _cisco_pair()] == [("Gi1/0/1", "Gi1/0/8")]
+
+
+def test_the_lldp_port_table_names_the_local_port():
+    own = [
+        rec(
+            "10.0.0.1",
+            "sw-a",
+            "snmp_lldp_local_port",
+            {"lldpLocPortId": "Gi1/0/1", "lldpLocPortDesc": "GigabitEthernet1/0/1"},
+            index="1",
+        ),
+        rec("10.0.0.1", "sw-a", "snmp_lldp_local_port", {"lldpLocPortId": "16"}, index="3"),
+        # two neighbors toward sw-b, so the other end can't settle it
+        rec("10.0.0.1", "sw-a", "snmp_lldp_neighbor", LLDP_B, index="0.3.1"),
+    ]
+    ports = {x.a.port for x in _cisco_pair(own) if x.a.device == "sw-a"}
+    assert ports == {"Gi1/0/1", "Gi1/0/8"}
+
+
+def test_quotes_around_the_site_are_dropped():
+    lines = [rec("10.0.0.1", "sw-a", "snmp_identity", {"sysLocation": '"Lab"'})]
+    assert live_snmp.build(lines, now=NOW)[0].location == "Lab"
+
+
 def test_devices_named_by_ip_are_not_mixed_up():
     """Checkmk hosts are often named by IP: a link must reach that device, not another 192.*."""
     names = ("192.168.108.5", "192.168.199.182", "192.168.199.254")

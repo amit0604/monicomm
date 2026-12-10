@@ -20,6 +20,24 @@ def _remote_port(remote: live_snmp.LiveDevice | None, n: live_snmp.Neighbor) -> 
     return named or "?"
 
 
+def _port_seen_from(
+    d: live_snmp.LiveDevice, remote: live_snmp.LiveDevice, by_name: dict, by_ip: dict
+) -> str | None:
+    """`d`'s port toward `remote` as the remote end names it, when each sees the other exactly once
+    (with more links between them, which is which can't be told)."""
+
+    def toward(a: live_snmp.LiveDevice, b: live_snmp.LiveDevice) -> list[live_snmp.Neighbor]:
+        return [n for n in a.neighbors if n.origin == "snmp" and _device(n, by_name, by_ip) is b]
+
+    there, back = toward(d, remote), toward(remote, d)
+    return _remote_port(d, back[0]) if len(there) == len(back) == 1 else None
+
+
+def _device(n: live_snmp.Neighbor, by_name: dict, by_ip: dict) -> live_snmp.LiveDevice | None:
+    found = by_name.get(short_name(n.sys_name)) if n.sys_name else None
+    return found or by_ip.get(n.chassis_id)
+
+
 # Best source first. A provider's link between two devices a better source already links is left
 # out: Monicomm's own LLDP wins over its CDP, then Checkmk's inventory, then Checkmk's parents.
 RANK = {"snmp": 0, "snmp_cdp": 1, "checkmk_lldp": 2, "checkmk_cdp": 2, "checkmk_parent": 3}
@@ -41,8 +59,10 @@ def links_from(devices: list[live_snmp.LiveDevice]) -> list[LinkRecord]:
                 if RANK.get(n.origin, 0) != rank:
                     continue
                 local = ports.get(n.local_port)
-                remote = by_name.get(short_name(n.sys_name)) if n.sys_name else None
-                remote = remote or by_ip.get(n.chassis_id)
+                remote = _device(n, by_name, by_ip)
+                if remote is not None and not n.port_known:
+                    seen_as = _port_seen_from(d, remote, by_name, by_ip)
+                    local = next((p for p in d.ports if p.name == seen_as), local)
                 a = LinkEnd(device=d.name, port=local.name if local else n.local_port)
                 b_name = remote.name if remote and remote.name else n.sys_name or n.chassis_id
                 b = LinkEnd(device=b_name, port=_remote_port(remote, n))

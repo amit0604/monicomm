@@ -8,10 +8,30 @@ import { TOPOLOGY } from "./testData";
 const graph = vi.hoisted(() => ({
   added: [] as { group: string; data: Record<string, unknown> }[],
   handlers: {} as Record<string, (e: { target: unknown }) => void>,
+  layouts: [] as string[],
 }));
 vi.mock("cytoscape", () => ({
   default: vi.fn(() => {
-    const collection = { remove: vi.fn(), select: vi.fn(), unselect: vi.fn(), length: 0 };
+    const collection = {
+      remove: vi.fn(),
+      select: vi.fn(),
+      unselect: vi.fn(),
+      addClass: vi.fn(),
+      removeClass: vi.fn(),
+      closedNeighborhood: () => collection,
+      connectedNodes: () => collection,
+      connectedEdges: () => collection,
+      union: () => collection,
+      filter: (keep: (e: { id(): string; degree(): number }) => boolean): unknown => {
+        keep({ id: () => "l1", degree: () => 1 });
+        return collection;
+      },
+      layout: (o: { name: string }) => ({ run: () => graph.layouts.push(o.name) }),
+      boundingBox: () => ({ x1: 0, x2: 1, y1: 0, y2: 1 }),
+      shift: vi.fn(),
+      forEach: vi.fn(),
+      length: 1,
+    };
     const core = {
       on: vi.fn((event: string, selector: unknown, handler?: (e: { target: unknown }) => void) => {
         if (typeof selector === "string" && handler)
@@ -19,12 +39,14 @@ vi.mock("cytoscape", () => ({
       }),
       style: vi.fn(),
       elements: () => collection,
+      nodes: () => collection,
+      edges: () => collection,
       getElementById: () => collection,
       add: vi.fn((els: typeof graph.added) => {
         graph.added = els;
         return collection;
       }),
-      layout: () => ({ run: vi.fn() }),
+      layout: (o: { name: string }) => ({ run: () => graph.layouts.push(o.name) }),
       fit: vi.fn(),
       resize: vi.fn(),
       destroy: vi.fn(),
@@ -53,6 +75,7 @@ const rows = () => within(table()).getAllByRole("row").slice(1);
 
 beforeEach(() => {
   graph.added = [];
+  graph.layouts = [];
   graph.handlers = {};
   vi.stubGlobal(
     "ResizeObserver",
@@ -155,6 +178,16 @@ describe("Mapper page", () => {
     expect(rows()[0]).toHaveTextContent("Wireless");
     fireEvent.change(screen.getByRole("combobox", { name: "Status" }), { target: { value: "up" } });
     expect(screen.getByText("No links match these filters.")).toBeInTheDocument();
+  });
+
+  it("arranges the map as a mesh, or as a hierarchy, and a filter moves nothing", async () => {
+    respond(200, TOPOLOGY);
+    renderPage();
+    await waitFor(() => expect(graph.layouts).toEqual(["preset", "cose"]));
+    fireEvent.click(screen.getByRole("button", { name: "Hierarchy", pressed: false }));
+    await waitFor(() => expect(graph.layouts).toEqual(["preset", "cose", "preset"]));
+    fireEvent.click(screen.getByRole("button", { name: "Fiber", pressed: true }));
+    await waitFor(() => expect(graph.layouts).toEqual(["preset", "cose", "preset", "preset"]));
   });
 
   it("opens link details from the table, and device details from the link's end", async () => {

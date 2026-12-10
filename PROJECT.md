@@ -306,7 +306,8 @@ same data store and the same local LLM service.
   port on either side (radio, VPN tunnel) uses its controller's report (`reason: reported`), or is `unknown`. Never `up` by default.
   Links to devices missing from the inventory are counted in `unresolved_links`, never drawn or guessed.
 - **Current state:** `web/src/features/mapper/`: graph (Cytoscape.js, already bundled for Catchup), colors by medium, status
-  by line style + text on the link, the port at each end next to its device, legend, filters (medium, status), details
+  by line style + text on the link, the port at each end next to its device, two arrangements (a mesh, and a
+  hierarchy with the core on top, `layout.ts`), legend, filters (medium, status), details
   panel and a links table. The only link list is fabricated demo data on top of the Dashboard demo inventory
   (`MONICOMM_DEMO_DATA=true` with `MONICOMM_ENV=dev`), labelled DEMO. Next: a real `LinkSource` from LLDP/CDP
   (`snmp_lldp_neighbor`, see `api/app/modules/investigator/topology.py`), VLAN/site filters, change history.

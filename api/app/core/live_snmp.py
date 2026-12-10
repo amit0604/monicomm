@@ -26,7 +26,13 @@ FILE = "snmp_metric.jsonl"
 READ_BUDGET = 4 * 1024 * 1024  # bytes read per refresh across today's and yesterday's file
 # Rows polled every 5 minutes or slower. On a large network a few minutes of port rows fill
 # READ_BUDGET and push these out, so they are looked for further back, and less often.
-SLOW = (b"snmp_lldp_neighbor", b"snmp_cdp_neighbor", b"snmp_identity", b"snmp_entity")
+SLOW = (
+    b"snmp_lldp_neighbor",
+    b"snmp_lldp_local_port",
+    b"snmp_cdp_neighbor",
+    b"snmp_identity",
+    b"snmp_entity",
+)
 SLOW_BUDGET = 64 * 1024 * 1024  # bytes scanned for SLOW rows
 SLOW_CACHE_S = 60.0
 UP_WITHIN_S = 180  # a device is up if its last snmp_system poll is younger than this
@@ -57,7 +63,7 @@ class Port:
 
 @dataclass
 class Neighbor:
-    local_port: str  # localPortNum from the LLDP index
+    local_port: str  # the port's ifIndex; for LLDP without its port table, the LLDP port number
     chassis_id: str
     port_id: str
     port_desc: str
@@ -65,6 +71,8 @@ class Neighbor:
     # Who reported it: "snmp" (Monicomm's poller, LLDP), "snmp_cdp" (its CDP), or a provider:
     # "checkmk_lldp", "checkmk_cdp", "checkmk_parent" (Checkmk's parent host: a link without ports)
     origin: str = "snmp"
+    # False: local_port is an LLDP port number, which need not be the ifIndex (Cisco)
+    port_known: bool = True
 
 
 @dataclass
@@ -237,7 +245,22 @@ def _entity(dev: LiveDevice, recs: list[Record]) -> None:
         dev.software = _str(f.get("entPhysicalSoftwareRev")) or None
 
 
-def _neighbors(recs: list[Record]) -> list[Neighbor]:
+def _lldp_ports(recs: list[Record], ports: list[Port]) -> dict[str, str]:
+    """LLDP port number -> ifIndex, from the device's own LLDP port table (lldpLocPortTable)."""
+    by_name = {k: p.index for p in ports for k in (ifkey(p.alias), ifkey(p.name)) if k}
+    indexes = {p.index for p in ports}
+    out = {}
+    for r in recs:
+        names = (_str(r["fields"].get("lldpLocPortId")), _str(r["fields"].get("lldpLocPortDesc")))
+        found = next((by_name[k] for n in names if (k := ifkey(n)) in by_name), None)
+        # Junos gives the ifIndex itself as the port id
+        found = found or (names[0] if names[0] in indexes else None)
+        if found:
+            out[_str(r["tags"].get("index"))] = found
+    return out
+
+
+def _neighbors(recs: list[Record], lldp_ports: dict[str, str]) -> list[Neighbor]:
     if not recs:
         return []
     newest = max(r["_t"] for r in recs)
@@ -247,9 +270,11 @@ def _neighbors(recs: list[Record]) -> list[Neighbor]:
             continue
         parts = _str(r["tags"].get("index")).split(".")
         f = r["fields"]
+        num = parts[1] if len(parts) >= 3 else parts[0]
         out.append(
             Neighbor(
-                local_port=parts[1] if len(parts) >= 3 else parts[0],
+                local_port=lldp_ports.get(num, num),
+                port_known=num in lldp_ports,
                 chassis_id=_str(f.get("lldpRemChassisId")),
                 port_id=_str(f.get("lldpRemPortId")),
                 port_desc=_str(f.get("lldpRemPortDesc")),
@@ -355,7 +380,7 @@ def build(
             f = max(identity, key=lambda r: r["_t"])["fields"]
             dev.descr = _str(f.get("sysDescr")) or None
             dev.object_id = _str(f.get("sysObjectID")) or None
-            dev.location = _str(f.get("sysLocation")) or None
+            dev.location = _str(f.get("sysLocation")).strip('" ') or None
         _entity(dev, recs.get("snmp_entity", []))
         _metrics(dev, recs)
         ports = [
@@ -365,7 +390,10 @@ def build(
         dev.ports = sorted(
             ports, key=lambda p: (_int(p.index) is None, _int(p.index) or 0, p.index)
         )
-        dev.neighbors = _neighbors(recs.get("snmp_lldp_neighbor", []))
+        dev.neighbors = _neighbors(
+            recs.get("snmp_lldp_neighbor", []),
+            _lldp_ports(recs.get("snmp_lldp_local_port", []), dev.ports),
+        )
         dev.neighbors += _cdp_neighbors(recs.get("snmp_cdp_neighbor", []))
         devices.append(dev)
     return devices
