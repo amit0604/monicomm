@@ -1,4 +1,4 @@
-"""Live link list from the collectors' LLDP neighbor tables, and the dev-only demo + live mix."""
+"""Live link list from the collectors' LLDP and CDP neighbors, and the dev-only demo + live mix."""
 
 from app.core import live_snmp
 from app.core.snmp_names import ifkey, remote_port, short_name
@@ -21,8 +21,8 @@ def _remote_port(remote: live_snmp.LiveDevice | None, n: live_snmp.Neighbor) -> 
 
 
 # Best source first. A provider's link between two devices a better source already links is left
-# out: Monicomm's own LLDP wins over Checkmk's inventory, and both over Checkmk's parents.
-RANK = {"snmp": 0, "checkmk_lldp": 1, "checkmk_cdp": 1, "checkmk_parent": 2}
+# out: Monicomm's own LLDP wins over its CDP, then Checkmk's inventory, then Checkmk's parents.
+RANK = {"snmp": 0, "snmp_cdp": 1, "checkmk_lldp": 2, "checkmk_cdp": 2, "checkmk_parent": 3}
 
 
 def links_from(devices: list[live_snmp.LiveDevice]) -> list[LinkRecord]:
@@ -59,7 +59,7 @@ def links_from(devices: list[live_snmp.LiveDevice]) -> list[LinkRecord]:
                         b=b,
                         medium="copper",
                         speed_mbps=local.speed_mbps if local else None,
-                        origin=n.origin if n.origin in RANK else "snmp",  # type: ignore[arg-type]
+                        origin=n.origin if n.origin.startswith("checkmk_") else "snmp",  # type: ignore[arg-type]
                     )
                 )
         linked.update(new_pairs)  # within one rank, parallel links (LAG members) all stay
