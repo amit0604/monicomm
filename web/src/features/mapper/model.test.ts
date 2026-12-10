@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Topology } from "./api";
-import { countBy, neighbors, roots, shortPort, visibleLinks } from "./model";
+import { countBy, mapName, neighbors, shortPort, visibleLinks } from "./model";
 import { TOPOLOGY } from "./testData";
 
 describe("mapper model", () => {
@@ -34,9 +33,13 @@ describe("mapper model", () => {
     expect(neighbors(TOPOLOGY, "lonely")).toEqual([]);
   });
 
-  it("roots the drawing at the routers and counts statuses", () => {
-    expect(roots(TOPOLOGY)).toEqual(["rtr"]);
+  it("drops the domain from names on the map, but never cuts an IP address", () => {
+    expect(mapName("DataCenter.site.example")).toBe("DataCenter");
+    expect(mapName("192.168.199.182")).toBe("192.168.199.182");
+    expect(mapName("fe80::1")).toBe("fe80::1");
+  });
+
+  it("counts statuses", () => {
     expect(countBy(TOPOLOGY.links.map((l) => l.status))).toEqual({ up: 1, down: 1, degraded: 1 });
-    expect(roots({ ...TOPOLOGY, nodes: [] } as Topology)).toEqual([]);
   });
 });
