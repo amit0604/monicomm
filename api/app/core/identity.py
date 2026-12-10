@@ -14,17 +14,9 @@ from dataclasses import dataclass
 from typing import Literal
 
 from app.core.inventory import Device, Provider
+from app.core.snmp_names import short_name
 
 MatchedBy = Literal["ip", "name", "mapping"]
-
-
-def short_name(name: str) -> str:
-    """`Core-SW-01.site.example ` -> `core-sw-01`. An IP address stays whole."""
-    name = name.strip().lower().rstrip(".")
-    try:
-        return str(ipaddress.ip_address(name))
-    except ValueError:
-        return name.split(".", 1)[0]
 
 
 def _ip(value: str | None) -> str | None:
