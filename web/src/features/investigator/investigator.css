@@ -45,7 +45,7 @@
 
 .board-row {
   display: grid;
-  grid-template-columns: auto auto minmax(0, 1fr) auto auto;
+  grid-template-columns: auto auto minmax(0, 1fr) auto auto auto;
   gap: var(--space-3);
   align-items: center;
   width: 100%;
@@ -71,6 +71,7 @@
   white-space: nowrap;
 }
 
+.board-row__id,
 .board-row__devices,
 .board-row__time {
   font-size: var(--text-sm);
@@ -92,6 +93,11 @@
 .investigator--split .board-row__title {
   grid-column: 1 / -1;
   order: -1;
+}
+
+.investigator--split .board-row__id {
+  grid-column: 1 / -1;
+  order: 1;
 }
 
 .investigator--split .board-row__devices {

@@ -21,6 +21,7 @@ export const en = {
   "notify.loading": "Loading alerts…",
   "notify.error": "Can't load alerts from the Dashboard right now.",
   "notify.view_dashboard": "View all on the Dashboard",
+  "notify.ack_all": "Acknowledge all ({n})",
   "notify.open": "Open",
   "time.15m": "Last 15m",
   "time.1h": "Last 1h",
@@ -35,6 +36,10 @@ export const en = {
   "chat.title": "ChatIAF",
   "chat.subtitle": "Simulated AI · no AI model or real network connected",
   "chat.newChat": "New chat",
+  "chat.about": "About: {title}",
+  "chat.about.summarize": "Summarize this capture",
+  "chat.about.incident":
+    "What happened in event {id}, what does it affect, and what should I check?",
   "chat.history": "Conversations",
   "chat.history.empty": "No saved conversations yet. Your chats are saved here, for you only.",
   "chat.history.delete": 'Delete "{title}"',
@@ -240,6 +245,8 @@ export const en = {
   "dash.b_comma_list": "Comma-separated, empty = all",
   "dash.b_components": "Components",
   "dash.b_interfaces": "Interfaces",
+  "dash.b_confirm_delete_shared":
+    "Delete \"{title}\"? It's shared, so it's deleted for everyone who can see it. This can't be undone.",
   "dash.b_confirm_delete": 'Delete "{title}"? This can\'t be undone.',
   "dash.b_conflict":
     "{user} saved this dashboard while you were editing (now version {version}). Reload their version, or save yours as a copy.",

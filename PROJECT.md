@@ -57,8 +57,14 @@ same data store and the same local LLM service.
   in Docker set `MONICOMM_CHAT_BACKEND=api`, a build argument of the web image).
 - **Later:** suggested next steps, hand-off to Incident Investigator ("open an investigation from this chat").
 
-- **API:** `POST /api/v1/chat` `{messages: [{role, content}]}` (alternating, ends with the question) → `{source, reply, model, context}`.
+- **API:** `POST /api/v1/chat` `{messages: [{role, content}]}` (alternating, ends with the question), optionally `subject: {kind: "pcap"|"incident", id}` → `{source, reply, model, context, tools, subjects}`.
   The server attaches a size-limited snapshot of dashboard data; there are no tools and the browser sends the history.
+- **Chats about a capture or an incident:** asking about a capture in Catchup, or **Chat about this incident** in the
+  Investigator, opens a chat about it, named after the file or the incident, starting with the capture's summary or the
+  incident's explanation. The conversation's id says what it is about (`pcap-<id>`, `incident-<id>`), so each user has one such
+  chat per capture or incident. The api adds that capture's analysis or incident to the model's data
+  (`api/app/modules/chat/subject.py`); an incident's **event ID** typed in any chat adds that incident too. Captures and
+  incidents never go to the dev cloud model. These chats use the API even when the rest of Chat AI is the mock.
 - **Chat memory (per user, login on only):** each signed-in user's conversations are saved on the server, so a chat comes back
   after a reload, a sign-out or on another computer, and the page reopens the latest one. A user only reaches their own chats:
   the file is chosen by the session's user (`source:name`, hashed), never by the request. Up to 50 conversations per user
@@ -309,7 +315,7 @@ same data store and the same local LLM service.
 - **Goal:** Upload a capture file and investigate what happened in it.
 - **Flow:** upload a .pcap/.pcapng → the backend parses it (tshark / Zeek) into conversations,
   protocols, DNS/HTTP/TLS metadata, retransmissions, resets, latency → the AI summarizes the
-  capture and answers questions about it in a chat scoped to that file.
+  capture; a question about it opens a Chat AI session named after the file (section 2.1).
 - **Must have:** size limit and background processing for big files, protocol breakdown,
   conversation list, flagged anomalies, "follow stream" view, link findings into an Investigation.
 - **Parser:** `dpkt` (pure Python; pcap + pcapng; Ethernet, raw IP, Linux SLL; IPv4 + IPv6). Flags port scans,
@@ -868,6 +874,7 @@ and a one-line entry in the decision log below.
 | 2026-12-06 | Smaller image transfer: the `db` image is `timescale/timescaledb-ha:pg16.6-ts2.17.2` instead of the `-all` tag (2.4 GB instead of 6.6 GB on disk; `-all` also carries PostgreSQL 12-15, only used for in-place major upgrades; same PG16, extensions, user and data path, so existing volumes keep working; a later PG major upgrade needs a dump/restore or a temporary `-all` image). `deploy/portainer/save-images.sh` writes gzipped tars split by how often they change: api + web per release (~0.15 GB), database + queue once (~1 GB), Ollama only when used. Replaces one uncompressed 10.3 GB tar | PROPOSED |
 | 2026-12-03 | The database, queue and local AI images can come from the site's registry too: `MONICOMM_DB_IMAGE`, `MONICOMM_QUEUE_IMAGE`, `MONICOMM_LLM_IMAGE` (defaults are the pinned Docker Hub names, so nothing changes without them). A Portainer host that only reaches Nexus failed to deploy: Compose tried Docker Hub for these three | PROPOSED |
 | 2026-12-03 | Pages fill the width beside the side nav (Admin no longer stops at 720/960px); the side nav's collapse button moves into the brand row; the top bar's alerts bell works: open alerts from the Dashboard summary, unseen badge, toast for new critical alerts, links to `#/dashboard/device/<id>` | PROPOSED |
+| 2026-12-10 | Chat AI sessions about one capture or incident (section 2.1): Catchup's question box and the Investigator's new button open them; incidents show their event ID, which Chat AI understands. `POST /api/v1/chat` takes an optional `subject`. Pop-up alerts get an "Acknowledge all" button; archived dashboards can be deleted from the list by their owner or an admin | PROPOSED |
 | 2026-12-03 | Chat memory per user (section 2.1): saved conversations on the server, one file per signed-in user in the new `chat-data` volume (`MONICOMM_CHAT_DATA_DIR`), only with login on; no admin view of other users' chats. Moves to the database with the rest of the file stores | PROPOSED |
 | 2026-12-02 | Fewer settings to manage: behind Traefik, `docker-compose.traefik.yml` defaults `MONICOMM_HTTP_BIND=127.0.0.1`, `MONICOMM_COOKIE_SECURE=true` and `MONICOMM_AUTH_PROVIDER=local`; `MONICOMM_DATABASE_URL` is built from `POSTGRES_*`. A Traefik/Portainer site sets 6 values (images, version, host name, db password, secret key, internal domains); LDAP/SSO on the Admin page | PROPOSED |
 | 2026-12-02 | Portainer deployment: one generated stack file, `deploy/portainer/monicomm-stack.yml` (main + Traefik + directory + a Portainer override), kept in sync by `make-stack.sh --check` in CI (section 5) | PROPOSED |

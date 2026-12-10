@@ -6,4 +6,11 @@ export interface CatchupTabHandle {
   destroy(): void;
 }
 
-export function mountCatchup(root: HTMLElement, options?: { apiBase?: string }): CatchupTabHandle;
+export function mountCatchup(
+  root: HTMLElement,
+  options: {
+    apiBase?: string;
+    /** A question about the open capture: the shell asks it in Chat AI. */
+    onAsk: (ask: { id: string; filename: string; question: string }) => void;
+  },
+): CatchupTabHandle;

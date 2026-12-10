@@ -10,7 +10,11 @@ export const he: Partial<Messages> = {
   "notify.loading": "טוען התראות…",
   "notify.error": "לא ניתן לטעון התראות מלוח הבקרה כרגע.",
   "notify.view_dashboard": "הצג הכול בלוח הבקרה",
+  "notify.ack_all": "אישור הכול ({n})",
   "notify.open": "פתח",
+  "chat.about": "על: {title}",
+  "chat.about.summarize": "סכם את הלכידה הזו",
+  "chat.about.incident": "מה קרה באירוע {id}, על מה הוא משפיע ומה כדאי לבדוק?",
   "chat.history": "שיחות",
   "chat.history.empty": "אין עדיין שיחות שמורות. השיחות שלך נשמרות כאן, רק בשבילך.",
   "chat.history.delete": 'מחיקת "{title}"',
@@ -150,6 +154,8 @@ export const he: Partial<Messages> = {
   "dash.b_comma_list": "מופרד בפסיקים, ריק = הכול",
   "dash.b_components": "רכיבים",
   "dash.b_interfaces": "ממשקים",
+  "dash.b_confirm_delete_shared":
+    'למחוק את "{title}"? הוא משותף, ולכן יימחק לכל מי שרואה אותו. לא ניתן לבטל.',
   "dash.b_confirm_delete": 'למחוק את "{title}"? לא ניתן לבטל.',
   "dash.b_conflict":
     "{user} שמר את הדשבורד בזמן שערכת (גרסה {version}). טען את הגרסה שלו, או שמור את שלך כעותק.",

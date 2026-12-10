@@ -5,20 +5,27 @@ import type { MessageKey } from "../../i18n/en";
 import * as assistant from "./mock/assistant";
 import * as configurator from "./mock/configurator";
 import type { ConversationContext } from "./mock/intent";
+import type { ChatSubject } from "./subject";
 import type { ActionResult, AssistantEvent, ProposedAction, Source } from "./types";
 
-export type { ConversationContext };
+export interface HistoryMessage {
+  role: "user" | "assistant";
+  content: string;
+}
+
+export interface AskContext extends ConversationContext {
+  /** The answered questions so far, oldest first (empty after "New chat"). */
+  history?: HistoryMessage[];
+  /** The capture or incident this chat is about. */
+  subject?: ChatSubject;
+}
 
 export interface ChatBackend {
   /**
    * Streams one assistant reply. Read-only: the reply can propose actions but never apply them.
    * `context` summarizes earlier replies in this chat (empty after "New chat") so follow-ups can refer back.
    */
-  ask(
-    question: string,
-    signal: AbortSignal,
-    context?: ConversationContext,
-  ): AsyncGenerator<AssistantEvent>;
+  ask(question: string, signal: AbortSignal, context?: AskContext): AsyncGenerator<AssistantEvent>;
   /** Called only by the approval UI, after a human approved. */
   applyApproved(
     action: ProposedAction,
@@ -52,6 +59,7 @@ interface ApiReply {
   model: string;
   context: { collected_at: string; included: Counts; totals: Counts };
   tools?: { server: string; tool: string; ok: boolean }[]; // MCP tools the model called
+  subjects?: (ChatSubject & { label: string })[]; // the capture or incidents it was given
 }
 
 const API_ERRORS = ["no_data_source", "not_allowed", "llm_unavailable"] as const;
@@ -61,14 +69,12 @@ type Translate = (key: MessageKey) => string;
 
 /** The live backend. It has no tools and no approval flow: Chat AI stays read-only. */
 export function createHttpBackend(t: Translate, fetcher: typeof fetch = fetch): ChatBackend {
-  let history: { role: "user" | "assistant"; content: string }[] = [];
   const unavailable = () => Promise.reject(new Error("Changes are not available on the live API"));
 
   return {
     async *ask(question, signal, context) {
-      if (!context || context.turns.length === 0) history = []; // "New chat"
       const messages = [
-        ...history.slice(-MAX_HISTORY),
+        ...(context?.history ?? []).slice(-MAX_HISTORY),
         { role: "user" as const, content: question },
       ];
       let res: Response;
@@ -77,7 +83,7 @@ export function createHttpBackend(t: Translate, fetcher: typeof fetch = fetch): 
         res = await fetcher("/api/v1/chat", {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ messages }),
+          body: JSON.stringify({ messages, subject: context?.subject }),
           signal,
         });
         body = await res.json();
@@ -91,7 +97,6 @@ export function createHttpBackend(t: Translate, fetcher: typeof fetch = fetch): 
         yield { type: "text_delta", text: t(`chat.error.${code}`) };
         return;
       }
-      history = [...messages, { role: "assistant", content: body.reply }];
       yield {
         type: "meta",
         meta: {
@@ -113,6 +118,15 @@ export function createHttpBackend(t: Translate, fetcher: typeof fetch = fetch): 
         mock: body.source === "demo",
       });
       const sources = [
+        ...(body.subjects ?? []).map(
+          (s): Source => ({
+            id: `${s.kind}-${s.id}`,
+            kind: s.kind === "pcap" ? "log" : "alert",
+            label: s.label,
+            detail: s.kind === "incident" ? s.id : "",
+            mock: false,
+          }),
+        ),
         source("devices", "inventory"),
         source("alerts", "alert"),
         source("events", "log"),
@@ -134,5 +148,13 @@ export function createHttpBackend(t: Translate, fetcher: typeof fetch = fetch): 
 }
 
 export function createBackend(t: Translate): ChatBackend {
-  return import.meta.env.VITE_CHAT_BACKEND === "api" ? createHttpBackend(t) : createMockBackend();
+  const http = createHttpBackend(t);
+  if (import.meta.env.VITE_CHAT_BACKEND === "api") return http;
+  const mock = createMockBackend();
+  // The prototype's rules know nothing of real captures and incidents: only the API does.
+  return {
+    ...mock,
+    ask: (question, signal, context) =>
+      (context?.subject ? http : mock).ask(question, signal, context),
+  };
 }

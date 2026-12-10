@@ -130,6 +130,14 @@ select {
   background: var(--accent-soft);
 }
 
+/* "Acknowledge all" under the pop-up alerts (AlertToaster). Above every page layer, like them. */
+.toast-ack {
+  position: fixed;
+  right: var(--space-6);
+  bottom: var(--space-5);
+  z-index: 1000;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

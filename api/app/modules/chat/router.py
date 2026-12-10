@@ -43,7 +43,7 @@ async def chat(request: Request, source: SourceDep) -> service.ChatReply:
     raw = await _json_body(request, MAX_BODY_BYTES)
     try:
         body = service.ChatRequest.model_validate_json(raw)
-        return await service.answer(source, body.messages)
+        return await service.answer(source, body.messages, body.subject)
     except (ValidationError, service.InvalidConversation):
         raise HTTPException(400, "invalid_messages") from None
     except (service.ExternalModelRefused, ExternalEndpointError):
