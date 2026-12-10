@@ -18,8 +18,8 @@ if [ -r "$SECRET_FILE" ]; then
   # shellcheck disable=SC1090
   . "$SECRET_FILE"
   set +a
-elif [ -z "${SNMP_USER:-}" ]; then
-  echo "poller: missing secret $SECRET_FILE (or SNMP_USER and the passwords in the environment)" >&2
+elif [ -z "${SNMP_USER:-}${SNMP_COMMUNITY:-}" ]; then
+  echo "poller: missing secret $SECRET_FILE (or SNMP_USER and the passwords, or SNMP_COMMUNITY, in the environment)" >&2
   exit 1
 fi
 
@@ -50,6 +50,19 @@ if [ ! -r "$INVENTORY" ]; then
   echo "poller: missing $INVENTORY (copy inventory/devices.example.csv and edit)" >&2
   exit 1
 fi
+# SNMPv3 (default) or, where the devices only have a read-only community, SNMP_VERSION=2c.
+if [ "${SNMP_VERSION:-3}" = 2c ]; then
+  : "${SNMP_COMMUNITY:?set SNMP_COMMUNITY for SNMP_VERSION=2c}"
+  echo "poller: SNMPv2c (read-only community)"
+  cat > "$V3_BLOCK" <<'EOF'
+  version = 2
+  community = "${SNMP_COMMUNITY}"
+  timeout = "5s"
+  retries = 2
+  max_repetitions = 20
+  agent_host_tag = "source"
+EOF
+else
 : "${SNMP_USER:?set SNMP_USER in the snmp_ro secret}"
 : "${SNMP_AUTH_PASS:?set SNMP_AUTH_PASS in the snmp_ro secret}"
 : "${SNMP_PRIV_PASS:?set SNMP_PRIV_PASS in the snmp_ro secret}"
@@ -69,6 +82,7 @@ cat > "$V3_BLOCK" <<'EOF'
   max_repetitions = 20
   agent_host_tag = "source"
 EOF
+fi
 
 mkdir -p "$OUT"
 rm -f "$OUT"/*.conf

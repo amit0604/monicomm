@@ -7,6 +7,7 @@
 #
 #   bash deploy/portainer/make-syslog-stack.sh           write the stack file
 #   bash deploy/portainer/make-syslog-stack.sh --check   fail if it's out of date (CI)
+#   bash deploy/portainer/make-syslog-stack.sh --embedded  print the services for the one-file stack (make-all-stack.sh)
 set -euo pipefail
 
 ROOT="$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
@@ -16,6 +17,13 @@ VECTOR_IMAGE="$(awk '/image: timberio\/vector/ {print $2; exit}' "$ROOT/collecto
 
 # A config file as a YAML block, indented for the stack; $ doubled so Compose leaves Vector's ${VARS} alone.
 block() { tr -d '\r' <"$1" | sed -e 's/\$/$$/g' -e 's/^/        /' -e 's/^ *$//'; }
+
+# Standalone stack names, or the one-file stack's (prefixed, sharing the monicomm stack's ingest-data volume).
+IDVAR=COLLECTOR_ID SVC=vector RET=retention ARCHIVE=archive BUFFER=buffer INGEST=ingest
+if [ "${1:-}" = --embedded ]; then
+  IDVAR=SYSLOG_COLLECTOR_ID
+  SVC=syslog RET=syslog-retention ARCHIVE=syslog-archive BUFFER=syslog-buffer INGEST=ingest-data
+fi
 
 render() {
   cat <<EOF
@@ -44,7 +52,7 @@ x-vector: &vector
     options: {max-size: "20m", max-file: "5"}
 
 services:
-  vector:
+  $SVC:
     <<: *vector
     # Host networking keeps the real sender address (needed for TRUSTED_RELAYS) and avoids Docker's UDP conntrack drops.
     network_mode: host
@@ -54,7 +62,7 @@ services:
         exec vector --config /tmp/vector.yaml --config /tmp/local.yaml
     environment:
       VECTOR_DANGEROUSLY_ALLOW_ENV_VAR_INTERPOLATION: "true"
-      COLLECTOR_ID: \${COLLECTOR_ID:-moni-syslog-01}
+      COLLECTOR_ID: \${$IDVAR:-moni-syslog-01}
       SYSLOG_PORT: \${SYSLOG_PORT:-514}
       TRUSTED_RELAYS: \${TRUSTED_RELAYS:-}
       UDP_RECEIVE_BUFFER_BYTES: \${UDP_RECEIVE_BUFFER_BYTES:-16777216}
@@ -68,12 +76,12 @@ $(block "$VEC/local.yaml")
     read_only: true
     tmpfs: [/tmp]
     volumes:
-      - archive:/var/lib/monicomm/syslog
-      - buffer:/var/lib/vector
-      - ingest:/ingest
+      - $ARCHIVE:/var/lib/monicomm/syslog
+      - $BUFFER:/var/lib/vector
+      - $INGEST:/ingest
 
   # Deletes old files once a day (the VM install does this with cron).
-  retention:
+  $RET:
     <<: *vector
     network_mode: none
     entrypoint: ["/bin/sh", "-c"]
@@ -91,19 +99,24 @@ $(block "$VEC/local.yaml")
     security_opt: ["no-new-privileges:true"]
     read_only: true
     volumes:
-      - archive:/var/lib/monicomm/syslog
-      - ingest:/ingest
+      - $ARCHIVE:/var/lib/monicomm/syslog
+      - $INGEST:/ingest
 
 volumes:
-  archive: {}
-  buffer: {}
+  $ARCHIVE: {}
+  $BUFFER: {}
+EOF
+  [ "$INGEST" = ingest ] || return 0
+  cat <<EOF
   ingest:
     name: \${MONICOMM_INGEST_VOLUME:-monicomm-ingest}
     external: true   # made by the monicomm stack
 EOF
 }
 
-if [ "${1:-}" = --check ]; then
+if [ "${1:-}" = --embedded ]; then
+  render
+elif [ "${1:-}" = --check ]; then
   if ! diff -u "$OUT" <(render); then
     echo "deploy/portainer/monicomm-syslog-stack.yml is out of date: run bash deploy/portainer/make-syslog-stack.sh" >&2
     exit 1
