@@ -38,19 +38,51 @@ def _device(n: live_snmp.Neighbor, by_name: dict, by_ip: dict) -> live_snmp.Live
     return found or by_ip.get(n.chassis_id)
 
 
-# Best source first. A provider's link between two devices a better source already links is left
-# out: Monicomm's own LLDP wins over its CDP, then Checkmk's inventory, then Checkmk's parents.
+# Best source first: Monicomm's own LLDP, then its CDP, then Checkmk's inventory, then Checkmk's
+# parents. Each cable is decided by its ports, not by the device pair: a lesser source's link
+# between two devices a better source already links stays only when it names both its ports and
+# neither is a port of a better link (a second cable that LLDP doesn't see, say). Parallel cables,
+# LAG members included, are each their own link.
 RANK = {"snmp": 0, "snmp_cdp": 1, "checkmk_lldp": 2, "checkmk_cdp": 2, "checkmk_parent": 3}
+
+
+def _port_key(port: str) -> str | None:
+    """None for a port no one could name ("?") or only a bare number (an LLDP port number)."""
+    if not port or port == "?" or port.isdigit():
+        return None
+    return ifkey(port)
+
+
+class _Pair:
+    """What better sources already link between two devices."""
+
+    def __init__(self) -> None:
+        self.ports: set[tuple[str, str]] = set()  # (device, port key) of those links
+        self.all_named = True  # every one of them names both ports
+
+    def add(self, a: LinkEnd, b: LinkEnd) -> None:
+        for end in (a, b):
+            key = _port_key(end.port)
+            if key is None:
+                self.all_named = False
+            else:
+                self.ports.add((end.device, key))
+
+    def another_cable(self, a: LinkEnd, b: LinkEnd) -> bool:
+        ends = [(end.device, _port_key(end.port)) for end in (a, b)]
+        if not self.all_named or any(key is None for _, key in ends):
+            return False  # which cable is which can't be told: the better source's stands
+        return not any(end in self.ports for end in ends)
 
 
 def links_from(devices: list[live_snmp.LiveDevice]) -> list[LinkRecord]:
     by_name = {short_name(d.name): d for d in devices if d.name}
     by_ip = {d.ip: d for d in devices}
     seen: set[frozenset[tuple[str, str]]] = set()
-    linked: dict[frozenset[str], int] = {}  # device pair -> best rank that links it
+    linked: dict[frozenset[str], _Pair] = {}  # device pair -> what better sources link
     links = []
     for rank in sorted(set(RANK.values())):
-        new_pairs: dict[frozenset[str], int] = {}
+        new_pairs: dict[frozenset[str], _Pair] = {}
         for d in devices:
             if not d.name:
                 continue
@@ -68,10 +100,12 @@ def links_from(devices: list[live_snmp.LiveDevice]) -> list[LinkRecord]:
                 b = LinkEnd(device=b_name, port=_remote_port(remote, n))
                 key = frozenset({(a.device, a.port), (b.device, b.port)})
                 pair = frozenset({a.device, b.device})
-                if key in seen or pair in linked:  # the other side, or a better source, has it
+                if key in seen:  # the other side of the same link
                     continue
+                if pair in linked and not linked[pair].another_cable(a, b):
+                    continue  # a better source has this cable
                 seen.add(key)
-                new_pairs[pair] = rank
+                new_pairs.setdefault(pair, _Pair()).add(a, b)
                 # LLDP doesn't say copper or fiber; copper is a placeholder until the ifType mapping
                 links.append(
                     LinkRecord(
@@ -82,7 +116,10 @@ def links_from(devices: list[live_snmp.LiveDevice]) -> list[LinkRecord]:
                         origin=n.origin if n.origin.startswith("checkmk_") else "snmp",  # type: ignore[arg-type]
                     )
                 )
-        linked.update(new_pairs)  # within one rank, parallel links (LAG members) all stay
+        for pair, found in new_pairs.items():  # within one rank, parallel links all stay
+            known = linked.setdefault(pair, _Pair())
+            known.ports |= found.ports
+            known.all_named &= found.all_named
     return links
 
 

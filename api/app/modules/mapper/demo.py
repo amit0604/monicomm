@@ -26,6 +26,7 @@ GI = "GigabitEthernet1/0/"
 ROWS = [
     # Site A core and distribution
     Row("core-sw-01", GI + "1", "core-sw-02", GI + "1", "fiber", 10_000),
+    Row("core-sw-01", GI + "5", "core-sw-02", GI + "5", "fiber", 10_000),  # a second LAG member
     Row("core-sw-01", GI + "2", "dist-sw-01", GI + "1", "fiber", 1000),
     Row("core-sw-02", GI + "2", "dist-sw-02", "ge-0/0/0", "fiber", 1000),
     Row("core-sw-01", GI + "3", "dist-sw-02", "ge-0/0/1", "fiber", 1000),

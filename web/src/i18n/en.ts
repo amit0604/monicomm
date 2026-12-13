@@ -966,6 +966,7 @@ export const en = {
   "map.details": "Details",
   "map.pick": "Select a device or a link, on the map or in the links table, to see its details.",
   "map.deviceLinks": "Links of this device",
+  "map.parallel": "Cables between these devices ({n})",
   "map.noLinks": "No known links. The device is in the inventory, but no neighbor reports it.",
   "map.type": "Type",
   "map.ip": "IP address",

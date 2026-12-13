@@ -186,8 +186,10 @@ same data store and the same local LLM service.
   fields `sources`, `provider_state`; detail `provider_problems`; alert fields `source`, `object`, `detail`.
   **Links** (`monicomm.link.v1`, step 2): Checkmk parents (no ports) and the LLDP / CDP neighbor rows of Checkmk's
   HW/SW inventory (port to port, read every 15 minutes) become neighbors of the live devices, so the Mapper and
-  Analyzer draw them like LLDP. One link per pair of devices from the best source: Monicomm's own LLDP, then
-  its CDP (Cisco), then Checkmk's inventory, then Checkmk parents. Mapper links carry `origin` (`snmp`, `checkmk_lldp`, `checkmk_cdp`,
+  Analyzer draw them like LLDP. One link per cable, decided by its ports, from the best source: Monicomm's own
+  LLDP, then its CDP (Cisco), then Checkmk's inventory, then Checkmk parents. A lesser source adds a cable between
+  two already linked devices only when it names both ports and neither is a better link's port. Parallel cables
+  (LAG members) are separate links; the Mapper draws them side by side and lists them in the link details. Mapper links carry `origin` (`snmp`, `checkmk_lldp`, `checkmk_cdp`,
   `checkmk_parent`) and show a Checkmk tag. Next: the SNMP collector stack, for port load.
 - **MCP servers for Chat AI** (`api/app/ai/mcp_tools.py`, `/api/v1/admin/mcp/servers`): Streamable HTTP servers inside
   the closed network (airgap check), optional bearer token stored encrypted (`MONICOMM_SECRET_KEY`,
@@ -908,6 +910,7 @@ and a one-line entry in the decision log below.
 | 2026-12-13 | The Investigator's listener polls in a worker thread and writes each changed incident once per poll, so a backlog can't keep the api from starting; incident writes from the api and the listener share `store.write_lock` | DECIDED |
 | 2026-12-13 | Device type `vm` is added (API `DeviceType`, inventory role). A live device's type is the role an admin set in Admin > Devices when that role is a type, else a guess from sysDescr/model (network gear, then VM, then server). The Mapper draws each type with its own icon (Lucide shapes, inlined) | DECIDED |
 | 2026-12-13 | The incident list is served from per-file summaries cached by mtime and size (`IncidentStore.summaries`); incident endpoints run in worker threads. The Mapper keeps moved device positions and the arrangement in the browser (localStorage), with a Reset layout button | DECIDED |
+| 2026-12-13 | Mapper links are one per cable, decided by port, not one per device pair: parallel cables and LAG members each show, and a lesser source (CDP, Checkmk) adds a cable LLDP doesn't see when both its ports are named and new | DECIDED |
 
 ---
 
