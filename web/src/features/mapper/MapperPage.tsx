@@ -1,8 +1,21 @@
-import { FlaskConical, RotateCcw, TriangleAlert, X } from "lucide-react";
+import {
+  BrickWall,
+  CircleHelp,
+  FlaskConical,
+  Monitor,
+  Network,
+  RotateCcw,
+  Router,
+  Server,
+  TriangleAlert,
+  Wifi,
+  X,
+} from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
 import type { MessageKey } from "../../i18n/en";
 import { Button, ErrorState, Panel, Skeleton, StatusPill, Tag } from "../../components/ui";
-import type { LinkStatus, MapLink, MapNode, Medium, Topology } from "./api";
+import type { DeviceType, LinkStatus, MapLink, MapNode, Medium, Topology } from "./api";
 import { LINK_STATUSES, MEDIUMS, useTopology } from "./api";
 import {
   DEVICE_TONE,
@@ -228,10 +241,29 @@ function Swatch({ medium }: { medium: Medium }) {
   );
 }
 
+/** The same icons as the map's nodes (icons.ts draws them there). */
+const TYPE_ICONS: [DeviceType, LucideIcon][] = [
+  ["router", Router],
+  ["switch", Network],
+  ["firewall", BrickWall],
+  ["server", Server],
+  ["vm", Monitor],
+  ["access_point", Wifi],
+  ["unknown", CircleHelp],
+];
+
 function Legend() {
-  const { t } = useMapText();
+  const { t, raw } = useMapText();
   return (
     <section className="mapper__legend" aria-label={t("legend")}>
+      <ul aria-label={t("deviceTypes")}>
+        {TYPE_ICONS.map(([type, Icon]) => (
+          <li key={type}>
+            <Icon size={16} aria-hidden="true" />
+            {raw(`dash.t_${type}`)}
+          </li>
+        ))}
+      </ul>
       <ul>
         {MEDIUMS.map((m) => (
           <li key={m}>

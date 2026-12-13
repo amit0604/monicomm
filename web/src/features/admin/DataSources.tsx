@@ -29,7 +29,7 @@ import "./admin.css";
 // Built-in values have translated labels; a value an admin typed is shown as typed.
 const BUILT_IN = {
   vendor: ["cisco", "juniper", "other"],
-  role: ["switch", "router", "firewall", "server", "access_point", "other"],
+  role: ["switch", "router", "firewall", "server", "vm", "access_point", "other"],
 } as const;
 type LabelKind = keyof typeof BUILT_IN;
 /** Same rule as the API (inventory.LABEL): the collector splits its CSV plainly. */

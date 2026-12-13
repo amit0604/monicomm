@@ -6,7 +6,15 @@ import { SearchField, SelectField } from "./Filters";
 import { DataView, DemoBadge, DeviceStatusPill, PingPill, STATUS_TONE, STATUSES } from "./parts";
 import { Refresh } from "./Refresh";
 
-const TYPES: DeviceType[] = ["router", "switch", "firewall", "server", "access_point", "unknown"];
+const TYPES: DeviceType[] = [
+  "router",
+  "switch",
+  "firewall",
+  "server",
+  "vm",
+  "access_point",
+  "unknown",
+];
 const NONE = { q: "", status: "", type: "", vendor: "" };
 
 export function Devices(props: { initialStatus?: string; onDevice: (id: string) => void }) {

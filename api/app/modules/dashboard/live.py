@@ -3,7 +3,7 @@
 import re
 from datetime import UTC, datetime
 
-from app.core import live_snmp
+from app.core import inventory, live_snmp
 from app.core.config import get_settings
 from app.modules.dashboard.models import (
     Alert,
@@ -25,6 +25,14 @@ SWITCH = re.compile(
     r"\b(switch|c2960\w*|c3[0-9]{3}\w*|c9[0-9]{3}\w*|ws-c\w*|ex[0-9]{4}\w*|qfx\w*|nexus)", re.I
 )
 ROUTER = re.compile(r"\b(router|isr\w*|asr\w*|csr\w*|mx[0-9]+\w*|c8[0-9]{3}\w*)", re.I)
+VM = re.compile(
+    r"(vmware virtual|virtual machine|\bkvm\b|\bqemu\b|hyper-v virtual|virtualbox)", re.I
+)
+SERVER = re.compile(
+    r"(\bwindows\b|\blinux\b|\besxi\b|\bproliant\b|\bpoweredge\b|ubuntu|red hat)", re.I
+)
+# A role an admin set on the device (Admin > Devices) wins over a guess from SNMP.
+ROLE_TYPES = {"router", "switch", "firewall", "server", "vm", "access_point"}
 
 
 def device_id(ip: str) -> str:
@@ -64,9 +72,18 @@ def os_version(d: live_snmp.LiveDevice) -> str | None:
     return d.software
 
 
-def device_type(d: live_snmp.LiveDevice) -> DeviceType:
+def device_type(d: live_snmp.LiveDevice, role: str | None = None) -> DeviceType:
+    if role in ROLE_TYPES:
+        return role  # type: ignore[return-value]
     text = f"{model(d) or ''} {d.descr or ''}"
-    for kind, pattern in (("firewall", FIREWALL), ("switch", SWITCH), ("router", ROUTER)):
+    # network gear first (many run Linux), then a VM before a server (a VM's OS is a server's)
+    for kind, pattern in (
+        ("firewall", FIREWALL),
+        ("switch", SWITCH),
+        ("router", ROUTER),
+        ("vm", VM),
+        ("server", SERVER),
+    ):
         if pattern.search(text):
             return kind  # type: ignore[return-value]
     return "unknown"
@@ -82,14 +99,19 @@ def status(d: live_snmp.LiveDevice) -> DeviceStatus:
     return "warning" if d.reachable else "offline"
 
 
-def to_device(d: live_snmp.LiveDevice) -> Device:
+def roles() -> dict[str, str]:
+    """IP -> the role an admin gave the device in Admin > Devices."""
+    return {dev.ip: dev.role for dev in inventory.devices.load()}
+
+
+def to_device(d: live_snmp.LiveDevice, role: str | None = None) -> Device:
     return Device(
         id=device_id(d.ip),
         name=d.name,
         ip=d.ip,
         vendor=vendor(d),
         model=model(d),
-        type=device_type(d),
+        type=device_type(d, role),
         status=status(d),
         os_version=os_version(d),
         serial=d.serial,
@@ -149,13 +171,14 @@ class LiveSource:
         return live_snmp.snapshot(self.ingest_dir)
 
     def devices(self) -> list[Device]:
-        return [to_device(d) for d in self.live_devices()]
+        role = roles()
+        return [to_device(d, role.get(d.ip)) for d in self.live_devices()]
 
     def device(self, device_id_: str) -> DeviceDetails | None:
         for d in self.live_devices():
             if device_id(d.ip) == device_id_:
                 return DeviceDetails(
-                    **to_device(d).model_dump(),
+                    **to_device(d, roles().get(d.ip)).model_dump(),
                     interfaces=[to_interface(p) for p in d.ports],
                     metrics=Metrics(
                         cpu_pct=d.cpu_pct,

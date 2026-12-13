@@ -164,7 +164,7 @@ export interface Device {
   ip: string;
   /** A built-in vendor (cisco, juniper, other) or one an admin typed (lowercase slug). */
   vendor: string;
-  /** A built-in role (switch, router, firewall, server, access_point, other) or a typed one. */
+  /** A built-in role (switch, router, firewall, server, vm, access_point, other) or a typed one. */
   role: string;
   poller: string;
   credential_profile: string;

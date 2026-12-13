@@ -2,7 +2,14 @@ import { usePolled, type Polled } from "../../lib/usePolled";
 
 // Mirrors api/app/modules/dashboard/models.py.
 export type DeviceStatus = "online" | "warning" | "critical" | "suspected_offline" | "offline";
-export type DeviceType = "router" | "switch" | "firewall" | "server" | "access_point" | "unknown";
+export type DeviceType =
+  | "router"
+  | "switch"
+  | "firewall"
+  | "server"
+  | "vm"
+  | "access_point"
+  | "unknown";
 export type SeverityGroup = "critical" | "warning" | "info" | "neutral";
 export type Source = "demo" | "live";
 

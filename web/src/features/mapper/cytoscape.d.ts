@@ -10,6 +10,7 @@ declare module "cytoscape" {
     id(): string;
     degree(): number;
     position(): { x: number; y: number };
+    position(to: { x: number; y: number }): Element;
   }
   export interface Collection {
     length: number;

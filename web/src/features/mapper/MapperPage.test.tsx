@@ -117,21 +117,27 @@ describe("Mapper page", () => {
     expect(screen.queryByText("Demo data – not a real network")).toBeNull();
   });
 
-  it("shows a legend with every link type and status, each with text", async () => {
+  it("shows a legend with every device type, link type and status, each with text", async () => {
     respond(200, TOPOLOGY);
     renderPage();
     const legend = await screen.findByRole("region", { name: "Legend" });
-    for (const name of [
-      "Fiber",
-      "Copper",
-      "Wireless",
-      "WAN / VPN",
-      "Up",
-      "Degraded",
-      "Down",
-      "Unknown",
-    ])
+    const types = within(legend).getByRole("list", { name: "Device types" });
+    for (const name of ["Router", "Switch", "Firewall", "Server", "Virtual machine", "Unknown"])
+      expect(within(types).getByText(name)).toBeInTheDocument();
+    for (const name of ["Fiber", "Copper", "Wireless", "WAN / VPN"])
       expect(within(legend).getByText(name)).toBeInTheDocument();
+    const lines = within(legend).getByRole("list", { name: "The line style shows the status" });
+    for (const name of ["Up", "Degraded", "Down", "Unknown"])
+      expect(within(lines).getByText(name)).toBeInTheDocument();
+  });
+
+  it("draws each device with its type's icon", async () => {
+    respond(200, TOPOLOGY);
+    renderPage();
+    await waitFor(() => expect(graph.added.length).toBeGreaterThan(0));
+    const icons = graph.added.filter((e) => e.group === "nodes").map((e) => String(e.data.icon));
+    expect(icons.every((i) => i.startsWith("data:image/svg+xml"))).toBe(true);
+    expect(new Set(icons).size).toBeGreaterThan(1);
   });
 
   it("lists links with both ends, type, speed, status and reason", async () => {

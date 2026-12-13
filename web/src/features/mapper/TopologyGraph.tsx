@@ -1,7 +1,8 @@
 import cytoscape from "cytoscape";
 import type { Core, ElementDefinition } from "cytoscape";
 import { useEffect, useRef } from "react";
-import type { DeviceType, LinkStatus, MapLink, MapNode } from "./api";
+import type { LinkStatus, MapLink, MapNode } from "./api";
+import { deviceIcon } from "./icons";
 import { hierarchy, type Point } from "./layout";
 import { loadPositions, savePositions } from "./positions";
 import { DEVICE_TONE, LINK_LINE, LINK_TONE, MEDIUM_TOKEN, shortPort } from "./model";
@@ -9,15 +10,6 @@ import { DEVICE_TONE, LINK_LINE, LINK_TONE, MEDIUM_TOKEN, shortPort } from "./mo
 /** Hierarchy: the core on top, devices under it. Mesh: devices pulled together by their links. */
 export type Arrangement = "hierarchy" | "mesh";
 export type Selection = { kind: "node" | "link"; id: string } | null;
-
-const SHAPES: Record<DeviceType, string> = {
-  router: "ellipse",
-  switch: "round-rectangle",
-  firewall: "octagon",
-  server: "rectangle",
-  access_point: "triangle",
-  unknown: "ellipse",
-};
 
 /** Text that rides on a link that isn't up: a symbol and a word, so status never hangs on color. */
 const MARKS: Record<LinkStatus, string> = { up: "", degraded: "▲", down: "✕", unknown: "?" };
@@ -64,10 +56,13 @@ function stylesheet(el: Element): Record<string, unknown>[] {
       selector: "node",
       style: {
         ...label,
-        shape: "data(shape)",
-        width: 42,
-        height: 42,
+        shape: "round-rectangle",
+        width: 44,
+        height: 44,
         "background-color": "data(fill)",
+        "background-image": "data(icon)",
+        "background-width": "62%",
+        "background-height": "62%",
         "border-color": "data(stroke)",
         "border-width": 2,
         label: "data(label)",
@@ -127,9 +122,9 @@ function elements(
       classes: n.type === "unknown" ? "unknown-type" : undefined,
       data: {
         id: n.id,
-        shape: SHAPES[n.type],
         label: text.device(n),
         ...tone(DEVICE_TONE[n.status]),
+        icon: deviceIcon(n.type, tone(DEVICE_TONE[n.status]).stroke),
       },
     })),
     ...links.map((l) => ({
