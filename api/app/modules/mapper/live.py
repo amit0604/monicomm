@@ -120,7 +120,65 @@ def links_from(devices: list[live_snmp.LiveDevice]) -> list[LinkRecord]:
             known = linked.setdefault(pair, _Pair())
             known.ports |= found.ports
             known.all_named &= found.all_named
-    return links
+    return links + endpoint_links(devices, links)
+
+
+# A port with more MACs than this behind it leads to more than one device (an uplink, a hypervisor,
+# an unmanaged switch): which endpoint is on it can't be told.
+EDGE_MAX_MACS = 4
+
+
+def endpoint_links(
+    devices: list[live_snmp.LiveDevice], links: list[LinkRecord]
+) -> list[LinkRecord]:
+    """Devices no neighbor protocol links (servers, cameras, VMs' hosts...), on the access port of
+    the switch that learned their MAC: their IP -> MAC from any ARP table, then the MAC tables.
+
+    A port is an access port when no LLDP/CDP neighbor and no link is on it, and few MACs are
+    learned there. When the MAC is on access ports of more than one switch, nothing is drawn."""
+    arp: dict[str, str] = {}
+    for d in devices:
+        for ip, found in d.arp.items():
+            arp.setdefault(ip, found)
+    linked_names = {end.device for link in links for end in (link.a, link.b)}
+    linked_ports = {(end.device, ifkey(end.port)) for link in links for end in (link.a, link.b)}
+    # MAC -> [(switch, its port, MACs on that port)] for access ports only
+    seen_on: dict[str, list[tuple[live_snmp.LiveDevice, live_snmp.Port, int]]] = {}
+    for sw in devices:
+        if not sw.fdb or not sw.name:
+            continue
+        ports = {p.index: p for p in sw.ports}
+        per_port: dict[str, list[str]] = {}
+        for found, if_index in sw.fdb:
+            per_port.setdefault(if_index, []).append(found)
+        uplinks = {n.local_port for n in sw.neighbors}
+        for if_index, macs in per_port.items():
+            port = ports.get(if_index)
+            if port is None or if_index in uplinks or len(macs) > EDGE_MAX_MACS:
+                continue
+            if (sw.name, ifkey(port.name)) in linked_ports:
+                continue
+            for found in macs:
+                seen_on.setdefault(found, []).append((sw, port, len(macs)))
+    out = []
+    for d in devices:
+        if not d.name or d.name in linked_names or d.fdb:
+            continue  # linked already, or a switch itself
+        where = seen_on.get(arp.get(d.ip, ""), [])
+        where = [w for w in where if w[0] is not d]
+        if len({w[0].ip for w in where}) != 1:
+            continue  # not found, or on more than one switch
+        sw, port, _ = min(where, key=lambda w: w[2])
+        out.append(
+            LinkRecord(
+                a=LinkEnd(device=sw.name or sw.ip, port=port.name),
+                b=LinkEnd(device=d.name, port="?"),  # the endpoint's NIC isn't known
+                medium="copper",
+                speed_mbps=port.speed_mbps,
+                origin="snmp_fdb",
+            )
+        )
+    return out
 
 
 class LiveLinks:

@@ -42,7 +42,7 @@ export interface MapLink {
   // Who reported it: Monicomm's LLDP poll, or Checkmk (its inventory's LLDP / CDP, or a parent host).
   origin?: LinkOrigin;
 }
-export type LinkOrigin = "snmp" | "checkmk_lldp" | "checkmk_cdp" | "checkmk_parent";
+export type LinkOrigin = "snmp" | "snmp_fdb" | "checkmk_lldp" | "checkmk_cdp" | "checkmk_parent";
 export interface Topology {
   source: "demo" | "live";
   collected_at: string;

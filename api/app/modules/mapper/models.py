@@ -12,7 +12,8 @@ LinkStatus = Literal["up", "degraded", "down", "unknown"]
 # Who reported a link: Monicomm's own LLDP poll, or a provider. A provider's link shows only where
 # no better source describes the same two devices (snmp, then checkmk_lldp / checkmk_cdp, then
 # checkmk_parent: Checkmk's parent host, a link without ports).
-LinkOrigin = Literal["snmp", "checkmk_lldp", "checkmk_cdp", "checkmk_parent"]
+# snmp_fdb: an endpoint found on a switch's access port through the ARP and MAC address tables
+LinkOrigin = Literal["snmp", "snmp_fdb", "checkmk_lldp", "checkmk_cdp", "checkmk_parent"]
 # Why a link has its status. None when the inventory shows both ports up and healthy.
 # "reported": no SNMP port on either side, so the status is what the link's controller reports.
 LinkReason = Literal[

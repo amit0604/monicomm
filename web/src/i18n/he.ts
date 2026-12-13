@@ -846,6 +846,9 @@ export const he: Partial<Messages> = {
   "map.r_high_utilization": "פורט בקישור הזה בניצולת מעל סף האזהרה",
   "map.r_errors": "פורט בקישור הזה מדווח על שגיאות ממשק",
   "map.r_no_port_data": "אין נתוני פורט באף צד כדי לאשר את הקישור",
+  "map.o_snmp_fdb": "טבלת MAC",
+  "map.od_snmp_fdb":
+    "נמצא דרך טבלת כתובות ה-MAC של המתג: כתובת ה-MAC של הרכיב (מטבלת ARP) נלמדה בפורט הגישה הזה. הפורט של הרכיב עצמו לא ידוע.",
   "map.o_checkmk_lldp": "Checkmk",
   "map.o_checkmk_cdp": "Checkmk",
   "map.o_checkmk_parent": "הורה ב-Checkmk",

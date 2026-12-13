@@ -948,6 +948,9 @@ export const en = {
   "map.r_high_utilization": "A port on this link is above the utilization warning level",
   "map.r_errors": "A port on this link has interface errors",
   "map.r_no_port_data": "Neither side has port data to confirm this link",
+  "map.o_snmp_fdb": "MAC table",
+  "map.od_snmp_fdb":
+    "Found through the switch's MAC address table: the device's MAC (from an ARP table) is learned on this access port. The device's own port isn't known.",
   "map.o_checkmk_lldp": "Checkmk",
   "map.o_checkmk_cdp": "Checkmk",
   "map.o_checkmk_parent": "Checkmk parent",

@@ -189,7 +189,13 @@ same data store and the same local LLM service.
   Analyzer draw them like LLDP. One link per cable, decided by its ports, from the best source: Monicomm's own
   LLDP, then its CDP (Cisco), then Checkmk's inventory, then Checkmk parents. A lesser source adds a cable between
   two already linked devices only when it names both ports and neither is a better link's port. Parallel cables
-  (LAG members) are separate links; the Mapper draws them side by side and lists them in the link details. Mapper links carry `origin` (`snmp`, `checkmk_lldp`, `checkmk_cdp`,
+  (LAG members) are separate links; the Mapper draws them side by side and lists them in the link details.
+  **Endpoints** (origin `snmp_fdb`): a device no neighbor protocol links (a server, camera, hypervisor) is drawn on the
+  switch port that learned its MAC. Its IP gives the MAC from any polled ARP table (`snmp_arp`, every 5 min); the
+  MAC address tables (`snmp_qfdb` Q-BRIDGE, else `snmp_fdb` BRIDGE-MIB, with `snmp_bridge_port` for ifIndex, every
+  15 min) give the port. Only access ports count: no LLDP/CDP neighbor or link on them and at most 4 MACs
+  (`EDGE_MAX_MACS`). A MAC on access ports of two switches is not drawn. All read over SNMP; no login to devices.
+  Cisco IOS answers BRIDGE-MIB per VLAN (community@vlan); only the default context is read for now. Mapper links carry `origin` (`snmp`, `checkmk_lldp`, `checkmk_cdp`,
   `checkmk_parent`) and show a Checkmk tag. Next: the SNMP collector stack, for port load.
 - **MCP servers for Chat AI** (`api/app/ai/mcp_tools.py`, `/api/v1/admin/mcp/servers`): Streamable HTTP servers inside
   the closed network (airgap check), optional bearer token stored encrypted (`MONICOMM_SECRET_KEY`,
@@ -911,6 +917,7 @@ and a one-line entry in the decision log below.
 | 2026-12-13 | Device type `vm` is added (API `DeviceType`, inventory role). A live device's type is the role an admin set in Admin > Devices when that role is a type, else a guess from sysDescr/model (network gear, then VM, then server). The Mapper draws each type with its own icon (Lucide shapes, inlined) | DECIDED |
 | 2026-12-13 | The incident list is served from per-file summaries cached by mtime and size (`IncidentStore.summaries`); incident endpoints run in worker threads. The Mapper keeps moved device positions and the arrangement in the browser (localStorage), with a Reset layout button | DECIDED |
 | 2026-12-13 | Mapper links are one per cable, decided by port, not one per device pair: parallel cables and LAG members each show, and a lesser source (CDP, Checkmk) adds a cable LLDP doesn't see when both its ports are named and new | DECIDED |
+| 2026-12-13 | The Mapper places endpoints that speak no LLDP/CDP on their switch's access port from the ARP and MAC address tables, read over SNMP (no SSH, no device login). The SNMP collector polls the MAC tables every 15 minutes | DECIDED |
 
 ---
 
