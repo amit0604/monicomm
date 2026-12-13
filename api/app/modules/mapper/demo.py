@@ -67,6 +67,7 @@ class DemoLinks:
                 medium=r.medium,
                 speed_mbps=r.speed_mbps,
                 reported_status=r.reported,
+                learned_from=f"DEMO-{r.a}",
             )
             for r in ROWS
         ]

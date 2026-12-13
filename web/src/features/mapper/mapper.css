@@ -313,3 +313,57 @@
   font-weight: var(--weight-semibold);
   color: var(--primary);
 }
+
+/* How a link was learned: protocol, from which device, last seen */
+.mapper__learned {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.mapper__not-seen {
+  color: var(--warning-strong);
+}
+
+.mapper__actions {
+  display: inline-flex;
+  gap: var(--space-2);
+}
+
+/* Links not seen for a long time: keep or remove */
+.mapper__unseen {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--warning-strong);
+  border-radius: var(--radius-md);
+  background: var(--warning-soft);
+}
+
+.mapper__unseen-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--warning-strong);
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+}
+
+.mapper__unseen-list {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mapper__unseen-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+}

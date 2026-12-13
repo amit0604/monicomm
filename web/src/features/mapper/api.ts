@@ -1,3 +1,4 @@
+import { request } from "../../lib/api";
 import { usePolled, type Polled } from "../../lib/usePolled";
 import type { DeviceStatus, DeviceType } from "../dashboard/api";
 
@@ -12,7 +13,16 @@ export type LinkReason =
   | "high_utilization"
   | "errors"
   | "no_port_data"
-  | "reported";
+  | "reported"
+  | "not_seen";
+/** How a link was learned: a neighbor protocol, or the MAC address table (with an ARP table). */
+export type LinkProtocol =
+  | "lldp"
+  | "cdp"
+  | "mac_table"
+  | "checkmk_lldp"
+  | "checkmk_cdp"
+  | "checkmk_parent";
 
 export const MEDIUMS: Medium[] = ["fiber", "copper", "wireless", "wan"];
 export const LINK_STATUSES: LinkStatus[] = ["up", "degraded", "down", "unknown"];
@@ -41,6 +51,16 @@ export interface MapLink {
   reason: LinkReason | null;
   // Who reported it: Monicomm's LLDP poll, or Checkmk (its inventory's LLDP / CDP, or a parent host).
   origin?: LinkOrigin;
+  protocol?: LinkProtocol;
+  /** The device whose table reported it (for Checkmk, its host). */
+  learned_from?: string | null;
+  /** mac_table: the device whose ARP table gave the endpoint's MAC. */
+  arp_from?: string | null;
+  /** Links are remembered: one no table reports now has seen=false and when it was last seen. */
+  key?: string;
+  seen?: boolean;
+  last_seen_at?: string | null;
+  acknowledged?: boolean;
 }
 export type LinkOrigin = "snmp" | "snmp_fdb" | "checkmk_lldp" | "checkmk_cdp" | "checkmk_parent";
 export interface Topology {
@@ -49,6 +69,8 @@ export interface Topology {
   nodes: MapNode[];
   links: MapLink[];
   unresolved_links: number;
+  /** A link unseen this long is flagged for someone to acknowledge or remove. */
+  unseen_alert_hours?: number;
 }
 
 const URL = "/api/v1/mapper/topology";
@@ -63,3 +85,26 @@ const isTopology = (body: unknown) => {
 
 /** Loads the topology, refreshes it every 30 seconds and keeps the last good map if a refresh fails. */
 export const useTopology = (): LoadedTopology => usePolled<Topology>(URL, isTopology);
+
+/** Keep a link no table reports now, without being asked again. */
+export const acknowledgeLink = (key: string) =>
+  request<void>("/api/v1/mapper/links/acknowledge", {
+    method: "POST",
+    body: JSON.stringify({ key }),
+  });
+
+/** Forget a link no table reports now. */
+export const removeLink = (key: string) =>
+  request<void>("/api/v1/mapper/links/remove", { method: "POST", body: JSON.stringify({ key }) });
+
+/** Links not seen for longer than the alert time, nobody acknowledged yet. */
+export function unseenTooLong(topology: Topology, now = Date.now()): MapLink[] {
+  const limit = (topology.unseen_alert_hours ?? 24) * 3_600_000;
+  return topology.links.filter(
+    (l) =>
+      l.seen === false &&
+      !l.acknowledged &&
+      l.last_seen_at != null &&
+      now - Date.parse(l.last_seen_at) >= limit,
+  );
+}

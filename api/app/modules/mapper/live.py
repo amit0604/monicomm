@@ -3,7 +3,15 @@
 from app.core import live_snmp
 from app.core.snmp_names import ifkey, remote_port, short_name
 from app.modules.dashboard.models import Source
-from app.modules.mapper.models import LinkEnd, LinkRecord, LinkSource
+from app.modules.mapper.models import LinkEnd, LinkProtocol, LinkRecord, LinkSource
+
+PROTOCOL: dict[str, LinkProtocol] = {
+    "snmp": "lldp",
+    "snmp_cdp": "cdp",
+    "checkmk_lldp": "checkmk_lldp",
+    "checkmk_cdp": "checkmk_cdp",
+    "checkmk_parent": "checkmk_parent",
+}
 
 
 def _remote_port(remote: live_snmp.LiveDevice | None, n: live_snmp.Neighbor) -> str:
@@ -114,6 +122,8 @@ def links_from(devices: list[live_snmp.LiveDevice]) -> list[LinkRecord]:
                         medium="copper",
                         speed_mbps=local.speed_mbps if local else None,
                         origin=n.origin if n.origin.startswith("checkmk_") else "snmp",  # type: ignore[arg-type]
+                        protocol=PROTOCOL.get(n.origin, "lldp"),
+                        learned_from=d.name,
                     )
                 )
         for pair, found in new_pairs.items():  # within one rank, parallel links all stay
@@ -136,10 +146,10 @@ def endpoint_links(
 
     A port is an access port when no LLDP/CDP neighbor and no link is on it, and few MACs are
     learned there. When the MAC is on access ports of more than one switch, nothing is drawn."""
-    arp: dict[str, str] = {}
+    arp: dict[str, tuple[str, str | None]] = {}  # IP -> (MAC, the device whose ARP table has it)
     for d in devices:
         for ip, found in d.arp.items():
-            arp.setdefault(ip, found)
+            arp.setdefault(ip, (found, d.name))
     linked_names = {end.device for link in links for end in (link.a, link.b)}
     linked_ports = {(end.device, ifkey(end.port)) for link in links for end in (link.a, link.b)}
     # MAC -> [(switch, its port, MACs on that port)] for access ports only
@@ -164,7 +174,8 @@ def endpoint_links(
     for d in devices:
         if not d.name or d.name in linked_names or d.fdb:
             continue  # linked already, or a switch itself
-        where = seen_on.get(arp.get(d.ip, ""), [])
+        found_mac, arp_from = arp.get(d.ip, ("", None))
+        where = seen_on.get(found_mac, [])
         where = [w for w in where if w[0] is not d]
         if len({w[0].ip for w in where}) != 1:
             continue  # not found, or on more than one switch
@@ -176,6 +187,9 @@ def endpoint_links(
                 medium="copper",
                 speed_mbps=port.speed_mbps,
                 origin="snmp_fdb",
+                protocol="mac_table",
+                learned_from=sw.name,
+                arp_from=arp_from,
             )
         )
     return out

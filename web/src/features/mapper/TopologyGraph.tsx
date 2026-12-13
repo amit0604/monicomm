@@ -96,6 +96,7 @@ function stylesheet(el: Element): Record<string, unknown>[] {
     { selector: ".faded", style: { opacity: 0.15 } },
     { selector: "edge.down", style: { opacity: 0.75 } },
     { selector: "edge.unknown", style: { "line-dash-pattern": [2, 6] } },
+    { selector: "edge.not-seen", style: { opacity: 0.45 } }, // remembered, no table reports it now
     {
       selector: ":selected",
       style: {
@@ -130,7 +131,7 @@ function elements(
     })),
     ...links.map((l) => ({
       group: "edges" as const,
-      classes: l.status,
+      classes: l.seen === false ? `${l.status} not-seen` : l.status,
       data: {
         id: l.id,
         source: l.a.device_id,
