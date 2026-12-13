@@ -11,7 +11,8 @@
 # Traps need the SNMP server VM (collector/snmp-server): its trap receiver is built locally, not pulled.
 #
 # Environment variables:
-#   SNMP_USER, SNMP_AUTH_PASS, SNMP_PRIV_PASS   required: the read-only SNMPv3 user on the devices
+#   SNMP_USER, SNMP_AUTH_PASS, SNMP_PRIV_PASS   the read-only SNMPv3 user on the devices, or:
+#   SNMP_VERSION=2c, SNMP_COMMUNITY  a read-only SNMPv2c community, where the devices have no SNMPv3
 #   SNMP_AUTH_PROTOCOL=SHA, SNMP_PRIV_PROTOCOL=AES
 #   MONICOMM_TARGETS_TOKEN=          the SNMP collector's token from Admin > Data sources > Collectors
 #   MONICOMM_TARGETS_URL=http://127.0.0.1:8080/api/v1/collectors/targets   Monicomm's address from this host
@@ -56,11 +57,13 @@ services:
     cap_drop: [ALL]
     cap_add: [NET_RAW]   # ICMP ping of the devices (PING_DEVICES)
     environment:
-      SNMP_USER: ${SNMP_USER:?set SNMP_USER, the read-only SNMPv3 user}
+      SNMP_VERSION: ${SNMP_VERSION:-3}
+      SNMP_COMMUNITY: ${SNMP_COMMUNITY:-}
+      SNMP_USER: ${SNMP_USER:-}
       SNMP_AUTH_PROTOCOL: ${SNMP_AUTH_PROTOCOL:-SHA}
-      SNMP_AUTH_PASS: ${SNMP_AUTH_PASS:?set SNMP_AUTH_PASS}
+      SNMP_AUTH_PASS: ${SNMP_AUTH_PASS:-}
       SNMP_PRIV_PROTOCOL: ${SNMP_PRIV_PROTOCOL:-AES}
-      SNMP_PRIV_PASS: ${SNMP_PRIV_PASS:?set SNMP_PRIV_PASS}
+      SNMP_PRIV_PASS: ${SNMP_PRIV_PASS:-}
       MONICOMM_TARGETS_URL: ${MONICOMM_TARGETS_URL:-http://127.0.0.1:8080/api/v1/collectors/targets}
       MONICOMM_TARGETS_TOKEN: ${MONICOMM_TARGETS_TOKEN:-}
       MONICOMM_TARGETS_CA: ${MONICOMM_TARGETS_CA:-}
@@ -91,8 +94,8 @@ services:
           # shellcheck disable=SC1090
           . "$$SECRET_FILE"
           set +a
-        elif [ -z "$${SNMP_USER:-}" ]; then
-          echo "poller: missing secret $$SECRET_FILE (or SNMP_USER and the passwords in the environment)" >&2
+        elif [ -z "$${SNMP_USER:-}$${SNMP_COMMUNITY:-}" ]; then
+          echo "poller: missing secret $$SECRET_FILE (or SNMP_USER and the passwords, or SNMP_COMMUNITY, in the environment)" >&2
           exit 1
         fi
 
@@ -123,6 +126,19 @@ services:
           echo "poller: missing $$INVENTORY (copy inventory/devices.example.csv and edit)" >&2
           exit 1
         fi
+        # SNMPv3 (default) or, where the devices only have a read-only community, SNMP_VERSION=2c.
+        if [ "$${SNMP_VERSION:-3}" = 2c ]; then
+          : "$${SNMP_COMMUNITY:?set SNMP_COMMUNITY for SNMP_VERSION=2c}"
+          echo "poller: SNMPv2c (read-only community)"
+          cat > "$$V3_BLOCK" <<'EOF'
+          version = 2
+          community = "$${SNMP_COMMUNITY}"
+          timeout = "5s"
+          retries = 2
+          max_repetitions = 20
+          agent_host_tag = "source"
+        EOF
+        else
         : "$${SNMP_USER:?set SNMP_USER in the snmp_ro secret}"
         : "$${SNMP_AUTH_PASS:?set SNMP_AUTH_PASS in the snmp_ro secret}"
         : "$${SNMP_PRIV_PASS:?set SNMP_PRIV_PASS in the snmp_ro secret}"
@@ -142,6 +158,7 @@ services:
           max_repetitions = 20
           agent_host_tag = "source"
         EOF
+        fi
 
         mkdir -p "$$OUT"
         rm -f "$$OUT"/*.conf
