@@ -19,12 +19,17 @@ const LOCALES: Record<LocaleCode, Locale> = {
   he: { dir: "rtl", tag: "he-IL", messages: he },
 };
 const STORE = "lang";
+/** Each language by its own name, so it can be found whatever language the app is in. */
+export const LANGUAGES: { code: LocaleCode; name: string }[] = [
+  { code: "en", name: "English" },
+  { code: "he", name: "עברית" },
+];
 
 interface I18nValue {
   locale: LocaleCode;
   dir: Direction;
   t: (key: MessageKey, vars?: Record<string, string | number>) => string;
-  toggleLocale: () => void;
+  setLocale: (locale: LocaleCode) => void;
   /** "5 minutes ago", in the current language. */
   relative: (iso: string) => string;
   /** Short date and time, in the current language. */
@@ -92,7 +97,7 @@ export function I18nProvider({
       locale,
       dir: current.dir,
       t,
-      toggleLocale: () => setLocale((l) => (l === "en" ? "he" : "en")),
+      setLocale,
       relative,
       absolute,
     };

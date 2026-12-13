@@ -7,7 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.core.config import get_settings
 
-from .store import IncidentStore
+from .store import IncidentStore, write_lock
 
 router = APIRouter(prefix="/api/v1/investigator", tags=["investigator"])
 
@@ -33,7 +33,6 @@ def _load(store: IncidentStore, incident_id: str) -> dict:
     return incident
 
 
-# async handlers run on the event loop, same thread as the listener: no write races.
 @router.get("/incidents")
 async def list_incidents(
     status: Literal["open", "recovered", "closed"] | None = None,
@@ -56,9 +55,10 @@ async def patch_incident(
     body: IncidentPatch,
     store: IncidentStore = Depends(get_store),  # noqa: B008
 ) -> dict:
-    incident = _load(store, incident_id)
-    incident.update(body.model_dump(exclude_none=True))
-    store.save(incident)
+    with write_lock:  # the listener saves incidents from its own thread
+        incident = _load(store, incident_id)
+        incident.update(body.model_dump(exclude_none=True))
+        store.save(incident)
     return incident
 
 
@@ -71,9 +71,10 @@ async def analyze_incident(incident_id: str, store: IncidentStore = Depends(get_
         result = await analysis.analyze(incident)
     except analysis.ModelUnavailable as exc:
         raise HTTPException(status_code=503, detail="local model unavailable") from exc
-    incident = _load(store, incident_id)  # re-read: the listener may have saved meanwhile
-    incident["analysis"] = result
-    store.save(incident)
+    with write_lock:
+        incident = _load(store, incident_id)  # re-read: the listener may have saved meanwhile
+        incident["analysis"] = result
+        store.save(incident)
     return result
 
 

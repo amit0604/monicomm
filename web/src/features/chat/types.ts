@@ -1,4 +1,4 @@
-// ChatIAF data model. These shapes are the contract with the future api/app/modules/chat,
+// ChatIA data model. These shapes are the contract with the future api/app/modules/chat,
 // which streams them as JSON events. The API uses snake_case (PROJECT.md 7); map it in the backend adapter.
 import type { Status } from "../../components/ui";
 import type { Classification, TurnContext } from "./mock/intent";

@@ -1,4 +1,4 @@
-// Local, rule-based intent classifier for the ChatIAF prototype.
+// Local, rule-based intent classifier for the ChatIA prototype.
 //
 // LIMITS (be honest about what this is):
 // - It is pattern matching over English and Hebrew phrases, not semantic understanding.
@@ -140,7 +140,7 @@ const CAPABILITIES = [
   /\bwhat are you( able to do)?\??$/i,
   /\bwho are you\b/i,
   /\byour (capabilities|features|abilities|limitations)\b/i,
-  /\bhow (do|can) i use (you|this|chatiaf|monicomm)\b/i,
+  /\bhow (do|can) i use (you|this|chatia|monicomm)\b/i,
   /\bwhat do you know\b/i,
   /^help\??$/i,
   /מה אתה (יכול|יודע)/,
@@ -171,7 +171,7 @@ const PERMISSION_VERB =
   /\b(change|changes|modify|configure|reconfigure|apply|execute|run (commands?|scripts?)|push|write|shut ?down|reboot|restart|delete|make changes|take action)\b/i;
 const PERMISSION_FORM = [
   /\b(can|could|will|would|are) you (be )?(able to |allowed to |permitted to |authorized to )?/i,
-  /\b(do|does) (you|chatiaf|the ai) have (the )?(permission|access|rights?|authority)\b/i,
+  /\b(do|does) (you|chatia|the ai) have (the )?(permission|access|rights?|authority)\b/i,
   /\b(allowed|permitted|authorized|able) to\b/i,
 ];
 const SELF_AGENCY =
@@ -429,7 +429,7 @@ const NETWORK_TERMS = [
     "redundancy",
     "failover",
     "monicomm",
-    "chatiaf",
+    "chatia",
     "configurator",
     "impact",
   ].map(enWord),
@@ -571,7 +571,7 @@ function classifyInScope(
       confidence: "high",
       lang,
       entities: e,
-      reason: "asks what ChatIAF can do",
+      reason: "asks what ChatIA can do",
     };
 
   const scenario = matchScenario(text, e);

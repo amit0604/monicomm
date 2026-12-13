@@ -16,7 +16,7 @@ For diagrams of how the app is built and which parts talk to each other, open
 | **Dashboard > Dashboards**: team dashboards from templates, shared and kiosk-ready ![Team dashboards](docs/screenshots/dashboards.png) | **Catchup**: packet capture investigation; ask the local AI about a capture ![Catchup](docs/screenshots/catchup.png) |
 | **Admin > Data sources**: collectors, devices to poll (edited right at their row, or imported from CSV) and providers such as Checkmk ![Admin data sources](docs/screenshots/admin-data-sources.png) | **Admin > MCP**: tools for Chat AI and Monicomm's own MCP server ![Admin MCP](docs/screenshots/admin-mcp.png) |
 | **Admin > Access and AI**: the local model (Ollama, or an OpenAI-compatible server such as vLLM), users, LDAP and SSO ![Admin access](docs/screenshots/admin-access.png) | **Dark theme** ![Dashboard, dark theme](docs/screenshots/dashboard-dark.png) |
-| **Login** (Hebrew) ![Login](docs/screenshots/login.png) | |
+| **Login** ![Login](docs/screenshots/login.png) | |
 
 The screenshots use demo data (every device name starts with `DEMO-`). To take them again:
 `E2E_SCRIPT=screenshots.mjs E2E_OUT=docs/screenshots bash scripts/e2e.sh` (Docker, Node and Chrome or Edge).
@@ -176,7 +176,7 @@ On **Admin > MCP**:
 | Module | Status | Code |
 |---|---|---|
 | Dashboard | Built: demo or live data from the SNMP collector (port load, ping) and from providers such as Checkmk (host states and their problems); the top bar's bell shows open alerts | `api/app/modules/dashboard/`, `web/src/features/dashboard/` |
-| Chat AI (ChatIAF) | Built: in-browser demo, or the local model (Ollama, or an OpenAI-compatible server such as vLLM) with MCP tools (`MONICOMM_CHAT_BACKEND=api`); with login on, each user's conversations are saved; chats about one packet capture or incident, opened from Catchup or the Investigator | `api/app/modules/chat/`, `web/src/features/chat/` |
+| Chat AI (ChatIA) | Built: in-browser demo, or the local model (Ollama, or an OpenAI-compatible server such as vLLM) with MCP tools (`MONICOMM_CHAT_BACKEND=api`); with login on, each user's conversations are saved; chats about one packet capture or incident, opened from Catchup or the Investigator | `api/app/modules/chat/`, `web/src/features/chat/` |
 | Analyzer | Built: change impact ("what if") simulation of one change or a plan of up to 10 (interface, device or whole site down, a degraded link, links added or removed), with the single points of failure a change adds or removes; demo or live topology | `api/app/modules/analyzer/`, `web/src/features/analyzer/` |
 | Incident Investigator | Built: live incident analyzer, with predicted and recommended rerouting | `api/app/modules/investigator/`, `web/src/features/investigator/` |
 | Mapper | Built: demo or live links, from Monicomm's own LLDP and CDP poll or from Checkmk (LLDP / CDP in its inventory, then parents), each tagged with where it comes from | `api/app/modules/mapper/`, `web/src/features/mapper/` |
@@ -185,7 +185,7 @@ On **Admin > MCP**:
 | Login and Admin (platform) | Built: local users, LDAP/AD (roles from AD groups), SSO; data sources (collectors, devices to poll with CSV import, providers); MCP; AI connection (Ollama or OpenAI-compatible) | `api/app/core/`, `api/app/modules/admin/`, `web/src/features/{auth,admin}/` |
 
 The collectors (syslog and SNMP servers) are separate deployments in `collector/`, each with its own README.
-UI text lives in `web/src/i18n/` (English by default; the top bar switches to Hebrew).
+UI text lives in `web/src/i18n/` (English by default; the top bar's language menu switches to Hebrew). The login page is always in English.
 
 ## Develop
 
@@ -356,3 +356,7 @@ This runs the same checks as CI. Details in PROJECT.md section 7.
 
 Work on your own branch named after your GitHub username (for example `amit0604` or
 `amit0604/feat-mapper-lldp`) and open a pull request to `main`.
+
+## License
+
+MIT. See [LICENSE](LICENSE).

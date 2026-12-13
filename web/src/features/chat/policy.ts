@@ -1,8 +1,8 @@
-// ChatIAF software policy: rules the CODE enforces, whatever any model says.
+// ChatIA software policy: rules the CODE enforces, whatever any model says.
 // Model guidance lives separately in api/app/ai/prompts/chat_live.md and is not enforced by it.
 import type { DeviceRole } from "./types";
 
-/** What ChatIAF answers about. Anything else is declined (greetings, thanks and capability questions are fine). */
+/** What ChatIA answers about. Anything else is declined (greetings, thanks and capability questions are fine). */
 export const IN_SCOPE_DOMAINS = [
   "Networking",
   "Computer communications",

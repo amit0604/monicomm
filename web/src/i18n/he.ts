@@ -2,7 +2,7 @@ import type { Messages } from "./en";
 
 // Hebrew UI strings. Keys missing here fall back to English (module names stay in English).
 export const he: Partial<Messages> = {
-  "topbar.language": "English",
+  "topbar.language": "שפה",
   "topbar.alerts": "התראות",
   "notify.title": "התראות פתוחות",
   "notify.count": "{n} פתוחות",

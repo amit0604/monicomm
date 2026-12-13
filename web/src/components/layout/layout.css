@@ -390,3 +390,47 @@
 .notify__link:hover {
   text-decoration: underline;
 }
+
+/* Language menu: the top bar's language button opens this list (like the alerts list). */
+.langmenu {
+  position: relative;
+}
+
+.langmenu__list {
+  position: absolute;
+  inset-block-start: calc(100% + var(--space-2));
+  inset-inline-end: 0;
+  z-index: 20;
+  display: grid;
+  min-width: 160px;
+  padding-block: var(--space-1);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-lg);
+  background: var(--glass-fill-strong);
+  box-shadow: var(--glass-edge), var(--shadow-2);
+  backdrop-filter: var(--glass-blur);
+}
+
+.langmenu__item {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-2) var(--space-4);
+  font: inherit;
+  font-size: var(--text-sm);
+  color: var(--text);
+  text-align: start;
+  cursor: pointer;
+  background: none;
+  border: 0;
+}
+
+.langmenu__item:hover,
+.langmenu__item:focus-visible {
+  background: var(--glass-hover);
+}
+
+.langmenu__item[aria-checked="true"] {
+  font-weight: var(--weight-semibold);
+}

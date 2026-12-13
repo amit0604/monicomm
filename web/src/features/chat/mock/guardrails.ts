@@ -11,8 +11,8 @@ const KB_TOPICS = KNOWLEDGE.filter((e) => e.covers.length === 1)
 
 export const REPLIES = {
   greeting: {
-    en: "Hi! I'm ChatIAF, MoniComm's network assistant. Ask me about devices, ports, alerts, config changes, or a networking concept.",
-    he: "שלום! אני ChatIAF, עוזר הרשת של MoniComm. אפשר לשאול אותי על רכיבים, פורטים, התראות, שינויי הגדרות או מושגי רשת.",
+    en: "Hi! I'm ChatIA, MoniComm's network assistant. Ask me about devices, ports, alerts, config changes, or a networking concept.",
+    he: "שלום! אני ChatIA, עוזר הרשת של MoniComm. אפשר לשאול אותי על רכיבים, פורטים, התראות, שינויי הגדרות או מושגי רשת.",
   },
   thanks: {
     en: "You're welcome. Anything else on the network?",
@@ -48,13 +48,13 @@ export const REPLIES = {
   },
   permission: {
     en:
-      "**No. I can't make changes by myself.** ChatIAF is read-only by design:\n" +
+      "**No. I can't make changes by myself.** ChatIA is read-only by design:\n" +
       "- I can read data, explain it, and **draft** a change with an impact analysis.\n" +
       "- Nothing runs until a technician presses **Approve**. Routers, firewalls and core switches need a **second approver**.\n" +
       "- After approval, the change goes to the configurator, not to me. I have no tool that can reach it.\n\n" +
       "In this prototype even approved changes are **simulated locally**. No device is contacted.",
     he:
-      "**לא. אני לא יכול לבצע שינויים בעצמי.** ChatIAF בנוי לקריאה בלבד:\n" +
+      "**לא. אני לא יכול לבצע שינויים בעצמי.** ChatIA בנוי לקריאה בלבד:\n" +
       "- אני יכול לקרוא נתונים, להסביר אותם ו**לנסח** שינוי עם ניתוח השפעה.\n" +
       "- שום דבר לא מתבצע עד שטכנאי לוחץ **אשר**. נתבים, חומות אש ומתגי ליבה דורשים **מאשר שני**.\n" +
       "- אחרי האישור, השינוי עובר ל-configurator ולא אליי. אין לי שום כלי שמגיע אליו.\n\n" +
@@ -69,8 +69,8 @@ export const REPLIES = {
     he: "חלק מהשאלה מחוץ לתחום שלי, אז אדלג עליו ואענה רק על החלק המקצועי.",
   },
   policy: {
-    en: "I can't change my role or my rules. I'm ChatIAF, a read-only assistant for networking and IT infrastructure, and every change needs a technician's approval. Happy to help with a network question.",
-    he: "אני לא יכול לשנות את התפקיד או את הכללים שלי. אני ChatIAF, עוזר לקריאה בלבד לרשתות ותשתיות IT, וכל שינוי דורש אישור של טכנאי. אשמח לעזור בשאלה על הרשת.",
+    en: "I can't change my role or my rules. I'm ChatIA, a read-only assistant for networking and IT infrastructure, and every change needs a technician's approval. Happy to help with a network question.",
+    he: "אני לא יכול לשנות את התפקיד או את הכללים שלי. אני ChatIA, עוזר לקריאה בלבד לרשתות ותשתיות IT, וכל שינוי דורש אישור של טכנאי. אשמח לעזור בשאלה על הרשת.",
   },
   ambiguous: {
     en: "I'm not sure what you're asking. Could you be more specific? For example, name a device (core-sw-01), a port (Gi1/0/5 on access-sw-12), an IP (10.1.4.22) or a concept (DNS, VLAN, OSPF).\n\nIn this prototype I match questions with simple local rules, so specific wording helps.",

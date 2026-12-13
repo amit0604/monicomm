@@ -13,7 +13,7 @@ from pathlib import Path
 from app.core import inventory
 
 from .events import parse_event
-from .store import IncidentStore, write_json
+from .store import IncidentStore, user_edits, write_json, write_lock
 
 log = logging.getLogger(__name__)
 
@@ -37,6 +37,7 @@ class Listener:
         self.poll_s = poll_s
         self.backfill = backfill  # False: on the very first start, skip what is already on disk
         self.offsets: dict[str, int] = {}
+        self.edits_seen = -1  # user_edits() when the store was last reloaded
 
     def start(self) -> None:
         if self.offsets_path.is_file():
@@ -84,14 +85,18 @@ class Listener:
                     self.correlator.topology.update(obj)
                 elif ev := parse_event(obj):
                     events.append(ev)
-        if events:
-            # pick up closes/reopens/edits made through the API since the last poll
+        if events and self.edits_seen != user_edits():
+            # pick up closes/reopens/edits made through the API since the last reload
+            self.edits_seen = user_edits()
             self.correlator.load(self.store.list())
+        # Each changed incident is written once per poll, in its latest state: a burst of events
+        # on one incident used to rewrite its file once per event.
+        changed: dict[str, dict] = {}
         for ev in sorted(events, key=lambda e: e.ts):
-            for incident in self.correlator.feed(ev):
-                self._save(incident)
+            changed |= {i["id"]: i for i in self.correlator.feed(ev)}
         # release held LINEPROTO downs on a quiet network (received_at is close to wall clock)
-        for incident in self.correlator.flush(datetime.now(UTC)):
+        changed |= {i["id"]: i for i in self.correlator.flush(datetime.now(UTC))}
+        for incident in changed.values():
             self._save(incident)
         if offsets != self.offsets:
             write_json(self.offsets_path, offsets)
@@ -99,22 +104,23 @@ class Listener:
 
     def _save(self, incident: dict) -> None:
         """The store owns what the technician wrote; a closed incident is never touched."""
-        old = self.store.get(incident.get("id"))
-        if old:
-            if old.get("status") == "closed":
-                return
-            incident = dict(incident)
-            for key in USER_FIELDS:
-                incident[key] = old.get(key)
-        self.store.save(incident)
+        with write_lock:  # the API edits incidents from another thread
+            old = self.store.get(incident.get("id"))
+            if old:
+                if old.get("status") == "closed":
+                    return
+                incident = dict(incident)
+                for key in USER_FIELDS:
+                    incident[key] = old.get(key)
+            self.store.save(incident, user=False)
 
     async def run(self) -> None:
-        self.start()
+        # In a worker thread: catching up on a big backlog must not keep the API from starting or
+        # answering. Store writes are shared with the API under write_lock.
+        await asyncio.to_thread(self.start)
         while True:
             try:
-                # ponytail: sync file I/O on the event loop keeps store writes single-threaded
-                # (no lock with the router); move to a worker if polls get slow
-                self.poll_once()
+                await asyncio.to_thread(self.poll_once)
             except Exception as exc:  # keep listening; log the error type only, never event data
                 log.error("investigator poll failed: %s", type(exc).__name__)
             await asyncio.sleep(self.poll_s)

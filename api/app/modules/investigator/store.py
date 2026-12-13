@@ -4,9 +4,25 @@ import json
 import os
 import re
 import tempfile
+import threading
 from pathlib import Path
 
 ID_RE = re.compile(r"^[0-9a-f]{12}$")
+
+# Held around read-modify-write of an incident: the listener (a worker thread) and the API both
+# write incidents.
+write_lock = threading.Lock()
+_user_edits = 0
+
+
+def user_edits() -> int:
+    """Counts the API's edits (close, reopen, notes), so the listener reloads only after one."""
+    return _user_edits
+
+
+def edited_by_user() -> None:
+    global _user_edits
+    _user_edits += 1
 
 
 def write_json(path: Path, data: object) -> None:
@@ -37,11 +53,14 @@ class IncidentStore:
             return None
         return json.loads(path.read_text(encoding="utf-8"))
 
-    def save(self, incident: dict) -> None:
+    def save(self, incident: dict, user: bool = True) -> None:
+        """user=False for the listener's own writes, which it doesn't need to reload."""
         path = self._path(incident.get("id"))
         if path is None:
             raise ValueError("invalid incident id")
         write_json(path, incident)
+        if user:
+            edited_by_user()
 
     def list(self, status: str | None = None) -> list[dict]:
         """Full incidents, newest first. ponytail: reads every file, add an index past ~10k."""

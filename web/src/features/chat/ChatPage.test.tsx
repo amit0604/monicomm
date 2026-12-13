@@ -17,13 +17,13 @@ function setup() {
 }
 
 async function ask(user: ReturnType<typeof userEvent.setup>, text: string) {
-  await user.type(screen.getByLabelText("Message ChatIAF"), `${text}{Enter}`);
+  await user.type(screen.getByLabelText("Message ChatIA"), `${text}{Enter}`);
   return screen.findByRole("article", {}, { timeout: 3000 });
 }
 
 async function reply(user: ReturnType<typeof userEvent.setup>, text: string) {
   const before = document.querySelectorAll(".msg--assistant").length;
-  await user.type(screen.getByLabelText("Message ChatIAF"), `${text}{Enter}`);
+  await user.type(screen.getByLabelText("Message ChatIA"), `${text}{Enter}`);
   await waitFor(() => {
     const all = document.querySelectorAll(".msg--assistant");
     expect(all.length).toBe(before + 1);
@@ -33,7 +33,7 @@ async function reply(user: ReturnType<typeof userEvent.setup>, text: string) {
   return all[all.length - 1];
 }
 
-describe("ChatIAF transparency", () => {
+describe("ChatIA transparency", () => {
   it('shows prototype, mock data, simulated AI and read-only labels, and no "Local model" claim', () => {
     setup();
     const badges = screen.getByRole("list", { name: "Prototype status" });
@@ -88,7 +88,7 @@ describe("ChatIAF transparency", () => {
   });
 });
 
-describe("ChatIAF conversation context", () => {
+describe("ChatIA conversation context", () => {
   it("follow-ups use the previous topic, and New chat clears it", async () => {
     const { user } = setup();
     await reply(user, "What is DNS?");
@@ -102,7 +102,7 @@ describe("ChatIAF conversation context", () => {
   });
 });
 
-describe("ChatIAF approval flow", () => {
+describe("ChatIA approval flow", () => {
   it("does not apply anything until the technician approves", async () => {
     const { applySpy, user } = setup();
     const card = await ask(user, "Why is Gi1/0/5 on access-sw-12 down?");

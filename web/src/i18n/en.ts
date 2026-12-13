@@ -13,7 +13,7 @@ export const en = {
   "topbar.timeRange": "Time range",
   "topbar.themeToDark": "Switch to dark theme",
   "topbar.themeToLight": "Switch to light theme",
-  "topbar.direction": "Switch language (English / Hebrew)",
+  "topbar.language": "Language",
   "topbar.alerts": "Alerts",
   "notify.title": "Open alerts",
   "notify.count": "{n} open",
@@ -33,7 +33,7 @@ export const en = {
   "placeholder.body": "A teammate is building this module. Chat AI is ready to try now.",
   "placeholder.cta": "Open Chat AI",
 
-  "chat.title": "ChatIAF",
+  "chat.title": "ChatIA",
   "chat.subtitle": "Simulated AI · no AI model or real network connected",
   "chat.newChat": "New chat",
   "chat.subtitle.live": "Answers from your AI model and Monicomm's network data",
@@ -56,12 +56,12 @@ export const en = {
   "chat.history.notSaved": "Not saved",
   "chat.today": "Today",
   "chat.inputPlaceholder": "Ask about devices, ports, alerts or config changes…",
-  "chat.inputLabel": "Message ChatIAF",
+  "chat.inputLabel": "Message ChatIA",
   "chat.send": "Send",
   "chat.stop": "Stop",
-  "chat.typing": "ChatIAF is working…",
+  "chat.typing": "ChatIA is working…",
   "chat.jumpToLatest": "Jump to latest",
-  "chat.emptyTitle": "Ask ChatIAF about your network",
+  "chat.emptyTitle": "Ask ChatIA about your network",
   "chat.emptyBody":
     "It reads devices, logs, alerts and config history and answers with sources. It can propose a change, but only you can approve it. Prototype: no AI model or real network is connected yet. Answers come from local rules, mock network data and a small local knowledge base.",
   "chat.aiTag": "Simulated AI",
@@ -83,7 +83,7 @@ export const en = {
 
   "action.header": "Proposed change · needs your approval",
   "action.aiCannotApply":
-    "ChatIAF cannot apply changes. Approving sends this to the configurator under your name.",
+    "ChatIA cannot apply changes. Approving sends this to the configurator under your name.",
   "action.simulation":
     "Simulation: approving runs a local mock configurator. No real device is contacted.",
   "action.device": "Device",
@@ -118,7 +118,6 @@ export const en = {
   "toast.applied": "Simulated change applied on {device}",
   "toast.rolledBack": "Simulated rollback on {device}",
   "toast.cancelled": "Change cancelled",
-  "topbar.language": "עברית",
   // Dashboard
   "dash.sections": "Dashboard sections",
   "dash.overview": "Overview",

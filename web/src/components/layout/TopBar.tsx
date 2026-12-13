@@ -1,9 +1,10 @@
-import { Languages, Moon, Sun } from "lucide-react";
+import { Moon, Sun } from "lucide-react";
 import { useI18n } from "../../i18n";
 import type { MessageKey } from "../../i18n/en";
 import { Button } from "../ui";
 import type { Theme } from "../../lib/theme";
 import { setTimeRange, TOP_RANGES, useTimeRange, type TopRange } from "../../lib/timeRange";
+import { LanguageMenu } from "./LanguageMenu";
 import { Notifications } from "./Notifications";
 
 const LABEL: Record<TopRange, MessageKey> = {
@@ -24,7 +25,7 @@ export function TopBar({
   theme: Theme;
   onToggleTheme: () => void;
 }) {
-  const { t, toggleLocale } = useI18n();
+  const { t } = useI18n();
   const range = useTimeRange();
   const themeLabel = t(theme === "dark" ? "topbar.themeToLight" : "topbar.themeToDark");
 
@@ -47,10 +48,7 @@ export function TopBar({
             </option>
           ))}
         </select>
-        <Button variant="ghost" title={t("topbar.direction")} onClick={toggleLocale}>
-          <Languages size={16} aria-hidden="true" />
-          {t("topbar.language")}
-        </Button>
+        <LanguageMenu />
         <Button
           variant="ghost"
           iconOnly

@@ -199,7 +199,7 @@ def test_failed_poll_is_retried(tmp_path):
     listener, corr = make(tmp_path)
     real_save = listener.store.save
 
-    def boom(incident):
+    def boom(incident, user=True):
         raise OSError("disk full")
 
     listener.store.save = boom
@@ -209,3 +209,55 @@ def test_failed_poll_is_retried(tmp_path):
     listener.store.save = real_save
     listener.poll_once()
     assert len(listener.store.list()) == 1
+
+
+class BurstCorrelator(FakeCorrelator):
+    """Every event updates the same incident, as a flapping port does."""
+
+    def feed(self, ev):
+        self.fed.append(ev)
+        return [{"id": "0123456789ab", "status": "open", "events": len(self.fed), "notes": ""}]
+
+
+def test_an_incident_is_written_once_per_poll(tmp_path):
+    write(tmp_path, "syslog.jsonl", (DOWN + "\n" + UP + "\n") * 50)
+    listener, corr = make(tmp_path, BurstCorrelator())
+    saves = []
+    real = listener.store.save
+    listener.store.save = lambda inc, user=True: (saves.append(inc["id"]), real(inc, user))
+    listener.poll_once()
+    assert len(corr.fed) == 100 and saves == ["0123456789ab"]
+    assert listener.store.get("0123456789ab")["events"] == 100  # the latest state
+
+
+def test_store_is_reloaded_only_after_an_edit_through_the_api(tmp_path):
+    write(tmp_path, "syslog.jsonl", DOWN + "\n")
+    listener, corr = make(tmp_path)
+    listener.poll_once()
+    corr.loaded = None
+    write(tmp_path, "syslog.jsonl", UP + "\n")
+    listener.poll_once()
+    assert corr.loaded is None  # only the listener's own writes since: nothing to pick up
+    inc = listener.store.list()[0]
+    listener.store.save({**inc, "status": "closed"})  # what PATCH does
+    write(tmp_path, "syslog.jsonl", DOWN + "\n")
+    listener.poll_once()
+    assert [i["status"] for i in corr.loaded] == ["closed"]
+
+
+def test_a_slow_catch_up_does_not_block_the_api(tmp_path, monkeypatch):
+    """The api only starts listening once the event loop is free: a long poll used to hold it."""
+    import time
+
+    listener, _ = make(tmp_path)
+    monkeypatch.setattr(listener, "poll_once", lambda: time.sleep(1.0))
+
+    async def main():
+        task = asyncio.create_task(listener.run())
+        started = time.monotonic()
+        await asyncio.sleep(0.05)  # the loop must get back here long before the poll ends
+        waited = time.monotonic() - started
+        task.cancel()
+        return waited
+
+    assert asyncio.run(main()) < 0.5

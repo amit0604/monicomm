@@ -45,9 +45,9 @@ function open() {
   );
 }
 async function submit() {
-  const button = await screen.findByRole("button", { name: "כניסה" });
-  fireEvent.change(screen.getByLabelText("שם משתמש"), { target: { value: "admin" } });
-  fireEvent.change(screen.getByLabelText("סיסמה"), { target: { value: "pw-123456" } });
+  const button = await screen.findByRole("button", { name: "Sign in" });
+  fireEvent.change(screen.getByLabelText("Username"), { target: { value: "admin" } });
+  fireEvent.change(screen.getByLabelText("Password"), { target: { value: "pw-123456" } });
   fireEvent.click(button);
 }
 
@@ -60,24 +60,28 @@ describe("AuthGate", () => {
     expect(body).toEqual({ name: "admin", password: "pw-123456" });
   });
 
-  it("is in Hebrew and right to left, also when the app is in English", async () => {
+  it("is in English and left to right, also when the app is in Hebrew", async () => {
+    localStorage.setItem("lang", "he");
     open();
-    expect(await screen.findByRole("main")).toHaveAttribute("dir", "rtl");
+    const main = await screen.findByRole("main");
+    expect(main).toHaveAttribute("dir", "ltr");
+    expect(main).toHaveAttribute("lang", "en");
+    expect(screen.getByRole("button", { name: "Sign in" })).toBeInTheDocument();
   });
 
   it.each([
-    [401, /שגויים/],
-    [422, /שגויים/],
-    [429, /יותר מדי/],
-    [403, /אין גישה/],
-    [503, /שרת הספרייה/],
-    [500, /נכשלה/],
+    [401, /incorrect/],
+    [422, /incorrect/],
+    [429, /Too many/],
+    [403, /no access/],
+    [503, /directory server/],
+    [500, /failed/],
   ])("explains a %i and clears the password", async (status, text) => {
     sessionReply = () => json({}, status);
     open();
     await submit();
     expect(await screen.findByRole("alert")).toHaveTextContent(text);
-    expect(screen.getByLabelText("סיסמה")).toHaveValue("");
+    expect(screen.getByLabelText("Password")).toHaveValue("");
     expect(screen.queryByText(/secret app/)).toBeNull();
   });
 
@@ -101,14 +105,14 @@ describe("AuthGate", () => {
   it("offers SSO when it is on, as a link to the identity provider", async () => {
     methods = () => json({ local: true, ldap: true, sso: { label: "Corp SSO" } });
     open();
-    const link = await screen.findByRole("link", { name: "כניסה עם Corp SSO" });
+    const link = await screen.findByRole("link", { name: "Sign in with Corp SSO" });
     expect(link).toHaveAttribute("href", "/api/v1/auth/sso/start");
   });
 
   it("explains an SSO sign in that came back with an error, once", async () => {
     window.history.replaceState(null, "", "/?sso=not_allowed");
     open();
-    expect(await screen.findByRole("alert")).toHaveTextContent(/אין גישה/);
+    expect(await screen.findByRole("alert")).toHaveTextContent(/no access/);
     expect(window.location.search).toBe("");
   });
 
@@ -133,7 +137,7 @@ describe("AuthGate", () => {
     open();
     expect(await screen.findByText("secret app admin")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
-    expect(await screen.findByRole("button", { name: "כניסה" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Sign in" })).toBeInTheDocument();
     expect(screen.queryByText(/secret app/)).toBeNull();
   });
 });

@@ -3,6 +3,7 @@ name = "monicomm-api"
 version = "0.1.0"
 description = "Monicomm backend: REST API, AI orchestration and workers"
 requires-python = ">=3.12,<3.13"
+license = "MIT"
 dependencies = [
     "fastapi==0.115.6",
     "uvicorn[standard]==0.34.0",

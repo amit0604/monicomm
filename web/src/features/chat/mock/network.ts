@@ -1,4 +1,4 @@
-// Mock network for the ChatIAF prototype. Small on purpose: one site, Cisco + Juniper,
+// Mock network for the ChatIA prototype. Small on purpose: one site, Cisco + Juniper,
 // shaped like what the SNMP poller and syslog pipeline will store (docs/plans/syslog-snmp-deployment.md).
 import type { DeviceRole } from "../types";
 

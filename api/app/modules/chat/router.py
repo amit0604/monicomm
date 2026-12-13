@@ -1,4 +1,4 @@
-"""ChatIAF REST API: POST /api/v1/chat, and each user's saved conversations (chat memory)."""
+"""ChatIA REST API: POST /api/v1/chat, and each user's saved conversations (chat memory)."""
 
 import logging
 from typing import Annotated

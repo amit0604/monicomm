@@ -571,7 +571,7 @@ version, but don't plan on SNMP to configure Juniper.
 ### 7.3 Rules this must respect
 
 - `CLAUDE.md` rule 3 and `PROJECT.md` §3 AI rule 3: **AI tools stay read-only.** The chat assistant
-  ("ChatIAF") can explain a change, predict impact and draft it, but can't apply it. It runs on the
+  ("ChatIA") can explain a change, predict impact and draft it, but can't apply it. It runs on the
   Monicomm host, which is firewalled off from devices. Only an approved request through Monicomm's approval UI
   can call the configurator, and the LLM has no tool that reaches that API.
 - The configurator rejects any request without a valid approval ID, and logs everything locally even if Monicomm is lost.
