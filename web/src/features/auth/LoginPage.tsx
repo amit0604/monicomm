@@ -8,7 +8,7 @@ import "./auth.css";
 
 // The login page is in English only, whatever language the app is in.
 const t = (key: MessageKey, vars: Record<string, string> = {}) =>
-  Object.entries(vars).reduce((text, [k, v]) => text.replace(`{${k}}`, v), en[key] ?? key);
+  Object.entries(vars).reduce<string>((text, [k, v]) => text.replace(`{${k}}`, v), en[key] ?? key);
 
 // What /api/v1/auth/sso/callback sends back in ?sso= when SSO sign in didn't work.
 const SSO_ERRORS: Record<string, MessageKey> = {
