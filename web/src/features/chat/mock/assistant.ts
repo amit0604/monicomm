@@ -1,4 +1,4 @@
-// Mock ChatIAF assistant: stands in for the local LLM + tool calling until api/app/modules/chat exists.
+// Mock ChatIA assistant: stands in for the local LLM + tool calling until api/app/modules/chat exists.
 // RULE (CLAUDE.md 3, docs §7.3): this module may only use read-only tools and draft proposals.
 // It must never import the configurator. A test enforces that.
 //

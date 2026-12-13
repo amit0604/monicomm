@@ -68,7 +68,7 @@
     radial-gradient(45% 55% at 85% 100%, rgb(143 224 196 / 40%), transparent 70%),
     radial-gradient(35% 45% at 20% 100%, rgb(255 194 158 / 35%), transparent 70%), #f1f2f9;
 
-  /* ChatIAF conversation */
+  /* ChatIA conversation */
   --bubble-user: var(--primary-soft);
   --bubble-assistant: var(--glass-fill-strong);
 

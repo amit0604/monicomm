@@ -1,6 +1,7 @@
 {
   "name": "monicomm-e2e",
   "private": true,
+  "license": "MIT",
   "description": "Runs the whole Monicomm stack in a real browser (used by scripts/e2e.sh and CI).",
   "type": "module",
   "scripts": {

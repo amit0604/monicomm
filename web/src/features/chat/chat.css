@@ -1,4 +1,4 @@
-/* ChatIAF: WhatsApp-style conversation. Logical properties only, so RTL flips for free. */
+/* ChatIA: WhatsApp-style conversation. Logical properties only, so RTL flips for free. */
 
 /* The whole conversation is one glass pane; header, messages and composer share its inline padding. */
 .chat {

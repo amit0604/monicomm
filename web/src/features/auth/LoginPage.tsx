@@ -1,15 +1,14 @@
 import { KeyRound, LogIn, TriangleAlert } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { Button, Panel } from "../../components/ui";
-import type { MessageKey } from "../../i18n/en";
-import { he } from "../../i18n/he";
+import { en, type MessageKey } from "../../i18n/en";
 import { useTheme } from "../../lib/theme";
 import type { User } from "./session";
 import "./auth.css";
 
-// The login page is in Hebrew only, whatever language the app is in.
+// The login page is in English only, whatever language the app is in.
 const t = (key: MessageKey, vars: Record<string, string> = {}) =>
-  Object.entries(vars).reduce((text, [k, v]) => text.replace(`{${k}}`, v), he[key] ?? key);
+  Object.entries(vars).reduce<string>((text, [k, v]) => text.replace(`{${k}}`, v), en[key] ?? key);
 
 // What /api/v1/auth/sso/callback sends back in ?sso= when SSO sign in didn't work.
 const SSO_ERRORS: Record<string, MessageKey> = {
@@ -81,7 +80,7 @@ export function LoginPage({ onUser }: { onUser: (user: User) => void }) {
   }
 
   return (
-    <main className="login" dir="rtl" lang="he">
+    <main className="login" dir="ltr" lang="en">
       <Panel className="login__panel">
         <h1 className="login__title">Monicomm</h1>
         {error && (
@@ -95,7 +94,6 @@ export function LoginPage({ onUser }: { onUser: (user: User) => void }) {
             {t("auth.login")}
             <input
               className="login__field"
-              dir="ltr"
               autoComplete="username"
               autoCapitalize="none"
               spellCheck={false}
@@ -109,7 +107,6 @@ export function LoginPage({ onUser }: { onUser: (user: User) => void }) {
             {t("auth.password")}
             <input
               className="login__field"
-              dir="ltr"
               type="password"
               autoComplete="current-password"
               maxLength={200}

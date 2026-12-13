@@ -1,4 +1,4 @@
-// The one seam between the ChatIAF UI and its backend: the in-browser mock (prototype, with the
+// The one seam between the ChatIA UI and its backend: the in-browser mock (prototype, with the
 // approval flow) or the API (POST /api/v1/chat, answers from current Monicomm data, read-only).
 // Pick one at build time with VITE_CHAT_BACKEND=api|mock (default mock).
 import type { MessageKey } from "../../i18n/en";

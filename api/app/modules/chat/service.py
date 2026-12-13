@@ -1,4 +1,4 @@
-"""ChatIAF: answers from a snapshot of current Monicomm data. It has no tools."""
+"""ChatIA: answers from a snapshot of current Monicomm data. It has no tools."""
 
 import json
 from datetime import UTC, datetime

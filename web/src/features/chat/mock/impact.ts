@@ -142,7 +142,7 @@ function commandsFor(iface: Interface, op: Operation, vendor: string): string {
 - interface ${iface.name}.0 { metric 10; }
 + interface ${iface.name}.0 { metric ${op.cost}; }
 
-commit confirmed 5 comment "ChatIAF ${iface.name} cost ${op.cost}"`;
+commit confirmed 5 comment "ChatIA ${iface.name} cost ${op.cost}"`;
   }
   if (vendor === "Cisco") {
     // SNMP SET preview shows the exact OIDs and values (docs §7.2), with the CLI meaning beside it.

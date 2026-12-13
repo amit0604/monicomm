@@ -105,7 +105,7 @@ describe("Chat memory", () => {
   it("is off without login: no saved chats, nothing sent to the server", async () => {
     const user = setup({ signedIn: false });
     expect(screen.queryByRole("button", { name: "Conversations" })).toBeNull();
-    await user.type(screen.getByLabelText("Message ChatIAF"), "Show active alerts{Enter}");
+    await user.type(screen.getByLabelText("Message ChatIA"), "Show active alerts{Enter}");
     await waitFor(
       () => {
         expect(document.querySelectorAll(".msg--assistant")).toHaveLength(1);
@@ -129,7 +129,7 @@ describe("Chat memory", () => {
   it("saves the conversation after each reply, under the first question", async () => {
     store = {};
     const user = setup();
-    await user.type(screen.getByLabelText("Message ChatIAF"), "Show active alerts{Enter}");
+    await user.type(screen.getByLabelText("Message ChatIA"), "Show active alerts{Enter}");
     await waitFor(() => expect(saves().length).toBeGreaterThan(0), { timeout: 4000 });
     const [first] = saves();
     expect(first.body.title).toBe("Show active alerts");
@@ -140,15 +140,15 @@ describe("Chat memory", () => {
   it("continues an opened conversation in the same saved chat, and New chat starts another", async () => {
     const user = setup();
     await screen.findByText("It is on access-sw-12, port Gi1/0/14.");
-    await user.type(screen.getByLabelText("Message ChatIAF"), "Show active alerts{Enter}");
+    await user.type(screen.getByLabelText("Message ChatIA"), "Show active alerts{Enter}");
     await waitFor(() => expect(saves().length).toBeGreaterThan(0), { timeout: 4000 });
     expect(saves().at(-1)!.url).toBe(`${URL}/c1`);
     expect(saves().at(-1)!.body.messages).toHaveLength(4);
 
     await user.click(screen.getByRole("button", { name: "New chat" }));
-    expect(screen.getByText("Ask ChatIAF about your network")).toBeInTheDocument();
+    expect(screen.getByText("Ask ChatIA about your network")).toBeInTheDocument();
     const before = saves().length;
-    await user.type(screen.getByLabelText("Message ChatIAF"), "Show active alerts{Enter}");
+    await user.type(screen.getByLabelText("Message ChatIA"), "Show active alerts{Enter}");
     await waitFor(() => expect(saves().length).toBeGreaterThan(before), { timeout: 4000 });
     expect(saves().at(-1)!.url).not.toBe(`${URL}/c1`);
   });
@@ -174,7 +174,7 @@ describe("Chat memory", () => {
     await user.click(screen.getByRole("button", { name: 'Delete "Show active alerts"' }));
     await waitFor(() => expect(store.c0).toBeUndefined());
     // The open chat was deleted, so the page starts a new one.
-    expect(screen.getByText("Ask ChatIAF about your network")).toBeInTheDocument();
+    expect(screen.getByText("Ask ChatIA about your network")).toBeInTheDocument();
     expect(within(screen.getByRole("region")).getAllByRole("listitem")).toHaveLength(1);
   });
 
@@ -190,7 +190,7 @@ describe("Chat memory", () => {
     store = {};
     failSaves = true;
     const user = setup();
-    await user.type(screen.getByLabelText("Message ChatIAF"), "Show active alerts{Enter}");
+    await user.type(screen.getByLabelText("Message ChatIA"), "Show active alerts{Enter}");
     expect(await screen.findByText("Not saved", {}, { timeout: 4000 })).toBeInTheDocument();
   });
 });

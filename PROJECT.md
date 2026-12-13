@@ -41,7 +41,7 @@ same data store and the same local LLM service.
   knowledge store (pgvector + full text) built from incidents, changes, daily device summaries, log patterns and uploads.
 - **Must have:** cites the source of each answer (device, log line, time range); never
   runs write or config actions on network devices; keeps per-user conversation history.
-- **Changes (ChatIAF, DECIDED):** the AI is read-only. It can *propose* a change, which shows in the chat as
+- **Changes (ChatIA, DECIDED):** the AI is read-only. It can *propose* a change, which shows in the chat as
   an impact card (commands/OIDs, IMPACT analysis, warnings, rollback plan). Only the technician's
   **Approve** button sends it to the configurator (docs/plans/syslog-snmp-deployment.md §7). High-risk
   changes need an explicit acknowledgement; routers, firewalls and core switches need a second approver.
@@ -525,7 +525,8 @@ pinned Docker Hub names), so a host that only reaches Nexus pulls everything fro
 - Charts: **DECIDED** Apache ECharts 6.1.0 (team dashboards; modular imports, colors from the chart palette tokens). Topology graph: **PROPOSED** Cytoscape.js or React Flow.
 - One page per feature, plus a shared layout (side nav with the six features, global search with ⌘K).
 - **Language (DECIDED):** English first (the default and the fallback), with RTL supported from day one. One i18n system for
-  the whole app: `web/src/i18n/` (`en.ts`, `he.ts`); the top bar toggles English/Hebrew and the choice is remembered.
+  the whole app: `web/src/i18n/` (`en.ts`, `he.ts`); the top bar's language button (an icon) opens a menu of the
+  languages, each in its own name, and the choice is remembered. The login page is in English only.
   Hebrew strings exist for the Dashboard and the Mapper so far; missing keys fall back to English. Module names stay in English.
   All UI text goes through `web/src/i18n/` (`t('key')`), and CSS uses logical properties only
   (`margin-inline-start`, `inset-inline-end`, ...), never `left`/`right`. Commands, configs and IPs stay LTR.
@@ -783,7 +784,7 @@ and a one-line entry in the decision log below.
 | Area | Owner | Backup |
 |---|---|---|
 | Project lead / architecture | _TBD_ | |
-| Chat AI (ChatIAF) | tomer775 | |
+| Chat AI (ChatIA) | tomer775 | |
 | Dashboard | _TBD_ | |
 | Analyzer (SNMP / syslog / logs) | _TBD_ | |
 | Incident Investigator | _TBD_ | |
@@ -860,7 +861,7 @@ and a one-line entry in the decision log below.
 | 2026-11-25 | Front-end shell, tokens and shared components built in `web/` (React 19 + TS + Vite, plain CSS + tokens) | DECIDED |
 | 2026-11-25 | Chat AI answers only networking/IT topics (§2.1 scope); prototype labels mock data and simulated AI explicitly | DECIDED |
 | 2026-11-25 | One Chat system prompt, `api/app/ai/prompts/chat_live.md` (the unused `chat_system.md` template was merged into it); enforcement stays in code, not in the prompt | PROPOSED |
-| 2026-11-25 | Dev-only exception to C1: `MONICOMM_LLM_PROVIDER=gemini` (Google AI Studio) for local development without a GPU. Works only with `MONICOMM_ENV=dev` set explicitly (default is `prod`), key only in the local `.env`, the Docker api can't reach it (internal network); ChatIAF sends it demo data only; default stays `ollama` | PROPOSED (needs team approval) |
+| 2026-11-25 | Dev-only exception to C1: `MONICOMM_LLM_PROVIDER=gemini` (Google AI Studio) for local development without a GPU. Works only with `MONICOMM_ENV=dev` set explicitly (default is `prod`), key only in the local `.env`, the Docker api can't reach it (internal network); ChatIA sends it demo data only; default stays `ollama` | PROPOSED (needs team approval) |
 | 2026-11-26 | LDAP / Active Directory and SSO login (on top of `MONICOMM_AUTH_PROVIDER=local`). **LDAP** (`api/app/core/ldap_auth.py`, `ldap3`): service-account search + user bind, read-only; role from `memberOf` (admin group, technician group, else `*_DEFAULT_ROLE`; `none` = groups only; nested groups not followed). **SSO** (`api/app/core/sso.py`, `PyJWT[crypto]`): OpenID Connect code flow with PKCE, state cookie + nonce, ID token signature checked against the provider's JWKS (RSA/EC only), issuer, audience, expiry; role from the groups claim. SAML is not supported. A local account with the same name always wins. External users' sessions keep the role from sign in for 8 h. Settings from `.env` or the Admin page (`/api/v1/admin/auth/{ldap,sso}` with `/test`, saved in `MONICOMM_AUTH_SETTINGS_FILE`, mode 600, secrets write-only, **not encrypted**, like `.env`). Every LDAP/SSO address must be inside the closed network (`api/app/core/airgap.py`, plus `MONICOMM_INTERNAL_DOMAINS`). Reaching them needs the opt-in `docker-compose.directory.yml`, which gives the api a second, non-internal network: a change to the network boundary in section 3 | PROPOSED (needs team approval) |
 | 2026-12-09 | Second local LLM protocol: `MONICOMM_LLM_PROVIDER=openai` talks to any OpenAI-compatible server inside the closed network (vLLM, which sites already run; also llama.cpp server, LM Studio): `/v1/chat/completions`, `/v1/models`, optional `MONICOMM_LLM_API_KEY` as a Bearer header. Same air-gap URL guard as Ollama; it counts as a local model, so it may see live data and use the MCP tools (`llm_client` translates the tool-call shape both ways). The Admin page offers Ollama / OpenAI-compatible in every environment (Gemini stays dev-only); a server key typed there is saved encrypted with `MONICOMM_SECRET_KEY`, write-only like the other secrets. Default stays `ollama` | PROPOSED |
 | 2026-12-10 | Mapper and Analyzer also draw links from the CDP neighbors the SNMP poller already collects from Cisco devices (`snmp_cdp_neighbor`), after LLDP and before Checkmk. Neighbor, identity and hardware rows are looked for in the newest 64 MB of SNMP data (other rows: 4 MB), because on a large network minutes of port rows pushed them out and every link disappeared | PROPOSED |
@@ -902,6 +903,9 @@ and a one-line entry in the decision log below.
 | 2026-11-25 | Mapper: nodes are the Dashboard inventory, links come from a separate `LinkSource`; link status is derived from both ports (port load uses the shared `util_status` rule); links are colored by physical medium, status is shown by line style + text (§2.5) | PROPOSED |
 | 2026-11-25 | Merged the two i18n systems into `web/src/i18n/`: English default, Hebrew via the top-bar toggle (replaces the Dashboard-only Hebrew-default `text.tsx`); module names stay in English | PROPOSED (confirm with the team) |
 | 2026-11-25 | Live data source for Dashboard/Mapper/Analyzer from the collectors' ingest snmp_metric files; combined with demo in dev demo mode (`api/app/core/live_snmp.py`; with `MONICOMM_INVESTIGATOR_INGEST_DIR` set and demo off the source is live, in dev demo mode it is demo + live and stays labelled "demo"; a cloud model (gemini) only gets the demo half) | PROPOSED |
+| 2026-12-13 | Licensed under MIT (`LICENSE`) | DECIDED |
+| 2026-12-13 | The chat assistant is named ChatIA (was ChatIAF); the login page is in English only; the language button is an icon with a menu | DECIDED |
+| 2026-12-13 | The Investigator's listener polls in a worker thread and writes each changed incident once per poll, so a backlog can't keep the api from starting; incident writes from the api and the listener share `store.write_lock` | DECIDED |
 
 ---
 
