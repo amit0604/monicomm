@@ -7,8 +7,10 @@ map shows the same status as the Dashboard. A link's status is worked out from b
 from datetime import UTC, datetime
 
 from app.core import data_sources
+from app.core.config import get_settings
 from app.core.graph import util_status
 from app.modules.dashboard.models import DataSource, Device, Interface
+from app.modules.mapper import memory
 from app.modules.mapper.demo import DemoLinks
 from app.modules.mapper.live import CombinedLinks, LiveLinks
 from app.modules.mapper.models import (
@@ -93,18 +95,25 @@ def topology(inventory: DataSource, link_source: LinkSource, util_warn: float) -
 
     links: list[Link] = []
     unresolved = 0
-    for record in link_source.links():
+    for seen in memory.remember(link_source.links()):
+        record = seen.record
         a, b = by_name.get(record.a.device), by_name.get(record.b.device)
         if a is None or b is None:
             unresolved += 1
             continue
-        status, reason = link_status(
-            (a, b),
-            (port_of(a, record.a.port), port_of(b, record.b.port)),
-            record.reported_status,
-            util_warn,
-        )
-        links.append(_link(record, a, b, status, reason))
+        if seen.seen:
+            status, reason = link_status(
+                (a, b),
+                (port_of(a, record.a.port), port_of(b, record.b.port)),
+                record.reported_status,
+                util_warn,
+            )
+        else:
+            status, reason = "unknown", "not_seen"
+        link = _link(record, a, b, status, reason)
+        link.key, link.seen, link.acknowledged = seen.key, seen.seen, seen.acknowledged
+        link.last_seen_at = seen.last_seen
+        links.append(link)
 
     return Topology(
         source="demo" if "demo" in (inventory.source, link_source.source) else "live",
@@ -112,6 +121,7 @@ def topology(inventory: DataSource, link_source: LinkSource, util_warn: float) -
         nodes=[_node(d) for d in devices],
         links=links,
         unresolved_links=unresolved,
+        unseen_alert_hours=get_settings().mapper_unseen_alert_hours,
     )
 
 
@@ -131,4 +141,7 @@ def _link(
         status=status,
         reason=reason,
         origin=record.origin,
+        protocol=record.protocol,
+        learned_from=record.learned_from,
+        arp_from=record.arp_from,
     )

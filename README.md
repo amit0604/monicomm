@@ -11,7 +11,7 @@ For diagrams of how the app is built and which parts talk to each other, open
 
 | | |
 |---|---|
-| **Mapper**: devices and links, colored by medium, status as line style + text ![Mapper](docs/screenshots/mapper.png) | **Incident Investigator**: incidents from abnormal collector events ![Incident Investigator](docs/screenshots/investigator.png) |
+| **Mapper**: devices with a type icon, links colored by medium, status as line style + text ![Mapper](docs/screenshots/mapper.png) | **Incident Investigator**: incidents from abnormal collector events ![Incident Investigator](docs/screenshots/investigator.png) |
 | **Analyzer**: "what if" impact of one or several changes (device, interface or site down, degraded link, links added or removed) ![Analyzer](docs/screenshots/analyzer.png) | **Chat AI**: questions about the network, with sources ![Chat AI](docs/screenshots/chat-ai.png) |
 | **Dashboard > Dashboards**: team dashboards from templates, shared and kiosk-ready ![Team dashboards](docs/screenshots/dashboards.png) | **Catchup**: packet capture investigation; ask the local AI about a capture ![Catchup](docs/screenshots/catchup.png) |
 | **Admin > Data sources**: collectors, devices to poll (edited right at their row, or imported from CSV) and providers such as Checkmk ![Admin data sources](docs/screenshots/admin-data-sources.png) | **Admin > MCP**: tools for Chat AI and Monicomm's own MCP server ![Admin MCP](docs/screenshots/admin-mcp.png) |
@@ -159,7 +159,13 @@ dashboards, so back up the `db-data` volume.
 syslog through the syslog collector, which keeps the original device address. Add the provider and its relay
 addresses here; the collector setup is in [collector/README.md](collector/README.md) (`syslog-server/relay/`).
 Monicomm can also read Checkmk itself (REST API, read-only): host states and problems for the Dashboard, and links
-for the Mapper and Analyzer. That poller runs as its own small stack (`collector/provider/README.md`, and
+for the Mapper and Analyzer.
+
+**Mapper data**: the SNMP collector reads LLDP and CDP neighbors, the ARP table (every 5 minutes) and the MAC address
+table (every 15 minutes), all read-only, with no login to the devices. A device's role on **Data sources** (switch,
+router, firewall, server, vm, access point) sets its icon on the map. A link that stops being reported stays on the
+map as "not seen"; after `MONICOMM_MAPPER_UNSEEN_ALERT_HOURS` (24) the Mapper asks a technician to **Keep** or
+**Remove** it. The remembered links are in `mapper_links.json` in the config volume. That poller runs as its own small stack (`collector/provider/README.md`, and
 [Portainer](#portainer)); the provider's on/off switch here decides whether its data counts.
 
 ### 7. MCP (optional)
@@ -179,7 +185,7 @@ On **Admin > MCP**:
 | Chat AI (ChatIA) | Built: in-browser demo, or the local model (Ollama, or an OpenAI-compatible server such as vLLM) with MCP tools (`MONICOMM_CHAT_BACKEND=api`); with login on, each user's conversations are saved; chats about one packet capture or incident, opened from Catchup or the Investigator | `api/app/modules/chat/`, `web/src/features/chat/` |
 | Analyzer | Built: change impact ("what if") simulation of one change or a plan of up to 10 (interface, device or whole site down, a degraded link, links added or removed), with the single points of failure a change adds or removes; demo or live topology | `api/app/modules/analyzer/`, `web/src/features/analyzer/` |
 | Incident Investigator | Built: live incident analyzer, with predicted and recommended rerouting | `api/app/modules/investigator/`, `web/src/features/investigator/` |
-| Mapper | Built: demo or live links, from Monicomm's own LLDP and CDP poll or from Checkmk (LLDP / CDP in its inventory, then parents), each tagged with where it comes from | `api/app/modules/mapper/`, `web/src/features/mapper/` |
+| Mapper | Built: demo or live links, one per cable (parallel cables and LAG members apart), from Monicomm's own LLDP and CDP poll, from the switches' MAC address and ARP tables (servers, cameras and other devices without LLDP, on their access port), or from Checkmk (LLDP / CDP in its inventory, then parents). Each link shows how it was learned and from which device. Links are remembered: one no table reports any more (a device shut down) stays as "not seen", and after 24 h asks to be kept or removed. A type icon per device (router, switch, firewall, server, VM, access point); devices you move stay where you put them | `api/app/modules/mapper/`, `web/src/features/mapper/` |
 | Catchup (PCAP) | Built: upload a capture, see its hosts, conversations and timeline; ask the local AI for a summary or about the capture | `api/app/modules/pcap/`, `web/src/features/pcap/` |
 | Team dashboards | Built: metric history in TimescaleDB, a read-only query API, and the Dashboard > Dashboards tab where users build dashboards (from scratch or a starter template, with device / site / vendor / type drop-downs), share them with everyone, people, AD / SSO groups or teams (Admin > Teams), move them between sites as JSON files, and show them on wall screens in kiosk mode, and archive the ones they don't need right now (`plans/team-dashboards/plan.md`) | `api/app/history/`, `api/app/db/`, `api/app/modules/dashboards/`, `web/src/features/dashboard/boards/` |
 | Login and Admin (platform) | Built: local users, LDAP/AD (roles from AD groups), SSO; data sources (collectors, devices to poll with CSV import, providers); MCP; AI connection (Ollama or OpenAI-compatible) | `api/app/core/`, `api/app/modules/admin/`, `web/src/features/{auth,admin}/` |

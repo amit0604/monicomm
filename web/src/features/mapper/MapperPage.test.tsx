@@ -213,6 +213,50 @@ describe("Mapper page", () => {
     await waitFor(() => expect(graph.layouts).toEqual(["preset", "preset"]));
   });
 
+  it("shows how each link of a device was learned, and from which device", async () => {
+    const [l1, ...rest] = TOPOLOGY.links;
+    respond(200, {
+      ...TOPOLOGY,
+      links: [
+        { ...l1, protocol: "mac_table", learned_from: "sw-core", arp_from: "rtr-1" },
+        ...rest,
+      ],
+    });
+    renderPage();
+    const row = await screen.findByRole("button", { name: /Gi1\/0\/1/ }, { timeout: 3000 });
+    fireEvent.click(row);
+    const details = await screen.findByRole("region", { name: "Details" }).catch(() => null);
+    const scope = details ?? document.body;
+    expect(within(scope).getAllByText("MAC table").length).toBeGreaterThan(0);
+    expect(within(scope).getAllByText("sw-core").length).toBeGreaterThan(0);
+    expect(within(scope).getAllByText("rtr-1").length).toBeGreaterThan(0);
+  });
+
+  it("flags links not seen for long, and keeps one on request", async () => {
+    const [l1, ...rest] = TOPOLOGY.links;
+    const old = new Date(Date.now() - 30 * 3_600_000).toISOString();
+    const body = {
+      ...TOPOLOGY,
+      unseen_alert_hours: 24,
+      links: [
+        { ...l1, key: "k1", seen: false, last_seen_at: old, status: "unknown", reason: "not_seen" },
+        ...rest,
+      ],
+    };
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify(body), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    renderPage();
+    const banner = await screen.findByRole("region", { name: "1 link(s) not seen for over 24 h" });
+    expect(within(banner).getByText(/not seen since/)).toBeInTheDocument();
+    fireEvent.click(within(banner).getByRole("button", { name: "Keep" }));
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/v1/mapper/links/acknowledge",
+        expect.objectContaining({ method: "POST", body: JSON.stringify({ key: "k1" }) }),
+      ),
+    );
+  });
+
   it("opens link details from the table, and device details from the link's end", async () => {
     respond(200, TOPOLOGY);
     renderPage();

@@ -32,11 +32,18 @@ SLOW = (
     b"snmp_cdp_neighbor",
     b"snmp_identity",
     b"snmp_entity",
+    b"snmp_arp",
+    b"snmp_bridge_port",
+    b"snmp_qfdb",
+    b"snmp_fdb",
 )
 SLOW_BUDGET = 64 * 1024 * 1024  # bytes scanned for SLOW rows
 SLOW_CACHE_S = 60.0
 UP_WITHIN_S = 180  # a device is up if its last snmp_system poll is younger than this
 LLDP_STALE_S = 120  # neighbors older than the device's newest LLDP poll by more are gone
+# ARP (every 5 min) and MAC table rows (every 15 min): older than the newest poll of their table by
+# more than this, the entry aged out on the device
+TABLE_STALE_S = 600
 CACHE_S = 10.0
 DAY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
@@ -100,6 +107,8 @@ class LiveDevice:
     last_ping_at: datetime | None = None
     down_since: datetime | None = None  # first failed ping since the last answered one
     provider: "HostState | None" = None  # what a monitoring system (Checkmk) says, see live_state
+    arp: dict[str, str] = field(default_factory=dict)  # IPv4 -> MAC (aa:bb:cc:dd:ee:ff), ARP table
+    fdb: list[tuple[str, str]] = field(default_factory=list)  # (MAC, ifIndex) learned on a port
 
 
 @dataclass(frozen=True)
@@ -308,6 +317,71 @@ def _cdp_neighbors(recs: list[Record]) -> list[Neighbor]:
     return out
 
 
+def _fresh(recs: list[Record]) -> list[Record]:
+    newest = max((r["_t"] for r in recs), default=0.0)
+    return [r for r in recs if r["_t"] >= newest - TABLE_STALE_S]
+
+
+HEX = re.compile(r"^[0-9a-f]{12}$")
+
+
+def mac(value: Any) -> str | None:
+    """'00:50:56:AB:CD:EF', '0050.56ab.cdef' or '00-50-56-ab-cd-ef' -> '00:50:56:ab:cd:ef'."""
+    raw = re.sub(r"[^0-9a-f]", "", _str(value).lower())
+    if not HEX.match(raw) or raw == "0" * 12:
+        return None
+    return ":".join(raw[i : i + 2] for i in range(0, 12, 2))
+
+
+def _mac_from_index(parts: list[str]) -> str | None:
+    """The last six parts of a table index are the MAC's octets, in decimal."""
+    octets = [_int(p) for p in parts[-6:]]
+    if len(octets) != 6 or any(o is None or not 0 <= o <= 255 for o in octets):
+        return None
+    return mac("".join(f"{o:02x}" for o in octets))  # type: ignore[str-format]
+
+
+def _arp(recs: list[Record]) -> dict[str, str]:
+    """ipNetToMediaTable rows; type 2 = invalid. Index = ifIndex.a.b.c.d."""
+    out = {}
+    for r in _fresh(recs):
+        f = r["fields"]
+        if _int(f.get("ipNetToMediaType")) == 2:
+            continue
+        ip = _str(f.get("ipNetToMediaNetAddress")) or ".".join(
+            _str(r["tags"].get("index")).split(".")[1:]
+        )
+        found = mac(f.get("ipNetToMediaPhysAddress"))
+        if ip and found:
+            out[ip] = found
+    return out
+
+
+def _fdb(recs: dict[str, list[Record]]) -> list[tuple[str, str]]:
+    """Learned MACs per port, from Q-BRIDGE or else BRIDGE-MIB; bridge ports mapped to ifIndex."""
+    bridge = {}
+    for r in recs.get("snmp_bridge_port", []):
+        if_index = _int(r["fields"].get("dot1dBasePortIfIndex"))
+        if if_index is not None:
+            bridge[_str(r["tags"].get("index"))] = str(if_index)
+    out: set[tuple[str, str]] = set()
+    for table, port_f, status_f in (
+        ("snmp_qfdb", "dot1qTpFdbPort", "dot1qTpFdbStatus"),
+        ("snmp_fdb", "dot1dTpFdbPort", "dot1dTpFdbStatus"),
+    ):
+        for r in _fresh(recs.get(table, [])):
+            f = r["fields"]
+            if _int(f.get(status_f)) != 3:  # learned; not self, mgmt or other
+                continue
+            found = _mac_from_index(_str(r["tags"].get("index")).split("."))
+            if_index = bridge.get(str(_int(f.get(port_f))))
+            if found and if_index:
+                out.add((found, if_index))
+        if out:
+            break  # Q-BRIDGE has every VLAN; BRIDGE-MIB only when it's all there is
+    return sorted(out)
+
+
 def build(
     lines: Iterable[str], now: float | None = None, allowed: frozenset[str] | None = None
 ) -> list[LiveDevice]:
@@ -395,6 +469,8 @@ def build(
             _lldp_ports(recs.get("snmp_lldp_local_port", []), dev.ports),
         )
         dev.neighbors += _cdp_neighbors(recs.get("snmp_cdp_neighbor", []))
+        dev.arp = _arp(recs.get("snmp_arp", []))
+        dev.fdb = _fdb(recs)
         devices.append(dev)
     return devices
 

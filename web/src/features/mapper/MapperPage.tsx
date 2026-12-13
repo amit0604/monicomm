@@ -16,7 +16,14 @@ import { useCallback, useMemo, useState } from "react";
 import type { MessageKey } from "../../i18n/en";
 import { Button, ErrorState, Panel, Skeleton, StatusPill, Tag } from "../../components/ui";
 import type { DeviceType, LinkStatus, MapLink, MapNode, Medium, Topology } from "./api";
-import { LINK_STATUSES, MEDIUMS, useTopology } from "./api";
+import {
+  LINK_STATUSES,
+  MEDIUMS,
+  acknowledgeLink,
+  removeLink,
+  unseenTooLong,
+  useTopology,
+} from "./api";
 import {
   DEVICE_TONE,
   LINK_LINE,
@@ -58,7 +65,7 @@ export function MapperPage({ theme }: { theme: string }) {
             {t("stale")}
           </p>
         )}
-        <MapperView topology={data} theme={theme} />
+        <MapperView topology={data} theme={theme} reload={reload} />
       </>
     );
   if (error !== null)
@@ -72,7 +79,8 @@ export function MapperPage({ theme }: { theme: string }) {
   return <Skeleton rows={6} label={t("loading")} />;
 }
 
-function MapperView({ topology, theme }: { topology: Topology; theme: string }) {
+function MapperView(props: { topology: Topology; theme: string; reload: () => void }) {
+  const { topology, theme } = props;
   const { t, raw } = useMapText();
   const [filters, setFilters] = useState<Filters>({ mediums: new Set(MEDIUMS), status: "" });
   const [selected, setSelected] = useState<Selection>(null);
@@ -195,6 +203,13 @@ function MapperView({ topology, theme }: { topology: Topology; theme: string }) 
         </label>
       </div>
 
+      <UnseenLinks
+        links={unseenTooLong(topology)}
+        byId={byId}
+        hours={topology.unseen_alert_hours ?? 24}
+        onChanged={props.reload}
+        onSelect={setSelected}
+      />
       <div className="mapper__main">
         <Panel className="mapper__canvas">
           <TopologyGraph
@@ -213,6 +228,7 @@ function MapperView({ topology, theme }: { topology: Topology; theme: string }) 
           <Legend />
         </Panel>
         <Details
+          onChanged={props.reload}
           topology={topology}
           byId={byId}
           selected={selected}
@@ -372,6 +388,7 @@ function LinkTable(props: {
 }
 
 function Details(props: {
+  onChanged: () => void;
   topology: Topology;
   byId: Map<string, MapNode>;
   selected: Selection;
@@ -432,6 +449,7 @@ function Details(props: {
                   {t(`m_${n.link.medium}`)}
                   <LinkStatusPill link={n.link} />
                 </span>
+                <Learned link={n.link} />
               </li>
             ))}
           </ul>
@@ -452,6 +470,10 @@ function Details(props: {
         {link.reason && <p className="mapper__muted">{t(`r_${link.reason}`)}</p>}
         {link.origin && link.origin !== "snmp" && (
           <p className="mapper__muted">{t(`od_${link.origin}`)}</p>
+        )}
+        <Learned link={link} />
+        {link.seen === false && link.key && (
+          <LinkActions linkKey={link.key} onChanged={props.onChanged} />
         )}
         <ul className="mapper__ends">
           {ends.map(({ node: n, port }) => (
@@ -507,5 +529,110 @@ function Details(props: {
     <Panel className="mapper__details" title={t("details")}>
       <p className="mapper__muted">{t("pick")}</p>
     </Panel>
+  );
+}
+
+/** How a link was learned, from which device, and when it was last seen if it isn't now. */
+function Learned({ link }: { link: MapLink }) {
+  const { t, relative, absolute } = useMapText();
+  if (!link.protocol) return null;
+  return (
+    <p className="mapper__learned">
+      <span>{t(`p_${link.protocol}`)}</span>
+      {link.learned_from && (
+        <span>
+          {t("learnedFrom")} <bdi className="mono">{link.learned_from}</bdi>
+        </span>
+      )}
+      {link.arp_from && (
+        <span>
+          {t("arpFrom")} <bdi className="mono">{link.arp_from}</bdi>
+        </span>
+      )}
+      {link.seen === false && link.last_seen_at && (
+        <span className="mapper__not-seen" title={absolute(link.last_seen_at)}>
+          {t("notSeenSince", { when: relative(link.last_seen_at) })}
+        </span>
+      )}
+    </p>
+  );
+}
+
+/** Keep (acknowledge) or remove a link no table reports any more. */
+function LinkActions({ linkKey, onChanged }: { linkKey: string; onChanged: () => void }) {
+  const { t } = useMapText();
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const act = async (action: (key: string) => Promise<void>) => {
+    setBusy(true);
+    setFailed(false);
+    try {
+      await action(linkKey);
+      onChanged();
+    } catch {
+      setFailed(true);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <>
+      <span className="mapper__actions">
+        <Button size="sm" disabled={busy} onClick={() => void act(acknowledgeLink)}>
+          {t("acknowledge")}
+        </Button>
+        <Button size="sm" variant="danger" disabled={busy} onClick={() => void act(removeLink)}>
+          {t("removeLink")}
+        </Button>
+      </span>
+      {failed && (
+        <p className="mapper__muted" role="alert">
+          {t("actionFailed")}
+        </p>
+      )}
+    </>
+  );
+}
+
+/** The eye-catcher: links not seen for longer than the alert time, nobody acknowledged yet. */
+function UnseenLinks(props: {
+  links: MapLink[];
+  byId: Map<string, MapNode>;
+  hours: number;
+  onChanged: () => void;
+  onSelect: (s: Selection) => void;
+}) {
+  const { t, relative, absolute } = useMapText();
+  if (props.links.length === 0) return null;
+  const title = t("unseenTitle", { n: props.links.length, hours: props.hours });
+  return (
+    <section className="mapper__unseen" aria-label={title}>
+      <h2 className="mapper__unseen-title">
+        <TriangleAlert size={16} aria-hidden="true" />
+        {title}
+      </h2>
+      <p className="mapper__muted">{t("unseenText")}</p>
+      <ul className="mapper__unseen-list">
+        {props.links.map((l) => (
+          <li key={l.id}>
+            <button
+              type="button"
+              className="mapper__row-btn"
+              onClick={() => props.onSelect({ kind: "link", id: l.id })}
+            >
+              <End node={props.byId.get(l.a.device_id)} port={l.a.port} />
+              <span aria-hidden="true">↔</span>
+              <End node={props.byId.get(l.b.device_id)} port={l.b.port} />
+            </button>
+            {l.last_seen_at && (
+              <span className="mapper__muted" title={absolute(l.last_seen_at)}>
+                {t("notSeenSince", { when: relative(l.last_seen_at) })}
+              </span>
+            )}
+            {l.key && <LinkActions linkKey={l.key} onChanged={props.onChanged} />}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
