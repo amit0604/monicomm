@@ -14,6 +14,13 @@ ID_RE = re.compile(r"^[0-9a-f]{12}$")
 write_lock = threading.Lock()
 _user_edits = 0
 
+# What the incident list shows. Kept per file with its mtime and size, so listing incidents
+# re-reads only the files that changed: the list is polled by every open tab, and reading
+# every full incident each time blocked the API.
+SUMMARY_KEYS = ("id", "status", "severity", "title", "started_at", "updated_at", "devices")
+_summaries: dict[Path, tuple[tuple[int, int], dict]] = {}
+_summaries_lock = threading.Lock()
+
 
 def user_edits() -> int:
     """Counts the API's edits (close, reopen, notes), so the listener reloads only after one."""
@@ -70,6 +77,39 @@ class IncidentStore:
         for path in self.dir.glob("*.json"):
             if ID_RE.match(path.stem):
                 items.append(json.loads(path.read_text(encoding="utf-8")))
+        if status:
+            items = [i for i in items if i.get("status") == status]
+        return sorted(items, key=lambda i: i.get("started_at") or "", reverse=True)
+
+    def summaries(self, status: str | None = None) -> "list[dict]":  # list: the method above
+        """List rows (SUMMARY_KEYS + root_cause), newest first; reads only changed files."""
+        if not self.dir.is_dir():
+            return []
+        items = []
+        with _summaries_lock:
+            seen = set()
+            for path in self.dir.glob("*.json"):
+                if not ID_RE.match(path.stem):
+                    continue
+                try:
+                    st = path.stat()
+                except FileNotFoundError:
+                    continue
+                stamp = (st.st_mtime_ns, st.st_size)
+                cached = _summaries.get(path)
+                if cached is None or cached[0] != stamp:
+                    try:
+                        inc = json.loads(path.read_text(encoding="utf-8"))
+                    except FileNotFoundError:
+                        continue
+                    row = {k: inc.get(k) for k in SUMMARY_KEYS}
+                    row["root_cause"] = inc.get("root_cause")
+                    cached = (stamp, row)
+                    _summaries[path] = cached
+                seen.add(path)
+                items.append(cached[1])
+            for gone in [p for p in _summaries if p.parent == self.dir and p not in seen]:
+                del _summaries[gone]
         if status:
             items = [i for i in items if i.get("status") == status]
         return sorted(items, key=lambda i: i.get("started_at") or "", reverse=True)

@@ -168,6 +168,28 @@
   list-style: none;
 }
 
+/* Open alerts fit beside Device status and scroll inside the card: hundreds of alerts used to
+   stretch the row past the screen. The cell adds no height of its own (the card fills it), so
+   the row is as tall as Device status, and never shorter than a few alerts. */
+#alerts {
+  position: relative;
+  min-block-size: 22rem;
+}
+
+#alerts > .panel {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+#alerts .alerts {
+  flex: 1;
+  min-block-size: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
 .alerts__row {
   display: flex;
   gap: var(--space-3);
@@ -316,6 +338,10 @@
 @media (width <= 1023px) {
   .dash__columns {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  #alerts {
+    block-size: 28rem;
   }
 
   .tiles {

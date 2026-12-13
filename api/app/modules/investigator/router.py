@@ -11,8 +11,6 @@ from .store import IncidentStore, write_lock
 
 router = APIRouter(prefix="/api/v1/investigator", tags=["investigator"])
 
-SUMMARY_KEYS = ("id", "status", "severity", "title", "started_at", "updated_at", "devices")
-
 
 def get_store() -> IncidentStore:
     return IncidentStore(get_settings().investigator_data_dir)
@@ -34,23 +32,20 @@ def _load(store: IncidentStore, incident_id: str) -> dict:
 
 
 @router.get("/incidents")
-async def list_incidents(
+def list_incidents(  # sync: FastAPI runs it in a worker thread, off the event loop
     status: Literal["open", "recovered", "closed"] | None = None,
     store: IncidentStore = Depends(get_store),  # noqa: B008
 ) -> list[dict]:
-    return [
-        {**{k: i.get(k) for k in SUMMARY_KEYS}, "root_cause": i.get("root_cause")}
-        for i in store.list(status)
-    ]
+    return store.summaries(status)
 
 
 @router.get("/incidents/{incident_id}")
-async def get_incident(incident_id: str, store: IncidentStore = Depends(get_store)) -> dict:  # noqa: B008
+def get_incident(incident_id: str, store: IncidentStore = Depends(get_store)) -> dict:  # noqa: B008
     return _load(store, incident_id)
 
 
 @router.patch("/incidents/{incident_id}")
-async def patch_incident(
+def patch_incident(
     incident_id: str,
     body: IncidentPatch,
     store: IncidentStore = Depends(get_store),  # noqa: B008
@@ -79,7 +74,7 @@ async def analyze_incident(incident_id: str, store: IncidentStore = Depends(get_
 
 
 @router.get("/incidents/{incident_id}/export.md")
-async def export_incident(incident_id: str, store: IncidentStore = Depends(get_store)) -> Response:  # noqa: B008
+def export_incident(incident_id: str, store: IncidentStore = Depends(get_store)) -> Response:  # noqa: B008
     md = to_markdown(_load(store, incident_id))
     return Response(md, media_type="text/markdown; charset=utf-8")
 
