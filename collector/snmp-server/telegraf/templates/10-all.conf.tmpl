@@ -107,6 +107,18 @@
       name = "lldpRemSysName"
       oid = ".1.0.8802.1.1.2.1.4.1.1.9"
 
+  # LLDP-MIB lldpLocPortTable: which interface an LLDP port number is. Index = localPortNum.
+  [[inputs.snmp.table]]
+    name = "snmp_lldp_local_port"
+    inherit_tags = ["sysName"]
+    index_as_tag = true
+    [[inputs.snmp.table.field]]
+      name = "lldpLocPortId"
+      oid = ".1.0.8802.1.1.2.1.3.7.1.3"
+    [[inputs.snmp.table.field]]
+      name = "lldpLocPortDesc"
+      oid = ".1.0.8802.1.1.2.1.3.7.1.4"
+
   # IP-MIB ipNetToMediaTable (IPv4 ARP). Index = ifIndex.ipAddress.
   [[inputs.snmp.table]]
     name = "snmp_arp"

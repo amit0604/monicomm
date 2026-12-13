@@ -6,11 +6,27 @@ declare module "cytoscape" {
     data: Record<string, unknown> & { id: string };
     classes?: string;
   }
+  export interface Element {
+    id(): string;
+    degree(): number;
+    position(): { x: number; y: number };
+  }
   export interface Collection {
     length: number;
     remove(): Collection;
     select(): Collection;
     unselect(): Collection;
+    addClass(name: string): Collection;
+    removeClass(name: string): Collection;
+    closedNeighborhood(): Collection;
+    connectedNodes(): Collection;
+    connectedEdges(): Collection;
+    union(other: Collection): Collection;
+    filter(keep: (element: Element) => boolean): Collection;
+    layout(options: Record<string, unknown>): { run(): void };
+    boundingBox(): { x1: number; x2: number; y1: number; y2: number };
+    shift(by: { x: number; y: number }): Collection;
+    forEach(each: (element: Element) => void): void;
   }
   export interface EventObject {
     target: { id(): string } | Core;
@@ -18,6 +34,8 @@ declare module "cytoscape" {
   export interface Core {
     add(elements: ElementDefinition[]): Collection;
     elements(selector?: string): Collection;
+    nodes(): Collection;
+    edges(): Collection;
     getElementById(id: string): Collection;
     layout(options: Record<string, unknown>): { run(): void };
     style(stylesheet: Record<string, unknown>[]): unknown;

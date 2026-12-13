@@ -17,7 +17,7 @@ class ModelUnavailable(Exception):
     """The local model could not be reached."""
 
 
-def _evidence(incident: dict) -> dict:
+def evidence(incident: dict) -> dict:
     # ponytail: keeps the first 200 events; summarise/sample if long incidents need the tail
     timeline = [
         {**ev, "raw": (ev.get("raw") or "")[:MAX_RAW]}
@@ -45,10 +45,9 @@ def _parse(reply: str) -> dict:
 
 
 async def analyze(incident: dict) -> dict:
-    evidence = _evidence(incident)
     messages = [
         {"role": "system", "content": PROMPT_FILE.read_text(encoding="utf-8")},
-        {"role": "user", "content": json.dumps(evidence, ensure_ascii=False)},
+        {"role": "user", "content": json.dumps(evidence(incident), ensure_ascii=False)},
     ]
     try:
         reply = await llm_client.chat(messages)

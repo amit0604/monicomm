@@ -31,8 +31,6 @@ async function collect(gen: AsyncGenerator<AssistantEvent>) {
   return out;
 }
 
-const turn = { turns: [{ intent: "NETWORK_INFORMATION" as const, concepts: [], entries: [] }] };
-
 describe("createHttpBackend", () => {
   it("returns the model reply with demo-labeled sources", async () => {
     const { fn } = fakeFetch([200, reply("all good")]);
@@ -48,17 +46,29 @@ describe("createHttpBackend", () => {
     ]);
   });
 
-  it("sends history on a follow-up and drops it after New chat", async () => {
+  it("sends the chat so far, and the capture or incident it is about", async () => {
+    const about = { kind: "incident", id: "0123456789ab" };
     const { fn, calls } = fakeFetch(
       [200, reply("one", "live")],
       [200, reply("two")],
-      [200, reply("x")],
+      [200, { ...reply("x"), subjects: [{ ...about, label: "Port down" }] }],
     );
     const backend = createHttpBackend(t, fn);
     const signal = new AbortController().signal;
     await collect(backend.ask("q1", signal));
-    await collect(backend.ask("q2", signal, turn));
-    await collect(backend.ask("q3", signal, { turns: [] }));
+    const history = [
+      { role: "user" as const, content: "q1" },
+      { role: "assistant" as const, content: "one" },
+    ];
+    await collect(backend.ask("q2", signal, { turns: [], history }));
+    const subject = { kind: "incident" as const, id: "0123456789ab" };
+    const events = await collect(backend.ask("q3", signal, { turns: [], subject }));
+    const sources = events.find((e) => e.type === "sources");
+    expect(sources?.type === "sources" && sources.sources[0]).toMatchObject({
+      label: "Port down",
+      kind: "alert",
+      mock: false,
+    });
     expect(calls).toEqual([
       { messages: [{ role: "user", content: "q1" }] },
       {
@@ -68,7 +78,7 @@ describe("createHttpBackend", () => {
           { role: "user", content: "q2" },
         ],
       },
-      { messages: [{ role: "user", content: "q3" }] },
+      { messages: [{ role: "user", content: "q3" }], subject: about },
     ]);
   });
 

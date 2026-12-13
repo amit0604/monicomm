@@ -5,11 +5,14 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal
 
+from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 
 from app.ai import llm_client, llm_settings, mcp_tools
 from app.modules.dashboard.models import DataSource, DeviceDetails, DeviceStatus
 from app.modules.dashboard.service import newest_first, without_live
+
+from . import subject as about
 
 PROMPT = Path(__file__).resolve().parents[2] / "ai" / "prompts" / "chat_live.md"
 MAX_QUESTION_CHARS = 2000
@@ -34,6 +37,7 @@ class ChatRequest(BaseModel):
     """The browser holds the conversation and sends it back, ending with the new question."""
 
     messages: list[Message] = Field(min_length=1, max_length=MAX_MESSAGES)
+    subject: about.Subject | None = None  # the capture or incident this chat is about
 
 
 class Counts(BaseModel):
@@ -62,6 +66,7 @@ class ChatReply(BaseModel):
     model: str
     context: Context
     tools: list[ToolCall] = []
+    subjects: list[about.SubjectInfo] = []
 
 
 class InvalidConversation(ValueError):
@@ -105,7 +110,7 @@ def _detail_facts(d: DeviceDetails) -> dict[str, Any]:
     }
 
 
-def collect_context(source: DataSource) -> tuple[str, Context]:
+def collect_context(source: DataSource, limit: int = MAX_CONTEXT_CHARS) -> tuple[str, Context]:
     """Only the fields named here reach the AI. Problem devices come first and are cut last."""
     devices = sorted(source.devices(), key=lambda d: ORDER.index(d.status))
     all_alerts = sorted(source.open_alerts(), key=lambda a: a.opened_at, reverse=True)
@@ -160,12 +165,12 @@ def collect_context(source: DataSource) -> tuple[str, Context]:
     text = render()
     # The healthiest devices lose their interfaces first, then whole records go.
     for row in reversed(device_rows):
-        if len(text) <= MAX_CONTEXT_CHARS:
+        if len(text) <= limit:
             break
         if row.get("interfaces"):
             row["interfaces"] = "omitted to save space"
             text = render()
-    while len(text) > MAX_CONTEXT_CHARS:
+    while len(text) > limit:
         longest = max((device_rows, event_rows, alert_rows), key=len)
         if not longest:
             break
@@ -174,17 +179,30 @@ def collect_context(source: DataSource) -> tuple[str, Context]:
     return text, Context(collected_at=now, included=included(), totals=totals)
 
 
-async def answer(source: DataSource, messages: list[Message]) -> ChatReply:
+async def answer(
+    source: DataSource, messages: list[Message], subject: about.Subject | None = None
+) -> ChatReply:
     settings = llm_settings.current()
     history = prepare_history(messages)
+    blocks: str = ""
+    subjects: list[about.SubjectInfo] = []
     if settings.llm_provider == "gemini":
         # a cloud model only ever sees demo data: live devices are dropped from a mixed source
         demo = without_live(source)
         if demo is None:
             raise ExternalModelRefused
+        if subject:
+            raise ExternalModelRefused  # captures and incidents are real data
         source = demo
-    data, context = collect_context(source)
-    question = f"<MONICOMM_DATA>\n{data}\n</MONICOMM_DATA>\n\nQuestion:\n{history[-1].content}"
+    else:
+        questions = [m.content for m in history if m.role == "user"]
+        blocks, subjects = await run_in_threadpool(about.collect, subject, questions)
+    data, context = collect_context(source, MAX_CONTEXT_CHARS - len(blocks))
+    if blocks:
+        blocks += "\n\n"
+    question = (
+        f"<MONICOMM_DATA>\n{data}\n</MONICOMM_DATA>\n\n{blocks}Question:\n{history[-1].content}"
+    )
     reply, tools = await _answer_with_tools(
         [
             {"role": "system", "content": PROMPT.read_text("utf-8")},
@@ -201,6 +219,7 @@ async def answer(source: DataSource, messages: list[Message]) -> ChatReply:
         model=llm_client.model_name(settings),
         context=context,
         tools=tools,
+        subjects=subjects,
     )
 
 

@@ -64,19 +64,12 @@ function aiPanel(ai) {
   const input = el("input", {
     type: "text",
     placeholder: "Ask about this capture…",
+    maxlength: "2000",
     "aria-label": "Question about this capture",
   });
-  const ask = async () => {
+  const ask = () => {
     const q = input.value.trim();
-    if (!q) return;
-    out.replaceChildren(el("div", { class: "cc-muted" }, "Thinking…"));
-    try {
-      const r = await ai.ask(q);
-      input.value = "";
-      show(r.content, r.sources);
-    } catch (err) {
-      fail(err);
-    }
+    if (q) ai.ask(q); // opens Chat AI
   };
   input.addEventListener("keydown", (e) => e.key === "Enter" && ask());
   const summarize = async () => {
@@ -98,7 +91,12 @@ function aiPanel(ai) {
       el("button", { class: "cc-btn cc-btn-secondary", onclick: summarize }, "Summarize capture"),
     ),
     out,
-    el("div", { class: "cc-row" }, input, el("button", { class: "cc-btn", onclick: ask }, "Ask")),
+    el(
+      "div",
+      { class: "cc-row" },
+      input,
+      el("button", { class: "cc-btn", onclick: ask }, "Ask in Chat AI"),
+    ),
   );
 }
 

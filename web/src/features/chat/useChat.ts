@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef } from "react";
-import type { ChatBackend, ConversationContext } from "./backend";
+import type { AskContext, ChatBackend, HistoryMessage } from "./backend";
+import type { ConversationContext } from "./mock/intent";
+import type { ChatSubject } from "./subject";
 import type { ActionResult, AssistantEvent, ChatMessage, Part, ProposedAction } from "./types";
 
 export const CURRENT_USER = "technician";
@@ -152,6 +154,34 @@ export function contextFrom(messages: ChatMessage[]): ConversationContext {
   };
 }
 
+const textOf = (m: ChatMessage) =>
+  m.parts
+    .flatMap((p) => (p.type === "text" ? [p.text] : []))
+    .join("\n\n")
+    .trim();
+
+/** The questions that got an answer, with that answer: what the model sees of the chat so far. */
+export function historyFrom(messages: ChatMessage[]): HistoryMessage[] {
+  const out: HistoryMessage[] = [];
+  let question = "";
+  for (const m of messages) {
+    if (m.role === "user") question = textOf(m);
+    else if (m.role === "assistant" && m.meta && question) {
+      const answer = textOf(m);
+      if (answer)
+        out.push({ role: "user", content: question }, { role: "assistant", content: answer });
+      question = "";
+    }
+  }
+  return out;
+}
+
+export interface SendOptions {
+  subject?: ChatSubject;
+  /** Answers this one question instead of the backend (a capture's summary). */
+  ask?: ChatBackend["ask"];
+}
+
 export function useChat(backend: ChatBackend) {
   const [state, dispatch] = useReducer(reducer, initial);
   const abortRef = useRef<AbortController | null>(null);
@@ -162,10 +192,14 @@ export function useChat(backend: ChatBackend) {
   }, [state.messages]);
 
   const send = useCallback(
-    async (text: string) => {
+    async (text: string, { subject, ask = backend.ask }: SendOptions = {}) => {
       const question = text.trim();
       if (!question || abortRef.current) return;
-      const context = contextFrom(messagesRef.current);
+      const context: AskContext = {
+        ...contextFrom(messagesRef.current),
+        history: historyFrom(messagesRef.current),
+        subject,
+      };
 
       dispatch({
         type: "user_message",
@@ -191,7 +225,7 @@ export function useChat(backend: ChatBackend) {
       const controller = new AbortController();
       abortRef.current = controller;
       try {
-        for await (const event of backend.ask(question, controller.signal, context)) {
+        for await (const event of ask(question, controller.signal, context)) {
           dispatch({ type: "assistant_event", messageId, event });
         }
       } catch (err) {

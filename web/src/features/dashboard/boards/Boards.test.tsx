@@ -409,6 +409,25 @@ describe("a dashboard", () => {
     expect(await screen.findByText("No archived dashboards")).toBeInTheDocument();
   });
 
+  it("deletes an archived dashboard from the Archived view, after asking", async () => {
+    archived = ["PUT"];
+    const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValue(true);
+    render(
+      <I18nProvider>
+        <Boards onDevice={() => {}} />
+      </I18nProvider>,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Archived" }));
+    const remove = await screen.findByRole("button", { name: "Delete dashboard: Core network" });
+    fireEvent.click(remove);
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining("deleted for everyone"));
+    expect(screen.getByText("Core network")).toBeInTheDocument();
+
+    fireEvent.click(remove);
+    expect(await screen.findByText("No archived dashboards")).toBeInTheDocument();
+    confirm.mockRestore();
+  });
+
   it("fills a variable from its drop-down into the panel queries", async () => {
     window.location.hash = `#/dashboard/boards/${ID}`;
     const withVar: Board = {

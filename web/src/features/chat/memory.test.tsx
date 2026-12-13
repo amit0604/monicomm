@@ -6,6 +6,7 @@ import { SessionContext } from "../auth/session";
 import { createMockBackend } from "./backend";
 import { ChatPage } from "./ChatPage";
 import { titleOf } from "./memory";
+import { subjectOf, type ChatStart } from "./subject";
 import type { ChatMessage } from "./types";
 
 const URL = "/api/v1/chat/conversations";
@@ -37,6 +38,8 @@ const SAVED = {
   },
 };
 
+const CAP = "0".repeat(31) + "a";
+
 type Saved = (typeof SAVED)["c1"];
 let store: Record<string, Saved>;
 let failSaves: boolean;
@@ -50,6 +53,8 @@ const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
         .sort((a, b) => b.updated_at.localeCompare(a.updated_at))
         .map(({ id, title, updated_at }) => ({ id, title, updated_at })),
     );
+  if (url === `/api/v1/pcap/captures/${CAP}/summary`)
+    return json({ text: "Mostly DNS, two resets.", sources: [7] });
   const id = decodeURIComponent(url.slice(URL.length + 1));
   if (method === "GET") return store[id] ? json(store[id]) : json({ detail: "not_found" }, 404);
   if (method === "DELETE") {
@@ -67,10 +72,10 @@ const saves = () =>
     .filter(([, init]) => init?.method === "PUT")
     .map(([url, init]) => ({ url, body: JSON.parse(String(init?.body)) }));
 
-function setup({ signedIn = true } = {}) {
+function setup({ signedIn = true, start }: { signedIn?: boolean; start?: ChatStart } = {}) {
   const page = (
     <I18nProvider>
-      <ChatPage backend={createMockBackend(0)} />
+      <ChatPage backend={createMockBackend(0)} start={start} />
     </I18nProvider>
   );
   render(
@@ -187,6 +192,52 @@ describe("Chat memory", () => {
     const user = setup();
     await user.type(screen.getByLabelText("Message ChatIAF"), "Show active alerts{Enter}");
     expect(await screen.findByText("Not saved", {}, { timeout: 4000 })).toBeInTheDocument();
+  });
+});
+
+describe("A chat about a capture", () => {
+  const start: ChatStart = {
+    subject: { kind: "pcap", id: CAP },
+    title: "branch.pcap",
+    question: "Show active alerts",
+  };
+
+  it("starts with the summary, then the question, saved under the file's name", async () => {
+    setup({ start });
+    expect(await screen.findByText("Mostly DNS, two resets.")).toBeInTheDocument();
+    await waitFor(() => expect(saves().at(-1)?.body.messages).toHaveLength(4), { timeout: 4000 });
+    const last = saves().at(-1)!;
+    expect(last.url).toBe(`${URL}/pcap-${CAP}`);
+    expect(last.body.title).toBe("branch.pcap");
+    expect(screen.getByText("About: branch.pcap")).toBeInTheDocument();
+    // The latest other chat was not opened over it.
+    expect(screen.queryByText("It is on access-sw-12, port Gi1/0/14.")).toBeNull();
+  });
+
+  it("goes on in the same chat the next time, without another summary", async () => {
+    const id = `pcap-${CAP}`;
+    store = { [id]: { ...SAVED.c1, id, title: "branch.pcap" } };
+    setup({ start });
+    await waitFor(() => expect(saves().at(-1)?.body.messages).toHaveLength(4), { timeout: 4000 });
+    expect(saves().at(-1)!.url).toBe(`${URL}/${id}`);
+    expect(screen.queryByText("Mostly DNS, two resets.")).toBeNull();
+  });
+
+  it("works without login", async () => {
+    setup({ signedIn: false, start });
+    expect(await screen.findByText("Mostly DNS, two resets.")).toBeInTheDocument();
+    await waitFor(() => expect(document.querySelectorAll(".msg--assistant")).toHaveLength(2), {
+      timeout: 4000,
+    });
+  });
+
+  it("is told by the conversation's id", () => {
+    expect(subjectOf(`pcap-${CAP}`)).toEqual({ kind: "pcap", id: CAP });
+    expect(subjectOf("incident-0123456789ab-x1")).toEqual({
+      kind: "incident",
+      id: "0123456789ab",
+    });
+    expect(subjectOf("c-abc")).toBeUndefined();
   });
 });
 

@@ -49,16 +49,23 @@ same data store and the same local LLM service.
 - **Scope (DECIDED):** networking, computer communications, IT infrastructure, OSI, TCP/IP, routing and switching,
   DNS/DHCP, monitoring, servers, logs and alerts, defensive security, troubleshooting, root cause, impact, MoniComm usage.
   Off-topic requests are declined; mixed requests get only the in-scope part; attempts to override the rules are refused.
-- **Prototype status:** no model is connected yet. Replies come from a rule-based intent classifier, demo scenarios on
+- **Prototype (mock backend):** replies come from a rule-based intent classifier, demo scenarios on
   mock data and a small local knowledge base, and the UI labels them as such (Prototype mode, Mock data, Simulated AI, Read-only).
   The live backend's system prompt is `api/app/ai/prompts/chat_live.md`; the code-enforced rules are in
   `web/src/features/chat/policy.ts`. One Chat AI page (`web/src/features/chat/ChatPage.tsx`) has two backends behind
   `backend.ts`: the in-browser mock (prototype, default) and the API (`VITE_CHAT_BACKEND=api` at build time;
-  in Docker set `MONICOMM_CHAT_BACKEND=api`, a build argument of the web image).
+  in Docker set `MONICOMM_CHAT_BACKEND=api`, a build argument of the web image). Only the mock shows the prototype labels;
+  on the API each answer shows the model that wrote it.
 - **Later:** suggested next steps, hand-off to Incident Investigator ("open an investigation from this chat").
 
-- **API:** `POST /api/v1/chat` `{messages: [{role, content}]}` (alternating, ends with the question) → `{source, reply, model, context}`.
+- **API:** `POST /api/v1/chat` `{messages: [{role, content}]}` (alternating, ends with the question), optionally `subject: {kind: "pcap"|"incident", id}` → `{source, reply, model, context, tools, subjects}`.
   The server attaches a size-limited snapshot of dashboard data; there are no tools and the browser sends the history.
+- **Chats about a capture or an incident:** asking about a capture in Catchup, or **Chat about this incident** in the
+  Investigator, opens a chat about it, named after the file or the incident, starting with the capture's summary or the
+  incident's explanation. The conversation's id says what it is about (`pcap-<id>`, `incident-<id>`), so each user has one such
+  chat per capture or incident. The api adds that capture's analysis or incident to the model's data
+  (`api/app/modules/chat/subject.py`); an incident's **event ID** typed in any chat adds that incident too. Captures and
+  incidents never go to the dev cloud model. These chats use the API even when the rest of Chat AI is the mock.
 - **Chat memory (per user, login on only):** each signed-in user's conversations are saved on the server, so a chat comes back
   after a reload, a sign-out or on another computer, and the page reopens the latest one. A user only reaches their own chats:
   the file is chosen by the session's user (`source:name`, hashed), never by the request. Up to 50 conversations per user
@@ -180,7 +187,7 @@ same data store and the same local LLM service.
   **Links** (`monicomm.link.v1`, step 2): Checkmk parents (no ports) and the LLDP / CDP neighbor rows of Checkmk's
   HW/SW inventory (port to port, read every 15 minutes) become neighbors of the live devices, so the Mapper and
   Analyzer draw them like LLDP. One link per pair of devices from the best source: Monicomm's own LLDP, then
-  Checkmk's inventory, then Checkmk parents. Mapper links carry `origin` (`snmp`, `checkmk_lldp`, `checkmk_cdp`,
+  its CDP (Cisco), then Checkmk's inventory, then Checkmk parents. Mapper links carry `origin` (`snmp`, `checkmk_lldp`, `checkmk_cdp`,
   `checkmk_parent`) and show a Checkmk tag. Next: the SNMP collector stack, for port load.
 - **MCP servers for Chat AI** (`api/app/ai/mcp_tools.py`, `/api/v1/admin/mcp/servers`): Streamable HTTP servers inside
   the closed network (airgap check), optional bearer token stored encrypted (`MONICOMM_SECRET_KEY`,
@@ -299,7 +306,8 @@ same data store and the same local LLM service.
   port on either side (radio, VPN tunnel) uses its controller's report (`reason: reported`), or is `unknown`. Never `up` by default.
   Links to devices missing from the inventory are counted in `unresolved_links`, never drawn or guessed.
 - **Current state:** `web/src/features/mapper/`: graph (Cytoscape.js, already bundled for Catchup), colors by medium, status
-  by line style + text on the link, the port at each end next to its device, legend, filters (medium, status), details
+  by line style + text on the link, the port at each end next to its device, two arrangements (a mesh, and a
+  hierarchy with the core on top, `layout.ts`), legend, filters (medium, status), details
   panel and a links table. The only link list is fabricated demo data on top of the Dashboard demo inventory
   (`MONICOMM_DEMO_DATA=true` with `MONICOMM_ENV=dev`), labelled DEMO. Next: a real `LinkSource` from LLDP/CDP
   (`snmp_lldp_neighbor`, see `api/app/modules/investigator/topology.py`), VLAN/site filters, change history.
@@ -309,7 +317,7 @@ same data store and the same local LLM service.
 - **Goal:** Upload a capture file and investigate what happened in it.
 - **Flow:** upload a .pcap/.pcapng → the backend parses it (tshark / Zeek) into conversations,
   protocols, DNS/HTTP/TLS metadata, retransmissions, resets, latency → the AI summarizes the
-  capture and answers questions about it in a chat scoped to that file.
+  capture; a question about it opens a Chat AI session named after the file (section 2.1).
 - **Must have:** size limit and background processing for big files, protocol breakdown,
   conversation list, flagged anomalies, "follow stream" view, link findings into an Investigation.
 - **Parser:** `dpkt` (pure Python; pcap + pcapng; Ethernet, raw IP, Linux SLL; IPv4 + IPv6). Flags port scans,
@@ -855,6 +863,7 @@ and a one-line entry in the decision log below.
 | 2026-11-25 | Dev-only exception to C1: `MONICOMM_LLM_PROVIDER=gemini` (Google AI Studio) for local development without a GPU. Works only with `MONICOMM_ENV=dev` set explicitly (default is `prod`), key only in the local `.env`, the Docker api can't reach it (internal network); ChatIAF sends it demo data only; default stays `ollama` | PROPOSED (needs team approval) |
 | 2026-11-26 | LDAP / Active Directory and SSO login (on top of `MONICOMM_AUTH_PROVIDER=local`). **LDAP** (`api/app/core/ldap_auth.py`, `ldap3`): service-account search + user bind, read-only; role from `memberOf` (admin group, technician group, else `*_DEFAULT_ROLE`; `none` = groups only; nested groups not followed). **SSO** (`api/app/core/sso.py`, `PyJWT[crypto]`): OpenID Connect code flow with PKCE, state cookie + nonce, ID token signature checked against the provider's JWKS (RSA/EC only), issuer, audience, expiry; role from the groups claim. SAML is not supported. A local account with the same name always wins. External users' sessions keep the role from sign in for 8 h. Settings from `.env` or the Admin page (`/api/v1/admin/auth/{ldap,sso}` with `/test`, saved in `MONICOMM_AUTH_SETTINGS_FILE`, mode 600, secrets write-only, **not encrypted**, like `.env`). Every LDAP/SSO address must be inside the closed network (`api/app/core/airgap.py`, plus `MONICOMM_INTERNAL_DOMAINS`). Reaching them needs the opt-in `docker-compose.directory.yml`, which gives the api a second, non-internal network: a change to the network boundary in section 3 | PROPOSED (needs team approval) |
 | 2026-12-09 | Second local LLM protocol: `MONICOMM_LLM_PROVIDER=openai` talks to any OpenAI-compatible server inside the closed network (vLLM, which sites already run; also llama.cpp server, LM Studio): `/v1/chat/completions`, `/v1/models`, optional `MONICOMM_LLM_API_KEY` as a Bearer header. Same air-gap URL guard as Ollama; it counts as a local model, so it may see live data and use the MCP tools (`llm_client` translates the tool-call shape both ways). The Admin page offers Ollama / OpenAI-compatible in every environment (Gemini stays dev-only); a server key typed there is saved encrypted with `MONICOMM_SECRET_KEY`, write-only like the other secrets. Default stays `ollama` | PROPOSED |
+| 2026-12-10 | Mapper and Analyzer also draw links from the CDP neighbors the SNMP poller already collects from Cisco devices (`snmp_cdp_neighbor`), after LLDP and before Checkmk. Neighbor, identity and hardware rows are looked for in the newest 64 MB of SNMP data (other rows: 4 MB), because on a large network minutes of port rows pushed them out and every link disappeared | PROPOSED |
 | 2026-12-09 | Providers phase 3, step 2: new contract record `monicomm.link.v1` (same poll as the states) from Checkmk parents and from the LLDP / CDP rows of Checkmk's HW/SW inventory (`host_inv_api.py`, GET, every 15 minutes; rows found by node name since the node differs per version and plugin). The Mapper and Analyzer draw them; per pair of devices only the best source counts (Monicomm's LLDP, then Checkmk's inventory, then parents). Mapper links get `origin`. A parent link has no ports, so its state stays unknown | PROPOSED |
 | 2026-12-09 | Providers phase 3, step 1: the provider poller (`collector/provider/`, Python standard library only, own Portainer stack writing into the monicomm-ingest volume) with the Checkmk adapter (REST API, GET only, read-only automation user whose secret never reaches Monicomm). New contract record `monicomm.state.v1` (hosts and non-OK services, one `poll_id` per poll, `poll_count` for completeness) plus `monicomm.provider_health.v1`. Monicomm counts only providers registered and turned on in Admin > Data sources > Providers. The Dashboard shows Checkmk hosts as devices (one device per IP with SNMP), Checkmk's host state and problems, and problems as open alerts. Each source's view is kept, never merged. Next: `link.v1` from Checkmk parents and inventory LLDP, then the SNMP collector stack for port load | PROPOSED |
 | 2026-12-09 | Analyzer: more simulations. Several changes in one report (up to 10, a maintenance window), a whole site down, a degraded link (capacity only), and planning changes that add or remove a link; reports list the single points of failure a change removes. The report API takes `{changes}` besides `{change}`; old reports still load. Free-text parsing still covers only interface / device down | PROPOSED |
@@ -869,6 +878,7 @@ and a one-line entry in the decision log below.
 | 2026-12-06 | Smaller image transfer: the `db` image is `timescale/timescaledb-ha:pg16.6-ts2.17.2` instead of the `-all` tag (2.4 GB instead of 6.6 GB on disk; `-all` also carries PostgreSQL 12-15, only used for in-place major upgrades; same PG16, extensions, user and data path, so existing volumes keep working; a later PG major upgrade needs a dump/restore or a temporary `-all` image). `deploy/portainer/save-images.sh` writes gzipped tars split by how often they change: api + web per release (~0.15 GB), database + queue once (~1 GB), Ollama only when used. Replaces one uncompressed 10.3 GB tar | PROPOSED |
 | 2026-12-03 | The database, queue and local AI images can come from the site's registry too: `MONICOMM_DB_IMAGE`, `MONICOMM_QUEUE_IMAGE`, `MONICOMM_LLM_IMAGE` (defaults are the pinned Docker Hub names, so nothing changes without them). A Portainer host that only reaches Nexus failed to deploy: Compose tried Docker Hub for these three | PROPOSED |
 | 2026-12-03 | Pages fill the width beside the side nav (Admin no longer stops at 720/960px); the side nav's collapse button moves into the brand row; the top bar's alerts bell works: open alerts from the Dashboard summary, unseen badge, toast for new critical alerts, links to `#/dashboard/device/<id>` | PROPOSED |
+| 2026-12-10 | Chat AI sessions about one capture or incident (section 2.1): Catchup's question box and the Investigator's new button open them; incidents show their event ID, which Chat AI understands. `POST /api/v1/chat` takes an optional `subject`. Pop-up alerts get an "Acknowledge all" button; archived dashboards can be deleted from the list by their owner or an admin | PROPOSED |
 | 2026-12-03 | Chat memory per user (section 2.1): saved conversations on the server, one file per signed-in user in the new `chat-data` volume (`MONICOMM_CHAT_DATA_DIR`), only with login on; no admin view of other users' chats. Moves to the database with the rest of the file stores | PROPOSED |
 | 2026-12-02 | Fewer settings to manage: behind Traefik, `docker-compose.traefik.yml` defaults `MONICOMM_HTTP_BIND=127.0.0.1`, `MONICOMM_COOKIE_SECURE=true` and `MONICOMM_AUTH_PROVIDER=local`; `MONICOMM_DATABASE_URL` is built from `POSTGRES_*`. A Traefik/Portainer site sets 6 values (images, version, host name, db password, secret key, internal domains); LDAP/SSO on the Admin page | PROPOSED |
 | 2026-12-02 | Portainer deployment: one generated stack file, `deploy/portainer/monicomm-stack.yml` (main + Traefik + directory + a Portainer override), kept in sync by `make-stack.sh --check` in CI (section 5) | PROPOSED |

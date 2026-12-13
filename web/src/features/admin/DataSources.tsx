@@ -362,7 +362,7 @@ export function Devices({ version }: { version: number }) {
   // a new key remounts the add form's vendor / role fields after adding
   const [formKey, setFormKey] = useState(0);
   const label = useLabel();
-  const { busy, notice, run } = useAction<"save" | "remove">();
+  const { busy, notice, setNotice, run } = useAction<"save" | "remove">();
   const reloadCollectors = collectors.reload;
   useEffect(() => {
     if (version) reloadCollectors();
@@ -397,7 +397,8 @@ export function Devices({ version }: { version: number }) {
     });
   }
 
-  const edit = (d: Device) =>
+  const edit = (d: Device) => {
+    setNotice(null); // the last add's "Saved." isn't about this device
     setEditing({
       id: d.id,
       form: {
@@ -410,6 +411,7 @@ export function Devices({ version }: { version: number }) {
         enabled: d.enabled,
       },
     });
+  };
   const setDraft = (next: DeviceForm) => editing && setEditing({ ...editing, form: next });
 
   /** The device fields, for the add form and a row's edit form. */

@@ -9,6 +9,9 @@ def test_ifkey_and_short_name():
     assert ifkey("GigabitEthernet1/0/24") == ifkey("Gi1/0/24") == "gi1/0/24"
     assert ifkey(None) is None and ifkey("eth0") == "et0"
     assert short_name("R1.example.net") == short_name("r1") == "r1"
+    # an IP used as a name stays whole, else 192.168.199.182 and 192.168.108.5 are one device
+    assert short_name("192.168.199.182") == "192.168.199.182"
+    assert short_name("192.168.199.182") != short_name("192.168.108.5")
 
 
 @pytest.mark.parametrize(

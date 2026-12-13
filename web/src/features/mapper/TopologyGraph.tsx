@@ -2,8 +2,11 @@ import cytoscape from "cytoscape";
 import type { Core, ElementDefinition } from "cytoscape";
 import { useEffect, useRef } from "react";
 import type { DeviceType, LinkStatus, MapLink, MapNode } from "./api";
+import { hierarchy, type Point } from "./layout";
 import { DEVICE_TONE, LINK_LINE, LINK_TONE, MEDIUM_TOKEN, shortPort } from "./model";
 
+/** Hierarchy: the core on top, devices under it. Mesh: devices pulled together by their links. */
+export type Arrangement = "hierarchy" | "mesh";
 export type Selection = { kind: "node" | "link"; id: string } | null;
 
 const SHAPES: Record<DeviceType, string> = {
@@ -49,7 +52,7 @@ function stylesheet(el: Element): Record<string, unknown>[] {
   const mono = token(el, "--font-mono") || "monospace";
   const label = {
     "font-family": mono,
-    "font-size": 10,
+    "font-size": 14,
     color: rgb(el, "--text"),
     "text-background-color": rgb(el, "--surface"),
     "text-background-opacity": 0.85,
@@ -61,13 +64,15 @@ function stylesheet(el: Element): Record<string, unknown>[] {
       style: {
         ...label,
         shape: "data(shape)",
-        width: 34,
-        height: 34,
+        width: 42,
+        height: 42,
         "background-color": "data(fill)",
         "border-color": "data(stroke)",
         "border-width": 2,
         label: "data(label)",
         "text-wrap": "wrap",
+        "text-max-width": 130,
+        "text-overflow-wrap": "anywhere",
         "text-valign": "bottom",
         "text-margin-y": 6,
       },
@@ -88,8 +93,10 @@ function stylesheet(el: Element): Record<string, unknown>[] {
         "target-text-offset": 30,
         label: "data(mark)",
         color: rgb(el, "--text-muted"),
+        "min-zoomed-font-size": 9, // on a zoomed-out map the ports would only be noise
       },
     },
+    { selector: ".faded", style: { opacity: 0.15 } },
     { selector: "edge.down", style: { opacity: 0.75 } },
     { selector: "edge.unknown", style: { "line-dash-pattern": [2, 6] } },
     {
@@ -149,7 +156,9 @@ function elements(
 export function TopologyGraph(props: {
   nodes: MapNode[];
   links: MapLink[];
-  roots: string[];
+  /** Every link, also those the filters hide: a filter must not move the devices. */
+  allLinks: MapLink[];
+  arrangement: Arrangement;
   selected: Selection;
   onSelect: (selection: Selection) => void;
   theme: string;
@@ -157,9 +166,11 @@ export function TopologyGraph(props: {
   deviceLabel: (n: MapNode) => string;
   linkLabel: (s: LinkStatus) => string;
 }) {
-  const { nodes, links, roots, selected, onSelect, theme, label, deviceLabel, linkLabel } = props;
+  const { nodes, links, allLinks, arrangement, selected, onSelect } = props;
+  const { theme, label, deviceLabel, linkLabel } = props;
   const host = useRef<HTMLDivElement>(null);
   const cy = useRef<Core | null>(null);
+  const drawn = useRef(""); // the devices, links and arrangement the positions are for
   const select = useRef(onSelect);
   useEffect(() => {
     select.current = onSelect;
@@ -169,7 +180,7 @@ export function TopologyGraph(props: {
     const graph = cytoscape({
       container: host.current,
       style: stylesheet(host.current!),
-      minZoom: 0.3,
+      minZoom: 0.1,
       maxZoom: 2.5,
       wheelSensitivity: 0.3,
       boxSelectionEnabled: false,
@@ -200,27 +211,76 @@ export function TopologyGraph(props: {
       const graph = cy.current;
       if (!graph || !host.current) return;
       graph.style(stylesheet(host.current));
+      const kept = new Map<string, Point>();
+      graph.nodes().forEach((n) => kept.set(n.id(), { ...n.position() }));
       graph.elements().remove();
-      graph.add(elements(host.current, nodes, links, { device: deviceLabel, link: linkLabel }));
+      graph.add(elements(host.current, nodes, allLinks, { device: deviceLabel, link: linkLabel }));
+      // New data on the same map keeps the user's zoom, and any device they moved.
+      const shape = [arrangement, ...nodes.map((n) => n.id).sort()];
+      shape.push(...allLinks.map((l) => `${l.a.device_id}>${l.b.device_id}`).sort());
+      const same = drawn.current === shape.join("\n");
+      drawn.current = shape.join("\n");
+      const at = same ? kept : hierarchy(nodes, allLinks);
+      const positions = (n: { id(): string }) => at.get(n.id()) ?? { x: 0, y: 0 };
+      graph.layout({ name: "preset", positions, fit: false }).run();
+      if (!same && arrangement === "mesh") mesh(graph);
+      const visible = new Set(links.map((l) => l.id));
       graph
-        .layout({ name: "breadthfirst", roots, directed: false, spacingFactor: 1.15, padding: 24 })
-        .run();
-      graph.fit(undefined, 24);
-      if (selectedRef.current) graph.getElementById(selectedRef.current.id).select();
+        .edges()
+        .filter((e) => !visible.has(e.id()))
+        .remove();
+      if (!same) graph.fit(undefined, 24);
+      highlight(graph, selectedRef.current);
     });
     return () => cancelAnimationFrame(frame);
-  }, [nodes, links, roots, theme, deviceLabel, linkLabel]);
+  }, [nodes, links, allLinks, arrangement, theme, deviceLabel, linkLabel]);
 
   const selectedRef = useRef(selected);
   useEffect(() => {
     selectedRef.current = selected;
-    const graph = cy.current;
-    if (!graph) return;
-    graph.elements().unselect();
-    if (selected) graph.getElementById(selected.id).select();
+    if (cy.current) highlight(cy.current, selected);
   }, [selected]);
 
   return <div ref={host} className="mapper__graph" role="img" aria-label={label} />;
+}
+
+// Starts from the hierarchy and isn't random, so the same network always looks the same.
+const MESH = {
+  name: "cose",
+  animate: false,
+  randomize: false,
+  fit: false,
+  nodeRepulsion: () => 400_000,
+  idealEdgeLength: () => 140,
+  nodeOverlap: 20,
+  gravity: 0.25,
+  numIter: 1500,
+};
+
+/** Pulls the linked devices together; those with no links keep their rows, moved below the rest. */
+function mesh(graph: Core) {
+  const linked = graph.nodes().filter((n) => n.degree() > 0);
+  const alone = graph.nodes().filter((n) => n.degree() === 0);
+  if (linked.length === 0) return;
+  linked.union(linked.connectedEdges()).layout(MESH).run();
+  if (alone.length === 0) return;
+  const [top, rest] = [linked.boundingBox(), alone.boundingBox()];
+  alone.shift({ x: (top.x1 + top.x2 - rest.x1 - rest.x2) / 2, y: top.y2 + 90 - rest.y1 });
+}
+
+/** Selects a device or link, and fades everything that isn't next to it (like Catchup's graph). */
+function highlight(graph: Core, selected: Selection) {
+  const all = graph.elements();
+  all.unselect();
+  all.removeClass("faded");
+  if (!selected) return;
+  const one = graph.getElementById(selected.id);
+  if (one.length === 0) return;
+  one.select();
+  all.addClass("faded");
+  const near = selected.kind === "node" ? one.closedNeighborhood() : one.connectedNodes();
+  near.removeClass("faded");
+  one.removeClass("faded");
 }
 
 function idOf(target: { id(): string } | Core): string {

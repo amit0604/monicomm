@@ -69,7 +69,7 @@ const TEMPLATE = `
 </div>
 <div class="cc-toast" data-ref="toast" role="status" hidden></div>`;
 
-export function mountCatchup(root, { apiBase = "/api/v1/pcap" } = {}) {
+export function mountCatchup(root, { apiBase = "/api/v1/pcap", onAsk } = {}) {
   // After destroy() a late API reply must not touch the removed DOM: replies then never settle,
   // so no continuation (render, toast, polling) runs.
   let alive = true;
@@ -121,7 +121,10 @@ export function mountCatchup(root, { apiBase = "/api/v1/pcap" } = {}) {
     },
     onHost: (ip) => selectHost(ip),
   };
-  const ai = { summary: () => api.summary(state.id), ask: (q) => api.ask(state.id, q) };
+  const ai = {
+    summary: () => api.summary(state.id),
+    ask: (question) => onAsk({ id: state.id, filename: state.capture.filename, question }),
+  };
 
   // ---------- captures: list, upload, processing ----------
 

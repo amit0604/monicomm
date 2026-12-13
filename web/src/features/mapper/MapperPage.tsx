@@ -10,14 +10,14 @@ import {
   LINK_TONE,
   MEDIUM_TOKEN,
   countBy,
+  mapName,
   neighbors,
-  roots,
   shortPort,
   visibleLinks,
 } from "./model";
 import type { Filters } from "./model";
 import { useMapText } from "./text";
-import { TopologyGraph, type Selection } from "./TopologyGraph";
+import { TopologyGraph, type Arrangement, type Selection } from "./TopologyGraph";
 import "./mapper.css";
 
 /** Mapper: the network as devices (nodes) and links (edges, with the port at each end). */
@@ -51,14 +51,16 @@ function MapperView({ topology, theme }: { topology: Topology; theme: string }) 
   const { t, raw } = useMapText();
   const [filters, setFilters] = useState<Filters>({ mediums: new Set(MEDIUMS), status: "" });
   const [selected, setSelected] = useState<Selection>(null);
+  const [arrangement, setArrangement] = useState<Arrangement>("mesh");
   const links = useMemo(() => visibleLinks(topology, filters), [topology, filters]);
-  const rootIds = useMemo(() => roots(topology), [topology]);
   const byId = useMemo(() => new Map(topology.nodes.map((n) => [n.id, n])), [topology]);
   const issues = countBy(topology.links.map((l) => l.status));
 
   const deviceLabel = useCallback(
-    (n: MapNode) =>
-      n.status === "online" ? n.name : `${n.name}\n${raw(`dash.s_${n.status}` as MessageKey)}`,
+    (n: MapNode) => {
+      const name = mapName(n.name);
+      return n.status === "online" ? name : `${name}\n${raw(`dash.s_${n.status}` as MessageKey)}`;
+    },
     [raw],
   );
   const linkLabel = useCallback((s: LinkStatus) => t(`l_${s}`), [t]);
@@ -115,6 +117,20 @@ function MapperView({ topology, theme }: { topology: Topology; theme: string }) 
             </button>
           ))}
         </fieldset>
+        <fieldset className="mapper__mediums">
+          <legend>{t("arrange")}</legend>
+          {(["mesh", "hierarchy"] as const).map((a) => (
+            <button
+              key={a}
+              type="button"
+              className="mapper__chip"
+              aria-pressed={arrangement === a}
+              onClick={() => setArrangement(a)}
+            >
+              {t(`a_${a}`)}
+            </button>
+          ))}
+        </fieldset>
         <label className="mapper__select">
           {t("status")}
           <select
@@ -138,7 +154,8 @@ function MapperView({ topology, theme }: { topology: Topology; theme: string }) 
           <TopologyGraph
             nodes={topology.nodes}
             links={links}
-            roots={rootIds}
+            allLinks={topology.links}
+            arrangement={arrangement}
             selected={selected}
             onSelect={setSelected}
             theme={theme}
@@ -332,7 +349,7 @@ function Details(props: {
         ) : (
           <ul className="mapper__neighbors">
             {mine.map((n) => (
-              <li key={n.link.id}>
+              <li key={n.link.id} className="mapper__neighbor">
                 <button
                   type="button"
                   className="mapper__row-btn"
@@ -344,8 +361,11 @@ function Details(props: {
                   <span aria-hidden="true">→</span>
                   <End node={n.other} port={n.otherPort} />
                 </button>
-                <Swatch medium={n.link.medium} />
-                <LinkStatusPill link={n.link} />
+                <span className="mapper__medium">
+                  <Swatch medium={n.link.medium} />
+                  {t(`m_${n.link.medium}`)}
+                  <LinkStatusPill link={n.link} />
+                </span>
               </li>
             ))}
           </ul>

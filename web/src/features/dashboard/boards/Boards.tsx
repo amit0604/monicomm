@@ -8,6 +8,7 @@ import {
   Plus,
   Search,
   Star,
+  Trash2,
   Tv,
   Upload,
 } from "lucide-react";
@@ -256,6 +257,19 @@ export default function Boards({ onDevice }: { onDevice: (id: string) => void })
     }
   };
 
+  const remove = async (b: BoardSummary) => {
+    const shared = b.shared || b.sharing === "everyone";
+    const ask = t(shared ? "b_confirm_delete_shared" : "b_confirm_delete");
+    if (!window.confirm(ask.replace("{title}", b.title))) return;
+    try {
+      await boardsApi.remove(b.id);
+      setList((l) => l && { ...l, items: l.items.filter((i) => i.id !== b.id) });
+      toast.success(t("b_deleted"));
+    } catch {
+      toast.error(t("b_delete_failed"));
+    }
+  };
+
   const star = async (b: BoardSummary) => {
     try {
       await boardsApi.star(b.id, !b.starred);
@@ -446,6 +460,17 @@ export default function Boards({ onDevice }: { onDevice: (id: string) => void })
                             <Archive size={14} aria-hidden="true" />
                           )}
                         </Button>
+                        {b.archived && b.can_share && (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            aria-label={`${t("b_delete")}: ${b.title}`}
+                            title={t("b_delete")}
+                            onClick={() => void remove(b)}
+                          >
+                            <Trash2 size={14} aria-hidden="true" />
+                          </Button>
+                        )}
                         {list.can_create && (
                           <Button
                             size="sm"

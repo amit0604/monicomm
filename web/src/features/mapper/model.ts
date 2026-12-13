@@ -92,7 +92,7 @@ export function countBy<T extends string>(items: T[]): Partial<Record<T, number>
   return out;
 }
 
-/** Routers are the roots of the drawing, so the map reads top-down: WAN, edge, core, access. */
-export function roots(topology: Topology): string[] {
-  return topology.nodes.filter((n) => n.type === "router").map((n) => n.id);
+/** "sw-1.site.example" → "sw-1", to keep the map readable. An IP address stays whole. */
+export function mapName(name: string): string {
+  return /^[\d.]+$|:/.test(name) ? name : name.split(".")[0];
 }

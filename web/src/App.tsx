@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
 import { Construction } from "lucide-react";
-import { Toaster } from "sonner";
+import { AlertToaster } from "./components/layout/AlertToaster";
 import { AppShell } from "./components/layout/AppShell";
 import { MODULE_LIST } from "./components/layout/modules";
 import { Button, EmptyState } from "./components/ui";
@@ -8,6 +8,7 @@ import { AnalyzerPage } from "./features/analyzer/AnalyzerPage";
 import { AdminTabs } from "./features/admin/AdminTabs";
 import { AuthGate } from "./features/auth/AuthGate";
 import { ChatPage } from "./features/chat/ChatPage";
+import type { ChatStart } from "./features/chat/subject";
 import { DashboardPage } from "./features/dashboard/DashboardPage";
 import { InvestigatorPage } from "./features/investigator/InvestigatorPage";
 import { MapperPage } from "./features/mapper/MapperPage";
@@ -22,6 +23,7 @@ function Shell() {
   const { theme, toggle } = useTheme();
   const { t, dir } = useI18n();
   const [incidentId, setIncidentId] = useState<string | null>(null);
+  const [chatStart, setChatStart] = useState<ChatStart | null>(null);
   const module = MODULE_LIST.find((m) => m.id === route) ?? MODULE_LIST[1];
   const title = t(route === "admin" ? "nav.admin" : module.label);
 
@@ -32,6 +34,14 @@ function Shell() {
     },
     [navigate],
   );
+  const openChat = useCallback(
+    (start: ChatStart) => {
+      setChatStart(start);
+      navigate("chat");
+    },
+    [navigate],
+  );
+  const chatStarted = useCallback(() => setChatStart(null), []);
   useCriticalIncidentToasts(openIncident);
 
   function page() {
@@ -41,15 +51,17 @@ function Shell() {
       case "dashboard":
         return <DashboardPage />;
       case "chat":
-        return <ChatPage />;
+        return <ChatPage start={chatStart} onStarted={chatStarted} />;
       case "analyzer":
         return <AnalyzerPage />;
       case "investigator":
-        return <InvestigatorPage selectedId={incidentId} onSelect={setIncidentId} />;
+        return (
+          <InvestigatorPage selectedId={incidentId} onSelect={setIncidentId} onChat={openChat} />
+        );
       case "mapper":
         return <MapperPage theme={theme} />;
       case "pcap":
-        return <CatchupTab theme={theme} />;
+        return <CatchupTab theme={theme} onChat={openChat} />;
       default:
         return (
           <EmptyState
@@ -76,7 +88,7 @@ function Shell() {
       >
         {page()}
       </AppShell>
-      <Toaster theme={theme} dir={dir} position="bottom-right" richColors closeButton />
+      <AlertToaster theme={theme} dir={dir} />
     </>
   );
 }
