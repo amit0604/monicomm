@@ -28,7 +28,7 @@ Before pushing, run the repo-wide `scripts/check.sh` (or `scripts/check.ps1`) fr
 | `src/components/ui/`      | Shared components (Button, StatusPill, Tag, Panel, EmptyState, Skeleton, ErrorState, AiTag). Fix or extend here, never restyle locally. |
 | `src/components/layout/`  | App shell: side nav (six modules, fixed order), top bar (time range, language toggle, theme toggle).                                    |
 | `src/i18n/`               | UI strings for the whole app: `en.ts` (default and fallback) and `he.ts`. Register languages in `index.tsx`.                            |
-| `src/features/chat/`      | ChatIA. `backend.ts` picks the mock or the real API (`VITE_CHAT_BACKEND=api`).                                                         |
+| `src/features/chat/`      | ChatIA. `backend.ts` picks the mock or the real API (`VITE_CHAT_BACKEND=api`).                                                          |
 | `src/features/chat/mock/` | Mock network, read-only tools, impact analyzer, configurator. The assistant must never import the configurator (a test checks this).    |
 
 ## ChatIA in prototype mode: how replies are chosen
