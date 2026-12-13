@@ -333,7 +333,7 @@ services:
               name = "ifOutErrors"
               oid = ".1.3.6.1.2.1.2.2.1.20"
 
-        # --- every 5 min: identity, LLDP neighbors, ARP (Mapper) ---
+        # --- every 5 min: identity, LLDP neighbors, ARP (Mapper: an endpoint's MAC) ---
         [[inputs.snmp]]
           name = "snmp_identity"
           interval = "300s"
@@ -401,6 +401,54 @@ services:
             [[inputs.snmp.table.field]]
               name = "ipNetToMediaType"
               oid = ".1.3.6.1.2.1.4.22.1.4"
+
+        # --- every 15 min: MAC address tables (Mapper: which switch port an endpoint is on) ---
+        # Read-only, like everything here. Big tables on core switches, hence the slower interval.
+        # Cisco IOS answers BRIDGE-MIB for one VLAN per community (community@vlan); this reads the default
+        # context only. Q-BRIDGE (Juniper, NX-OS, most IOS-XE) has every VLAN in one table.
+        [[inputs.snmp]]
+          name = "snmp_fdb"
+          interval = "900s"
+          agents = @AGENTS@
+          @SNMP_V3@
+
+          [[inputs.snmp.field]]
+            name = "sysName"
+            oid = ".1.3.6.1.2.1.1.5.0"
+            is_tag = true
+
+          # BRIDGE-MIB dot1dBasePortTable: bridge port number -> ifIndex. Index = bridge port.
+          [[inputs.snmp.table]]
+            name = "snmp_bridge_port"
+            inherit_tags = ["sysName"]
+            index_as_tag = true
+            [[inputs.snmp.table.field]]
+              name = "dot1dBasePortIfIndex"
+              oid = ".1.3.6.1.2.1.17.1.4.1.2"
+
+          # Q-BRIDGE-MIB dot1qTpFdbTable. Index = fdbId.mac (6 decimal octets). Status 3 = learned.
+          [[inputs.snmp.table]]
+            name = "snmp_qfdb"
+            inherit_tags = ["sysName"]
+            index_as_tag = true
+            [[inputs.snmp.table.field]]
+              name = "dot1qTpFdbPort"
+              oid = ".1.3.6.1.2.1.17.7.1.2.2.1.2"
+            [[inputs.snmp.table.field]]
+              name = "dot1qTpFdbStatus"
+              oid = ".1.3.6.1.2.1.17.7.1.2.2.1.3"
+
+          # BRIDGE-MIB dot1dTpFdbTable, for switches without Q-BRIDGE. Index = mac (6 decimal octets).
+          [[inputs.snmp.table]]
+            name = "snmp_fdb"
+            inherit_tags = ["sysName"]
+            index_as_tag = true
+            [[inputs.snmp.table.field]]
+              name = "dot1dTpFdbPort"
+              oid = ".1.3.6.1.2.1.17.4.3.1.2"
+            [[inputs.snmp.table.field]]
+              name = "dot1dTpFdbStatus"
+              oid = ".1.3.6.1.2.1.17.4.3.1.3"
 
         # --- every hour: hardware inventory (ENTITY-MIB entPhysicalTable) ---
         [[inputs.snmp]]
