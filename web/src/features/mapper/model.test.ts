@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { countBy, mapName, neighbors, shortPort, visibleLinks } from "./model";
+import { countBy, mapName, neighbors, parallelLinks, shortPort, visibleLinks } from "./model";
 import { TOPOLOGY } from "./testData";
 
 describe("mapper model", () => {
@@ -41,5 +41,21 @@ describe("mapper model", () => {
 
   it("counts statuses", () => {
     expect(countBy(TOPOLOGY.links.map((l) => l.status))).toEqual({ up: 1, down: 1, degraded: 1 });
+  });
+
+  it("lists every cable between the same two devices, ports seen from the chosen one", () => {
+    const [l1] = TOPOLOGY.links;
+    const second = {
+      ...l1,
+      id: "l1b",
+      a: { device_id: "rtr", port: "ge-0/0/1" },
+      b: { device_id: "sw", port: "GigabitEthernet1/0/9" },
+    };
+    const topology = { ...TOPOLOGY, links: [...TOPOLOGY.links, second] };
+    expect(parallelLinks(topology, l1).map((p) => [p.link.id, p.port, p.otherPort])).toEqual([
+      ["l1", "GigabitEthernet1/0/1", "ge-0/0/0"],
+      ["l1b", "GigabitEthernet1/0/9", "ge-0/0/1"],
+    ]);
+    expect(parallelLinks(TOPOLOGY, l1)).toHaveLength(1);
   });
 });

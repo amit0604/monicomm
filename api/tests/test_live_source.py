@@ -558,3 +558,44 @@ def test_device_type_prefers_the_admin_role_then_guesses_vm_and_server():
     # what an admin set in Admin > Devices wins; a role that isn't a type ("other") doesn't
     assert dashboard_live.device_type(vm, "firewall") == "firewall"
     assert dashboard_live.device_type(vm, "other") == "vm"
+
+
+def test_parallel_cables_are_each_a_link_and_a_lesser_source_adds_only_new_ones():
+    a, b = "10.0.0.1", "10.0.0.2"
+    lines = []
+    for ip, name in ((a, "sw-a"), (b, "sw-b")):
+        lines.append(rec(ip, name, "snmp_system", {"sysUpTime": 1}))
+        for n in (1, 2, 3, 4):
+            lines.append(iface(ip, name, str(n), f"Gi1/0/{n}", 0, 0, NOW))
+
+    def lldp(local, remote):
+        fields = {"lldpRemSysName": "sw-b", "lldpRemPortId": f"Gi1/0/{remote}"}
+        return rec(a, "sw-a", "snmp_lldp_neighbor", fields, index=f"0.{local}.1")
+
+    lines += [
+        lldp(1, 1),  # a LAG of two cables, both seen by LLDP
+        lldp(2, 2),
+        # CDP sees the first cable again, in long names: the same cable, LLDP's stands
+        cdp(a, "sw-a", "1.1", "sw-b", "GigabitEthernet1/0/1"),
+        # and a third cable LLDP doesn't see (LLDP off on that port): its own link
+        cdp(a, "sw-a", "3.1", "sw-b", "GigabitEthernet1/0/3"),
+    ]
+    links = links_from(live_snmp.build(lines, now=NOW))
+    assert [(x.a.port, x.b.port) for x in links] == [
+        ("Gi1/0/1", "Gi1/0/1"),
+        ("Gi1/0/2", "Gi1/0/2"),
+        ("Gi1/0/3", "Gi1/0/3"),
+    ]
+
+
+def test_a_lesser_link_without_port_names_never_adds_a_cable():
+    a, b = "10.0.0.1", "10.0.0.2"
+    lldp = {"lldpRemSysName": "sw-b", "lldpRemPortId": "Gi1/0/2"}
+    lines = [
+        rec(a, "sw-a", "snmp_lldp_neighbor", lldp, index="0.1.1"),  # local port: only a number
+        rec(b, "sw-b", "snmp_system", {"sysUpTime": 1}),
+        iface(a, "sw-a", "10105", "Gi1/0/5", 0, 0, NOW),
+        cdp(a, "sw-a", "10105.1", "sw-b", "GigabitEthernet1/0/9"),
+    ]
+    links = links_from(live_snmp.build(lines, now=NOW))
+    assert [(x.a.port, x.b.port) for x in links] == [("1", "Gi1/0/2")]

@@ -80,7 +80,8 @@ function stylesheet(el: Element): Record<string, unknown>[] {
         ...label,
         "font-size": 9,
         width: 3,
-        "curve-style": "bezier",
+        "curve-style": "bezier", // parallel cables fan out, each its own line
+        "control-point-step-size": 48, // far enough apart for each cable's port labels
         "line-color": "data(color)",
         "line-style": "data(line)",
         "source-label": "data(aPort)",

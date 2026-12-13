@@ -307,3 +307,9 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* The cable shown now, in the list of parallel cables */
+.mapper__row-btn[aria-current="true"] {
+  font-weight: var(--weight-semibold);
+  color: var(--primary);
+}

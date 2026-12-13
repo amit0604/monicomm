@@ -25,6 +25,7 @@ import {
   countBy,
   mapName,
   neighbors,
+  parallelLinks,
   shortPort,
   visibleLinks,
 } from "./model";
@@ -440,6 +441,7 @@ function Details(props: {
   }
 
   if (link) {
+    const twins = parallelLinks(props.topology, link);
     const ends = [
       { node: byId.get(link.a.device_id), port: link.a.port },
       { node: byId.get(link.b.device_id), port: link.b.port },
@@ -475,6 +477,28 @@ function Details(props: {
           <dt>{t("speed")}</dt>
           <dd className="num">{speed(link.speed_mbps, t)}</dd>
         </dl>
+        {twins.length > 1 && (
+          <>
+            <h3 className="mapper__subtitle">{t("parallel", { n: twins.length })}</h3>
+            <ul className="mapper__neighbors">
+              {twins.map((p) => (
+                <li key={p.link.id} className="mapper__neighbor">
+                  <button
+                    type="button"
+                    className="mapper__row-btn"
+                    aria-current={p.link.id === link.id ? "true" : undefined}
+                    onClick={() => props.onSelect({ kind: "link", id: p.link.id })}
+                  >
+                    <span className="mono" dir="ltr">
+                      {shortPort(p.port)} ↔ {shortPort(p.otherPort)}
+                    </span>
+                  </button>
+                  <LinkStatusPill link={p.link} />
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
       </Panel>
     );
   }

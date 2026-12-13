@@ -86,6 +86,25 @@ export function neighbors(topology: Topology, nodeId: string): Neighbor[] {
   });
 }
 
+/**
+ * Every cable between the same two devices as `link` (it included), with the ports as seen from
+ * `link`'s a end. Parallel cables and LAG members are separate links.
+ */
+export function parallelLinks(
+  topology: Topology,
+  link: MapLink,
+): { link: MapLink; port: string; otherPort: string }[] {
+  const { device_id: a } = link.a;
+  const { device_id: b } = link.b;
+  return topology.links.flatMap((l) => {
+    if (l.a.device_id === a && l.b.device_id === b)
+      return [{ link: l, port: l.a.port, otherPort: l.b.port }];
+    if (l.a.device_id === b && l.b.device_id === a)
+      return [{ link: l, port: l.b.port, otherPort: l.a.port }];
+    return [];
+  });
+}
+
 export function countBy<T extends string>(items: T[]): Partial<Record<T, number>> {
   const out: Partial<Record<T, number>> = {};
   for (const item of items) out[item] = (out[item] ?? 0) + 1;
