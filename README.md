@@ -302,6 +302,7 @@ into the `monicomm` stack's `monicomm-ingest` volume.
    `COLLECTOR_ID`. If the `monicomm` stack's web port isn't 8080 on 127.0.0.1, set
    `MONICOMM_TARGETS_URL=http://<address>:<port>/api/v1/collectors/targets`. Optional: `PING_DEVICES` (true),
    `INGEST_KEEP_DAYS` (14). Portainer shows stack variables to its admins: use the read-only SNMP user only.
+   Devices with only SNMPv2c: `SNMP_VERSION=2c` and a read-only `SNMP_COMMUNITY` instead of the v3 variables.
 4. As for syslog, the `monicomm` stack needs `MONICOMM_INVESTIGATOR_INGEST_DIR=/ingest`.
 
 The devices must allow SNMP (UDP 161) and ping from the Docker host. Check: `docker logs monicomm-snmp-poller-1`
@@ -309,6 +310,15 @@ shows `poller: device list from Monicomm (N device(s))`, and Admin > Data source
 The poller checks the list every 5 minutes and restarts itself when it changed. Traps still need the SNMP server
 VM (`collector/snmp-server`). Change the poller in `collector/snmp-server/telegraf/` or `vector/`, then run
 `bash deploy/portainer/make-snmp-stack.sh` (CI checks it).
+
+**Everything in one stack (optional).** [deploy/portainer/monicomm-all-stack.yml](deploy/portainer/monicomm-all-stack.yml)
+is the `monicomm` stack plus both collectors and the Checkmk provider poller (services `syslog`, `syslog-retention`,
+`snmp-poller`, `snmp-shipper`, `snmp-retention`, `provider`), sharing the api's `ingest-data` volume. Use it instead of the three files, with the same variables
+(collector IDs: `SYSLOG_COLLECTOR_ID`, `SNMP_COLLECTOR_ID`, `PROVIDER_COLLECTOR_ID`; the provider image is built from
+`collector/provider`). Until `PROVIDER_ID` and the `CHECKMK_*` variables are set, the `provider` container stops with a
+message saying what is missing. Trade-off: Portainer gives the api every stack variable
+(`stack.env`), so the SNMP credentials and the Checkmk secret are also in the api container's environment. Made by
+`bash deploy/portainer/make-all-stack.sh` (CI checks it).
 
 **Network address ranges.** Monicomm's three networks have fixed ranges: `monicomm-internal` 172.16.10.0/24,
 `monicomm-edge` 172.16.11.0/24 and `monicomm-directory` 172.16.12.0/24. Without them, a host whose Docker has used up
