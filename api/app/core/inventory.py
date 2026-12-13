@@ -30,7 +30,7 @@ SLUG = r"^[a-z0-9][a-z0-9-]{0,62}$"
 # collector splits its device list plainly and matches these against its templates, so a value is
 # a short slug: no spaces, commas, quotes or "|".
 VENDORS = ("cisco", "juniper", "other")
-ROLES = ("switch", "router", "firewall", "server", "access_point", "other")
+ROLES = ("switch", "router", "firewall", "server", "vm", "access_point", "other")
 LABEL = r"^[a-z0-9][a-z0-9_-]{0,31}$"
 
 

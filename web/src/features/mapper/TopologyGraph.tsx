@@ -1,22 +1,15 @@
 import cytoscape from "cytoscape";
 import type { Core, ElementDefinition } from "cytoscape";
 import { useEffect, useRef } from "react";
-import type { DeviceType, LinkStatus, MapLink, MapNode } from "./api";
+import type { LinkStatus, MapLink, MapNode } from "./api";
+import { deviceIcon } from "./icons";
 import { hierarchy, type Point } from "./layout";
+import { loadPositions, savePositions } from "./positions";
 import { DEVICE_TONE, LINK_LINE, LINK_TONE, MEDIUM_TOKEN, shortPort } from "./model";
 
 /** Hierarchy: the core on top, devices under it. Mesh: devices pulled together by their links. */
 export type Arrangement = "hierarchy" | "mesh";
 export type Selection = { kind: "node" | "link"; id: string } | null;
-
-const SHAPES: Record<DeviceType, string> = {
-  router: "ellipse",
-  switch: "round-rectangle",
-  firewall: "octagon",
-  server: "rectangle",
-  access_point: "triangle",
-  unknown: "ellipse",
-};
 
 /** Text that rides on a link that isn't up: a symbol and a word, so status never hangs on color. */
 const MARKS: Record<LinkStatus, string> = { up: "", degraded: "▲", down: "✕", unknown: "?" };
@@ -63,10 +56,13 @@ function stylesheet(el: Element): Record<string, unknown>[] {
       selector: "node",
       style: {
         ...label,
-        shape: "data(shape)",
-        width: 42,
-        height: 42,
+        shape: "round-rectangle",
+        width: 44,
+        height: 44,
         "background-color": "data(fill)",
+        "background-image": "data(icon)",
+        "background-width": "62%",
+        "background-height": "62%",
         "border-color": "data(stroke)",
         "border-width": 2,
         label: "data(label)",
@@ -126,9 +122,9 @@ function elements(
       classes: n.type === "unknown" ? "unknown-type" : undefined,
       data: {
         id: n.id,
-        shape: SHAPES[n.type],
         label: text.device(n),
         ...tone(DEVICE_TONE[n.status]),
+        icon: deviceIcon(n.type, tone(DEVICE_TONE[n.status]).stroke),
       },
     })),
     ...links.map((l) => ({
@@ -159,6 +155,8 @@ export function TopologyGraph(props: {
   /** Every link, also those the filters hide: a filter must not move the devices. */
   allLinks: MapLink[];
   arrangement: Arrangement;
+  /** Changes when the user resets the map: lay it out again, forgetting moved devices. */
+  resetKey?: number;
   selected: Selection;
   onSelect: (selection: Selection) => void;
   theme: string;
@@ -166,15 +164,19 @@ export function TopologyGraph(props: {
   deviceLabel: (n: MapNode) => string;
   linkLabel: (s: LinkStatus) => string;
 }) {
-  const { nodes, links, allLinks, arrangement, selected, onSelect } = props;
+  const { nodes, links, allLinks, arrangement, resetKey = 0, selected, onSelect } = props;
   const { theme, label, deviceLabel, linkLabel } = props;
   const host = useRef<HTMLDivElement>(null);
   const cy = useRef<Core | null>(null);
   const drawn = useRef(""); // the devices, links and arrangement the positions are for
   const select = useRef(onSelect);
+  const arranged = useRef(arrangement); // for the drag handler, set once
   useEffect(() => {
     select.current = onSelect;
   }, [onSelect]);
+  useEffect(() => {
+    arranged.current = arrangement;
+  }, [arrangement]);
 
   useEffect(() => {
     const graph = cytoscape({
@@ -189,6 +191,12 @@ export function TopologyGraph(props: {
     graph.on("tap", "edge", (e) => select.current({ kind: "link", id: idOf(e.target) }));
     graph.on("tap", (e) => {
       if (e.target === graph) select.current(null);
+    });
+    // Remember where the user put the devices, so the map looks the same next time.
+    graph.on("dragfree", "node", () => {
+      const at = new Map<string, Point>();
+      graph.nodes().forEach((n) => at.set(n.id(), { ...n.position() }));
+      savePositions(arranged.current, at);
     });
     cy.current = graph;
     // The panel changes width with the window and the side nav, so keep the whole map in view.
@@ -216,7 +224,7 @@ export function TopologyGraph(props: {
       graph.elements().remove();
       graph.add(elements(host.current, nodes, allLinks, { device: deviceLabel, link: linkLabel }));
       // New data on the same map keeps the user's zoom, and any device they moved.
-      const shape = [arrangement, ...nodes.map((n) => n.id).sort()];
+      const shape = [arrangement, String(resetKey), ...nodes.map((n) => n.id).sort()];
       shape.push(...allLinks.map((l) => `${l.a.device_id}>${l.b.device_id}`).sort());
       const same = drawn.current === shape.join("\n");
       drawn.current = shape.join("\n");
@@ -224,6 +232,14 @@ export function TopologyGraph(props: {
       const positions = (n: { id(): string }) => at.get(n.id()) ?? { x: 0, y: 0 };
       graph.layout({ name: "preset", positions, fit: false }).run();
       if (!same && arrangement === "mesh") mesh(graph);
+      if (!same) {
+        // Devices the user moved go back where they put them; new devices keep the layout's spot.
+        const moved = loadPositions(arrangement);
+        graph.nodes().forEach((n) => {
+          const p = moved.get(n.id());
+          if (p) n.position(p);
+        });
+      }
       const visible = new Set(links.map((l) => l.id));
       graph
         .edges()
@@ -233,7 +249,7 @@ export function TopologyGraph(props: {
       highlight(graph, selectedRef.current);
     });
     return () => cancelAnimationFrame(frame);
-  }, [nodes, links, allLinks, arrangement, theme, deviceLabel, linkLabel]);
+  }, [nodes, links, allLinks, arrangement, resetKey, theme, deviceLabel, linkLabel]);
 
   const selectedRef = useRef(selected);
   useEffect(() => {

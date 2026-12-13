@@ -906,6 +906,8 @@ and a one-line entry in the decision log below.
 | 2026-12-13 | Licensed under MIT (`LICENSE`) | DECIDED |
 | 2026-12-13 | The chat assistant is named ChatIA (was ChatIAF); the login page is in English only; the language button is an icon with a menu | DECIDED |
 | 2026-12-13 | The Investigator's listener polls in a worker thread and writes each changed incident once per poll, so a backlog can't keep the api from starting; incident writes from the api and the listener share `store.write_lock` | DECIDED |
+| 2026-12-13 | Device type `vm` is added (API `DeviceType`, inventory role). A live device's type is the role an admin set in Admin > Devices when that role is a type, else a guess from sysDescr/model (network gear, then VM, then server). The Mapper draws each type with its own icon (Lucide shapes, inlined) | DECIDED |
+| 2026-12-13 | The incident list is served from per-file summaries cached by mtime and size (`IncidentStore.summaries`); incident endpoints run in worker threads. The Mapper keeps moved device positions and the arrangement in the browser (localStorage), with a Reset layout button | DECIDED |
 
 ---
 

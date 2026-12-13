@@ -10,7 +10,7 @@ from pydantic import BaseModel
 
 Source = Literal["demo", "live"]
 DeviceStatus = Literal["online", "warning", "critical", "suspected_offline", "offline"]
-DeviceType = Literal["router", "switch", "firewall", "server", "access_point", "unknown"]
+DeviceType = Literal["router", "switch", "firewall", "server", "vm", "access_point", "unknown"]
 Severity = Literal["emerg", "alert", "crit", "err", "warning", "notice", "info", "debug"]
 SeverityGroup = Literal["critical", "warning", "info", "neutral"]
 AlertCode = Literal[

@@ -540,3 +540,21 @@ def test_device_list_carries_the_ping_warn_threshold(monkeypatch):
         assert down and all(d.down_since and d.down_since <= d.last_ping_at for d in down)
     finally:
         get_settings.cache_clear()
+
+
+def test_device_type_prefers_the_admin_role_then_guesses_vm_and_server():
+    from app.core.live_snmp import LiveDevice
+    from app.modules.dashboard import live as dashboard_live
+
+    def dev(descr):
+        return LiveDevice(ip="10.0.0.9", name="x", up=True, last_poll_at=None, descr=descr)
+
+    vm = dev("Linux web01 5.15 VMware Virtual Platform")
+    assert dashboard_live.device_type(vm) == "vm"
+    windows = dev("Hardware: Intel64 - Software: Windows Version 10.0")
+    assert dashboard_live.device_type(windows) == "server"
+    assert dashboard_live.device_type(dev("Cisco IOS Software, C9300 Switch")) == "switch"
+    assert dashboard_live.device_type(dev(None)) == "unknown"
+    # what an admin set in Admin > Devices wins; a role that isn't a type ("other") doesn't
+    assert dashboard_live.device_type(vm, "firewall") == "firewall"
+    assert dashboard_live.device_type(vm, "other") == "vm"

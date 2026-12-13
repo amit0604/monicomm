@@ -74,6 +74,7 @@ const table = () => screen.getByRole("table");
 const rows = () => within(table()).getAllByRole("row").slice(1);
 
 beforeEach(() => {
+  localStorage.clear();
   graph.added = [];
   graph.layouts = [];
   graph.handlers = {};
@@ -116,21 +117,27 @@ describe("Mapper page", () => {
     expect(screen.queryByText("Demo data – not a real network")).toBeNull();
   });
 
-  it("shows a legend with every link type and status, each with text", async () => {
+  it("shows a legend with every device type, link type and status, each with text", async () => {
     respond(200, TOPOLOGY);
     renderPage();
     const legend = await screen.findByRole("region", { name: "Legend" });
-    for (const name of [
-      "Fiber",
-      "Copper",
-      "Wireless",
-      "WAN / VPN",
-      "Up",
-      "Degraded",
-      "Down",
-      "Unknown",
-    ])
+    const types = within(legend).getByRole("list", { name: "Device types" });
+    for (const name of ["Router", "Switch", "Firewall", "Server", "Virtual machine", "Unknown"])
+      expect(within(types).getByText(name)).toBeInTheDocument();
+    for (const name of ["Fiber", "Copper", "Wireless", "WAN / VPN"])
       expect(within(legend).getByText(name)).toBeInTheDocument();
+    const lines = within(legend).getByRole("list", { name: "The line style shows the status" });
+    for (const name of ["Up", "Degraded", "Down", "Unknown"])
+      expect(within(lines).getByText(name)).toBeInTheDocument();
+  });
+
+  it("draws each device with its type's icon", async () => {
+    respond(200, TOPOLOGY);
+    renderPage();
+    await waitFor(() => expect(graph.added.length).toBeGreaterThan(0));
+    const icons = graph.added.filter((e) => e.group === "nodes").map((e) => String(e.data.icon));
+    expect(icons.every((i) => i.startsWith("data:image/svg+xml"))).toBe(true);
+    expect(new Set(icons).size).toBeGreaterThan(1);
   });
 
   it("lists links with both ends, type, speed, status and reason", async () => {
@@ -188,6 +195,22 @@ describe("Mapper page", () => {
     await waitFor(() => expect(graph.layouts).toEqual(["preset", "cose", "preset"]));
     fireEvent.click(screen.getByRole("button", { name: "Fiber", pressed: true }));
     await waitFor(() => expect(graph.layouts).toEqual(["preset", "cose", "preset", "preset"]));
+  });
+
+  it("remembers the arrangement, and Reset layout arranges the map again", async () => {
+    respond(200, TOPOLOGY);
+    const first = renderPage();
+    await waitFor(() => expect(graph.layouts).toEqual(["preset", "cose"]));
+    fireEvent.click(screen.getByRole("button", { name: "Hierarchy", pressed: false }));
+    await waitFor(() => expect(graph.layouts).toHaveLength(3));
+    first.unmount();
+
+    graph.layouts = [];
+    renderPage();
+    await screen.findByRole("button", { name: "Hierarchy", pressed: true });
+    await waitFor(() => expect(graph.layouts).toEqual(["preset"]));
+    fireEvent.click(screen.getByRole("button", { name: "Reset layout" }));
+    await waitFor(() => expect(graph.layouts).toEqual(["preset", "preset"]));
   });
 
   it("opens link details from the table, and device details from the link's end", async () => {
