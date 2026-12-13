@@ -74,6 +74,7 @@ const table = () => screen.getByRole("table");
 const rows = () => within(table()).getAllByRole("row").slice(1);
 
 beforeEach(() => {
+  localStorage.clear();
   graph.added = [];
   graph.layouts = [];
   graph.handlers = {};
@@ -188,6 +189,22 @@ describe("Mapper page", () => {
     await waitFor(() => expect(graph.layouts).toEqual(["preset", "cose", "preset"]));
     fireEvent.click(screen.getByRole("button", { name: "Fiber", pressed: true }));
     await waitFor(() => expect(graph.layouts).toEqual(["preset", "cose", "preset", "preset"]));
+  });
+
+  it("remembers the arrangement, and Reset layout arranges the map again", async () => {
+    respond(200, TOPOLOGY);
+    const first = renderPage();
+    await waitFor(() => expect(graph.layouts).toEqual(["preset", "cose"]));
+    fireEvent.click(screen.getByRole("button", { name: "Hierarchy", pressed: false }));
+    await waitFor(() => expect(graph.layouts).toHaveLength(3));
+    first.unmount();
+
+    graph.layouts = [];
+    renderPage();
+    await screen.findByRole("button", { name: "Hierarchy", pressed: true });
+    await waitFor(() => expect(graph.layouts).toEqual(["preset"]));
+    fireEvent.click(screen.getByRole("button", { name: "Reset layout" }));
+    await waitFor(() => expect(graph.layouts).toEqual(["preset", "preset"]));
   });
 
   it("opens link details from the table, and device details from the link's end", async () => {

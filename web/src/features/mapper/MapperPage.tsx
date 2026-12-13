@@ -1,4 +1,4 @@
-import { FlaskConical, TriangleAlert, X } from "lucide-react";
+import { FlaskConical, RotateCcw, TriangleAlert, X } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
 import type { MessageKey } from "../../i18n/en";
 import { Button, ErrorState, Panel, Skeleton, StatusPill, Tag } from "../../components/ui";
@@ -18,7 +18,18 @@ import {
 import type { Filters } from "./model";
 import { useMapText } from "./text";
 import { TopologyGraph, type Arrangement, type Selection } from "./TopologyGraph";
+import { clearPositions } from "./positions";
 import "./mapper.css";
+
+const ARRANGEMENT_KEY = "monicomm.mapper.arrangement";
+
+function savedArrangement(): Arrangement {
+  try {
+    return localStorage.getItem(ARRANGEMENT_KEY) === "hierarchy" ? "hierarchy" : "mesh";
+  } catch {
+    return "mesh";
+  }
+}
 
 /** Mapper: the network as devices (nodes) and links (edges, with the port at each end). */
 export function MapperPage({ theme }: { theme: string }) {
@@ -51,7 +62,16 @@ function MapperView({ topology, theme }: { topology: Topology; theme: string }) 
   const { t, raw } = useMapText();
   const [filters, setFilters] = useState<Filters>({ mediums: new Set(MEDIUMS), status: "" });
   const [selected, setSelected] = useState<Selection>(null);
-  const [arrangement, setArrangement] = useState<Arrangement>("mesh");
+  const [arrangement, setArrangement] = useState<Arrangement>(savedArrangement);
+  const [resetKey, setResetKey] = useState(0);
+  const arrange = (a: Arrangement) => {
+    setArrangement(a);
+    try {
+      localStorage.setItem(ARRANGEMENT_KEY, a);
+    } catch {
+      // storage blocked: the choice lasts until the page reloads
+    }
+  };
   const links = useMemo(() => visibleLinks(topology, filters), [topology, filters]);
   const byId = useMemo(() => new Map(topology.nodes.map((n) => [n.id, n])), [topology]);
   const issues = countBy(topology.links.map((l) => l.status));
@@ -125,11 +145,23 @@ function MapperView({ topology, theme }: { topology: Topology; theme: string }) 
               type="button"
               className="mapper__chip"
               aria-pressed={arrangement === a}
-              onClick={() => setArrangement(a)}
+              onClick={() => arrange(a)}
             >
               {t(`a_${a}`)}
             </button>
           ))}
+          <button
+            type="button"
+            className="mapper__chip"
+            title={t("resetLayoutHint")}
+            onClick={() => {
+              clearPositions(arrangement);
+              setResetKey((n) => n + 1);
+            }}
+          >
+            <RotateCcw size={16} aria-hidden="true" />
+            {t("resetLayout")}
+          </button>
         </fieldset>
         <label className="mapper__select">
           {t("status")}
@@ -156,6 +188,7 @@ function MapperView({ topology, theme }: { topology: Topology; theme: string }) 
             links={links}
             allLinks={topology.links}
             arrangement={arrangement}
+            resetKey={resetKey}
             selected={selected}
             onSelect={setSelected}
             theme={theme}

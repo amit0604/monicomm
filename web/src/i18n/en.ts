@@ -928,6 +928,8 @@ export const en = {
   "map.allStatuses": "All statuses",
   "map.arrange": "Arrange",
   "map.a_hierarchy": "Hierarchy",
+  "map.resetLayout": "Reset layout",
+  "map.resetLayoutHint": "Forget where you moved devices and arrange the map again",
   "map.a_mesh": "Mesh",
   "map.m_fiber": "Fiber",
   "map.m_copper": "Copper",

@@ -826,6 +826,8 @@ export const he: Partial<Messages> = {
   "map.allStatuses": "כל המצבים",
   "map.arrange": "סידור",
   "map.a_hierarchy": "היררכיה",
+  "map.resetLayout": "איפוס סידור",
+  "map.resetLayoutHint": "שכח היכן הזזת התקנים וסדר את המפה מחדש",
   "map.a_mesh": "רשת",
   "map.m_fiber": "סיב",
   "map.m_copper": "נחושת",
