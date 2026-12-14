@@ -1,16 +1,19 @@
 """Mapper REST API, mounted at /api/v1/mapper. Read-only toward devices: the only writes are to
-the Mapper's own link memory (acknowledge or remove a link no table reports any more)."""
+the Mapper's own files (link memory: acknowledge or remove a link no table reports any more;
+shared positions: where people moved devices on the map)."""
 
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from app.core import auth
 from app.core.config import get_settings
+from app.core.store import StoreDamaged
 from app.modules.dashboard.router import SourceDep
-from app.modules.mapper import memory, service
+from app.modules.mapper import memory, positions, service
 from app.modules.mapper.models import LinkSource, Topology
+from app.modules.mapper.positions import MAX_DEVICES, MAX_ID, Arrangement, Point
 
 
 def links_or_503() -> LinkSource:
@@ -63,3 +66,44 @@ def remove(body: LinkKey, links: LinksDep) -> None:
         raise HTTPException(409, "link_still_seen") from None
     except memory.NotFound:
         raise HTTPException(404, "link_not_found") from None
+
+
+@router.get("/positions")
+def get_positions() -> dict[str, dict[str, Point]]:
+    """Where people moved devices, per arrangement (`mesh`, `hierarchy`): device id → {x, y}."""
+    try:
+        return positions.load()
+    except StoreDamaged:  # never lose the map over this file: lay it out
+        return {a: {} for a in positions.ARRANGEMENTS}
+
+
+class Moved(BaseModel):
+    arrangement: Arrangement
+    positions: dict[str, Point] = Field(max_length=MAX_DEVICES)
+
+    @field_validator("positions")
+    @classmethod
+    def _ids(cls, v: dict[str, Point]) -> dict[str, Point]:
+        if any(not 0 < len(d) <= MAX_ID for d in v):
+            raise ValueError("bad device id")
+        return v
+
+
+@router.put("/positions", status_code=204, dependencies=[Depends(editor)])
+def put_positions(body: Moved) -> None:
+    """Keep where these devices were moved, for everyone. Devices not named keep theirs."""
+    try:
+        positions.save(body.arrangement, body.positions)
+    except positions.TooMany:
+        raise HTTPException(413, "too_many_positions") from None
+    except StoreDamaged:
+        raise HTTPException(409, "positions_file_damaged") from None
+
+
+@router.delete("/positions/{arrangement}", status_code=204, dependencies=[Depends(editor)])
+def reset_positions(arrangement: Arrangement) -> None:
+    """Reset layout: forget every moved device of one arrangement, for everyone."""
+    try:
+        positions.clear(arrangement)
+    except StoreDamaged:
+        raise HTTPException(409, "positions_file_damaged") from None

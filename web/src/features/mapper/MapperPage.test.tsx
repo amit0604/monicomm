@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { I18nProvider } from "../../i18n";
+import { SessionContext, type User } from "../auth/session";
 import { MapperPage } from "./MapperPage";
 import { TOPOLOGY } from "./testData";
 
@@ -9,6 +10,7 @@ const graph = vi.hoisted(() => ({
   added: [] as { group: string; data: Record<string, unknown> }[],
   handlers: {} as Record<string, (e: { target: unknown }) => void>,
   layouts: [] as string[],
+  locked: false,
 }));
 vi.mock("cytoscape", () => ({
   default: vi.fn(() => {
@@ -50,6 +52,9 @@ vi.mock("cytoscape", () => ({
       fit: vi.fn(),
       resize: vi.fn(),
       destroy: vi.fn(),
+      autoungrabify: vi.fn((on: boolean) => {
+        graph.locked = on;
+      }),
     };
     return core;
   }),
@@ -62,11 +67,20 @@ function respond(status: number, body: unknown) {
   );
 }
 
-function renderPage() {
-  return render(
+function renderPage(role?: User["role"]) {
+  const page = (
     <I18nProvider>
       <MapperPage theme="light" />
-    </I18nProvider>,
+    </I18nProvider>
+  );
+  return render(
+    role ? (
+      <SessionContext.Provider value={{ user: { name: "u", role }, signOut: () => {} }}>
+        {page}
+      </SessionContext.Provider>
+    ) : (
+      page
+    ),
   );
 }
 
@@ -211,6 +225,40 @@ describe("Mapper page", () => {
     await waitFor(() => expect(graph.layouts).toEqual(["preset"]));
     fireEvent.click(screen.getByRole("button", { name: "Reset layout" }));
     await waitFor(() => expect(graph.layouts).toEqual(["preset", "preset"]));
+    // for everyone: the shared positions of this arrangement are cleared on the server
+    expect(fetch).toHaveBeenCalledWith(
+      "/api/v1/mapper/positions/hierarchy",
+      expect.objectContaining({ method: "DELETE" }),
+    );
+  });
+
+  it("saves a moved device on the server, so everyone sees it there", async () => {
+    respond(200, TOPOLOGY);
+    renderPage("technician");
+    await waitFor(() => expect(graph.handlers["dragfree node"]).toBeDefined());
+    expect(graph.locked).toBe(false);
+    act(() =>
+      graph.handlers["dragfree node"]({
+        target: { id: () => "sw", position: () => ({ x: 4, y: 2 }) },
+      }),
+    );
+    await waitFor(() =>
+      expect(fetch).toHaveBeenCalledWith(
+        "/api/v1/mapper/positions",
+        expect.objectContaining({
+          method: "PUT",
+          body: JSON.stringify({ arrangement: "mesh", positions: { sw: { x: 4, y: 2 } } }),
+        }),
+      ),
+    );
+  });
+
+  it("lets viewers look at the shared layout but not move devices or reset it", async () => {
+    respond(200, TOPOLOGY);
+    renderPage("viewer");
+    await waitFor(() => expect(graph.layouts.length).toBeGreaterThan(0));
+    expect(graph.locked).toBe(true);
+    expect(screen.queryByRole("button", { name: "Reset layout" })).toBeNull();
   });
 
   it("shows how each link of a device was learned, and from which device", async () => {
