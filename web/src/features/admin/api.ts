@@ -301,6 +301,35 @@ export const mcpApi = {
   removeToken: (id: string) => call<void>("DELETE", `${MCP}/tokens/${encodeURIComponent(id)}`),
 };
 
+// Mirrors api/app/modules/admin/grafana.py: the site's Grafana (read with GET only).
+export interface GrafanaForm {
+  url: string;
+  embed_url: string;
+  token: string | null; // null or "" = keep the stored one
+  verify_tls: boolean;
+  embed: boolean;
+}
+export interface GrafanaConnection extends Omit<GrafanaForm, "token"> {
+  configured: true;
+  has_token: boolean;
+  secret_key: boolean;
+}
+export type GrafanaView = GrafanaConnection | { configured: false; secret_key: boolean };
+export interface GrafanaTestResult {
+  ok: boolean;
+  error?: string;
+  version?: string;
+  dashboards?: number;
+}
+
+const GRAFANA = `${ADMIN}/grafana`;
+export const grafanaApi = {
+  get: () => call<GrafanaView>("GET", GRAFANA),
+  save: (form: GrafanaForm) => call<GrafanaConnection>("PUT", GRAFANA, form),
+  remove: () => call<void>("DELETE", GRAFANA),
+  test: (form: GrafanaForm) => call<GrafanaTestResult>("POST", `${GRAFANA}/test`, form),
+};
+
 // Mirrors api/app/modules/dashboards/router.py: teams, for sharing dashboards.
 export interface TeamMember {
   kind: "user" | "group";

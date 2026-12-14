@@ -21,6 +21,9 @@ services:
       context: ./web
       args:
         VITE_CHAT_BACKEND: ${MONICOMM_CHAT_BACKEND:-mock}   # api = Chat AI uses the local model
+    environment:
+      # the site's Grafana, which may be shown in frames (imported dashboards); "" = none
+      MONICOMM_GRAFANA_FRAME_SRC: ${MONICOMM_GRAFANA_FRAME_SRC:-}
     ports:
       # Behind Traefik, set MONICOMM_HTTP_BIND=127.0.0.1 so this port is reachable only from the host
       - "${MONICOMM_HTTP_BIND:-0.0.0.0}:${MONICOMM_HTTP_PORT:-8080}:8080"

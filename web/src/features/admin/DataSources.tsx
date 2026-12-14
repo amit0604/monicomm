@@ -21,6 +21,7 @@ import {
   type DeviceForm,
 } from "./api";
 import { DeviceImport } from "./DeviceImport";
+import { GrafanaSettings } from "./GrafanaSettings";
 import { EditRow, HealthPill, TokenOnce, useLoaded } from "./parts";
 import { Providers } from "./Providers";
 import { NoticeLine, useAction } from "./useAction";
@@ -637,6 +638,7 @@ export function DataSources() {
       <Collectors onChange={() => setVersion((v) => v + 1)} />
       <Devices version={version} />
       <Providers version={version} />
+      <GrafanaSettings />
     </div>
   );
 }

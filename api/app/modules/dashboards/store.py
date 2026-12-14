@@ -176,7 +176,8 @@ def _shares(conn, ids: list) -> dict[str, list[tuple[str, str, bool]]]:
 def list_for(conn, actor: Actor) -> list[Summary]:
     actor = resolve(conn, actor)
     rows = conn.execute(
-        f"SELECT {COLUMNS}, s.user_name IS NOT NULL, a.user_name IS NOT NULL"  # noqa: S608
+        f"SELECT {COLUMNS}, s.user_name IS NOT NULL, a.user_name IS NOT NULL,"  # noqa: S608
+        " d.spec->'grafana'->>'uid'"
         " FROM dashboard d"
         " LEFT JOIN dashboard_star s ON s.dashboard_id = d.id AND s.user_name = %(me)s"
         " LEFT JOIN dashboard_archive a ON a.dashboard_id = d.id AND a.user_name = %(me)s"
@@ -196,7 +197,10 @@ def list_for(conn, actor: Actor) -> list[Summary]:
     ).fetchall()
     shares = _shares(conn, [r[0] for r in rows])
     return [
-        Summary(**_summary(r, actor, bool(r[8]), shares.get(str(r[0]), []), bool(r[9])))
+        Summary(
+            **_summary(r, actor, bool(r[8]), shares.get(str(r[0]), []), bool(r[9])),
+            grafana_uid=r[10] or None,
+        )
         for r in rows
     ]
 
@@ -249,10 +253,12 @@ def get(conn, actor: Actor, dashboard_id: str) -> Dashboard:
             Share(kind=k, value=v, can_edit=e, label=names.get(v, v) if k == "team" else v)
             for k, v, e in shares
         ]
+    spec = Spec.model_validate(row[8])
     return Dashboard(
         **_summary(row, actor, starred, shares, archived),
-        spec=Spec.model_validate(row[8]),
+        spec=spec,
         shares=shown,
+        grafana_uid=(spec.grafana.uid or None) if spec.grafana else None,
     )
 
 

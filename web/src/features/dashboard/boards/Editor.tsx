@@ -260,9 +260,10 @@ export function PanelEditor(props: {
               <select
                 className="dash-field"
                 value={draft.type}
+                disabled={draft.type === "grafana"} // what it shows is chosen in Grafana
                 onChange={(e) => setDraft((d) => retype(d, e.target.value as PanelType, catalog))}
               >
-                {PANEL_TYPES.map((type) => (
+                {(draft.type === "grafana" ? ["grafana" as const] : PANEL_TYPES).map((type) => (
                   <option key={type} value={type}>
                     {t(`b_type_${type}`)}
                   </option>

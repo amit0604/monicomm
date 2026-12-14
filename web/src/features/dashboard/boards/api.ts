@@ -12,7 +12,8 @@ export type PanelType =
   | "table"
   | "status"
   | "events"
-  | "text";
+  | "text"
+  | "grafana"; // shown from the site's Grafana (made only by a Grafana import)
 export type TimeRange = "15m" | "1h" | "6h" | "24h" | "7d" | "30d";
 export type Sharing = "private" | "everyone";
 export type RefreshS = 0 | 30 | 60 | 300;
@@ -92,6 +93,30 @@ export interface PanelOptions {
   text?: string;
   limit?: number;
   filters?: Filters;
+  grafana?: GrafanaPanelRef | null;
+}
+/** Which Grafana panel a "grafana" panel embeds (/d-solo/<uid>/<slug>?panelId=…). */
+export interface GrafanaPanelRef {
+  uid: string;
+  panel_id: number;
+  slug: string;
+  org_id: number;
+}
+/** A Grafana panel an import left out, and why (a reason code). */
+export interface GrafanaSkipped {
+  title: string;
+  type: string;
+  reason: string;
+}
+/** Where an imported dashboard came from. */
+export interface GrafanaSource {
+  uid: string;
+  title: string;
+  version: number | null;
+  imported_at: string;
+  native: number;
+  embedded: number;
+  skipped: GrafanaSkipped[];
 }
 export interface Panel {
   id: string;
@@ -115,6 +140,7 @@ export interface Spec {
   refresh_s: RefreshS;
   variables?: Variable[];
   panels: Panel[];
+  grafana?: GrafanaSource | null; // set when imported from Grafana
 }
 export interface BoardSummary {
   id: string;
@@ -131,6 +157,7 @@ export interface BoardSummary {
   can_edit: boolean;
   can_share: boolean; // owner or admin: may change who sees it
   shared: boolean; // shared with a person, group or team
+  grafana_uid?: string | null; // imported from this Grafana dashboard
 }
 export type ShareKind = "user" | "group" | "team";
 export interface ShareInput {
@@ -223,6 +250,40 @@ export const boardsApi = {
       signal,
     });
   },
+};
+
+// Mirrors api/app/modules/dashboards/grafana_router.py
+export interface GrafanaStatus {
+  connected: boolean;
+  embed_url: string | null; // null: panels from Grafana can't be shown
+}
+export interface GrafanaDashboard {
+  uid: string;
+  title: string;
+  folder: string;
+  tags: string[];
+  imported: { id: string; title: string }[];
+}
+export interface GrafanaImport {
+  dashboard: Board;
+  native: number;
+  embedded: number;
+  skipped: GrafanaSkipped[];
+  missing_devices: string[];
+  updated: boolean;
+}
+export type GrafanaImportInput = (
+  | { dashboard: Record<string, unknown>; uid?: undefined }
+  | { uid: string; dashboard?: undefined }
+) & { replace?: string; new?: boolean };
+
+const GRAFANA = `${BASE}/grafana`;
+export const grafanaApi = {
+  status: () => request<GrafanaStatus>(GRAFANA),
+  search: (q: string) =>
+    request<{ items: GrafanaDashboard[] }>(`${GRAFANA}/search?q=${encodeURIComponent(q)}`),
+  import: (body: GrafanaImportInput) =>
+    request<GrafanaImport>(`${GRAFANA}/import`, { method: "POST", body: json(body) }),
 };
 
 export const emptySpec = (): Spec => ({

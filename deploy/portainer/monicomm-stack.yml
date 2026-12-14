@@ -155,6 +155,8 @@ services:
       api:
         condition: service_healthy
         required: true
+    environment:
+      MONICOMM_GRAFANA_FRAME_SRC: ${MONICOMM_GRAFANA_FRAME_SRC:-}
     image: ${MONICOMM_IMAGE_PREFIX:-monicomm}-web:${MONICOMM_VERSION:-dev}
     labels:
       - traefik.enable=true
