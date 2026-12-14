@@ -12,6 +12,7 @@ from app.core.config import get_settings
 from app.history import startup as history_startup
 from app.modules import mcp_server
 from app.modules.admin.auth_methods import router as admin_auth_router
+from app.modules.admin.grafana import router as admin_grafana_router
 from app.modules.admin.mcp import router as admin_mcp_router
 from app.modules.admin.providers import relay_router
 from app.modules.admin.providers import router as admin_providers_router
@@ -22,6 +23,7 @@ from app.modules.admin.users import router as admin_users_router
 from app.modules.analyzer.router import router as analyzer_router
 from app.modules.chat.router import router as chat_router
 from app.modules.dashboard.router import router as dashboard_router
+from app.modules.dashboards.grafana_router import router as dashboards_grafana_router
 from app.modules.dashboards.router import admin_router as admin_teams_router
 from app.modules.dashboards.router import router as dashboards_router
 from app.modules.investigator.router import router as investigator_router
@@ -85,6 +87,7 @@ auth.install(app)
 app.include_router(investigator_router)
 app.include_router(pcap_router, prefix="/api/v1/pcap")
 app.include_router(dashboard_router)
+app.include_router(dashboards_grafana_router)  # before /{dashboard_id}
 app.include_router(dashboards_router)
 app.include_router(chat_router)
 app.include_router(analyzer_router)
@@ -96,6 +99,7 @@ app.include_router(collector_router)
 app.include_router(admin_providers_router)
 app.include_router(relay_router)
 app.include_router(admin_mcp_router)
+app.include_router(admin_grafana_router)
 app.include_router(admin_teams_router)
 app.include_router(mapper_router)
 app.mount(mcp_server.PATH, mcp_server.endpoint)

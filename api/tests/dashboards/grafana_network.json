@@ -1,0 +1,164 @@
+{
+  "__comment": "A sample Grafana dashboard written for Monicomm's tests (not exported from a real site).",
+  "uid": "core-net-01",
+  "title": "Core network (Grafana)",
+  "description": "Uplinks, ping and CPU of the core",
+  "version": 7,
+  "schemaVersion": 39,
+  "time": { "from": "now-6h", "to": "now" },
+  "refresh": "1m",
+  "templating": {
+    "list": [
+      {
+        "name": "datasource",
+        "type": "datasource",
+        "query": "prometheus"
+      },
+      {
+        "name": "instance",
+        "type": "query",
+        "query": "label_values(ifHCInOctets, instance)",
+        "current": { "text": "All", "value": ["$__all"] }
+      },
+      {
+        "name": "app",
+        "type": "custom",
+        "query": "web,dns",
+        "current": { "text": "web", "value": "web" }
+      }
+    ]
+  },
+  "panels": [
+    { "id": 1, "type": "row", "title": "Overview", "collapsed": false, "gridPos": { "x": 0, "y": 0, "w": 24, "h": 1 }, "panels": [] },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Core switch reachable",
+      "gridPos": { "x": 0, "y": 1, "w": 6, "h": 4 },
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] } },
+      "targets": [{ "refId": "A", "expr": "probe_success{job=\"icmp\", instance=\"192.0.2.1\"}" }]
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Uplink traffic",
+      "gridPos": { "x": 6, "y": 1, "w": 18, "h": 8 },
+      "fieldConfig": { "defaults": { "unit": "bps", "custom": { "fillOpacity": 10 } } },
+      "targets": [
+        { "refId": "A", "expr": "rate(ifHCInOctets{instance=~\"$instance\", ifName=\"Te1/1/1\"}[$__rate_interval]) * 8", "legendFormat": "{{instance}} in" },
+        { "refId": "B", "expr": "rate(ifHCOutOctets{instance=~\"$instance\", ifName=\"Te1/1/1\"}[$__rate_interval]) * 8", "legendFormat": "{{instance}} out" }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "gauge",
+      "title": "Core CPU",
+      "gridPos": { "x": 0, "y": 5, "w": 6, "h": 4 },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 0,
+          "max": 100,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "orange", "value": 70 },
+              { "color": "red", "value": 90 }
+            ]
+          }
+        }
+      },
+      "targets": [{ "refId": "A", "expr": "avg(cpmCPUTotal5minRev{instance=\"DEMO-core-sw-01\"})" }]
+    },
+    {
+      "id": 5,
+      "type": "graph",
+      "title": "Ping round trip",
+      "gridPos": { "x": 0, "y": 9, "w": 12, "h": 8 },
+      "datasource": { "type": "influxdb", "uid": "telegraf" },
+      "targets": [
+        {
+          "refId": "A",
+          "measurement": "ping",
+          "select": [[{ "type": "field", "params": ["average_response_ms"] }, { "type": "mean", "params": [] }]],
+          "tags": [{ "key": "url", "operator": "=~", "value": "/^$instance$/" }]
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Packet loss to the WAN router",
+      "gridPos": { "x": 12, "y": 9, "w": 12, "h": 8 },
+      "datasource": { "type": "influxdb", "uid": "telegraf" },
+      "targets": [
+        {
+          "refId": "A",
+          "rawQuery": true,
+          "query": "SELECT mean(\"percent_packet_loss\") FROM \"ping\" WHERE (\"url\" = '192.0.2.11') AND $timeFilter GROUP BY time($__interval)"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "type": "piechart",
+      "title": "Traffic by application",
+      "gridPos": { "x": 0, "y": 17, "w": 8, "h": 8 },
+      "targets": [{ "refId": "A", "expr": "topk(5, sum by (app) (rate(netflow_bytes{app=\"$app\"}[5m])))" }]
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "Error budget",
+      "gridPos": { "x": 8, "y": 17, "w": 8, "h": 8 },
+      "targets": [
+        { "refId": "A", "expr": "rate(ifInErrors{instance=\"192.0.2.1\"}[5m])", "hide": true },
+        { "refId": "B", "datasource": { "type": "__expr__", "uid": "__expr__" }, "type": "math", "expression": "$A * 100" }
+      ]
+    },
+    {
+      "id": 9,
+      "type": "text",
+      "title": "Notes",
+      "gridPos": { "x": 16, "y": 17, "w": 8, "h": 8 },
+      "options": { "mode": "html", "content": "<h2>On call</h2><p>NOC &amp; network team</p><script>alert(1)</script>" }
+    },
+    {
+      "id": 10,
+      "type": "row",
+      "title": "Details",
+      "collapsed": true,
+      "gridPos": { "x": 0, "y": 25, "w": 24, "h": 1 },
+      "panels": [
+        {
+          "id": 11,
+          "type": "table",
+          "title": "Interface errors on core 2",
+          "gridPos": { "x": 0, "y": 26, "w": 12, "h": 8 },
+          "targets": [{ "refId": "A", "expr": "sum by (ifName) (rate(ifInErrors{instance=\"192.0.2.2\"}[5m]))" }]
+        },
+        {
+          "id": 12,
+          "type": "state-timeline",
+          "title": "Devices up",
+          "gridPos": { "x": 12, "y": 26, "w": 12, "h": 8 },
+          "targets": [{ "refId": "A", "expr": "up{job=\"snmp\", instance=~\"$instance\"}" }]
+        }
+      ]
+    },
+    {
+      "type": "news",
+      "title": "Grafana news",
+      "gridPos": { "x": 0, "y": 34, "w": 24, "h": 4 }
+    },
+    {
+      "id": 14,
+      "type": "stat",
+      "title": "Everything but the lab",
+      "gridPos": { "x": 0, "y": 38, "w": 6, "h": 4 },
+      "targets": [{ "refId": "A", "expr": "probe_success{instance!=\"10.9.9.9\"}" }]
+    }
+  ]
+}

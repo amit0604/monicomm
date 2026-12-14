@@ -13,7 +13,7 @@ For diagrams of how the app is built and which parts talk to each other, open
 |---|---|
 | **Mapper**: devices with a type icon, links colored by medium, status as line style + text ![Mapper](docs/screenshots/mapper.png) | **Incident Investigator**: incidents from abnormal collector events ![Incident Investigator](docs/screenshots/investigator.png) |
 | **Analyzer**: "what if" impact of one or several changes (device, interface or site down, degraded link, links added or removed) ![Analyzer](docs/screenshots/analyzer.png) | **Chat AI**: questions about the network, with sources ![Chat AI](docs/screenshots/chat-ai.png) |
-| **Dashboard > Dashboards**: team dashboards from templates, shared and kiosk-ready ![Team dashboards](docs/screenshots/dashboards.png) | **Catchup**: packet capture investigation; ask the local AI about a capture ![Catchup](docs/screenshots/catchup.png) |
+| **Dashboard > Dashboards**: team dashboards from templates or imported from Grafana, shared and kiosk-ready ![Team dashboards](docs/screenshots/dashboards.png) | **Catchup**: packet capture investigation; ask the local AI about a capture ![Catchup](docs/screenshots/catchup.png) |
 | **Admin > Data sources**: collectors, devices to poll (edited right at their row, or imported from CSV) and providers such as Checkmk ![Admin data sources](docs/screenshots/admin-data-sources.png) | **Admin > MCP**: tools for Chat AI and Monicomm's own MCP server ![Admin MCP](docs/screenshots/admin-mcp.png) |
 | **Admin > Access and AI**: the local model (Ollama, or an OpenAI-compatible server such as vLLM), users, LDAP and SSO ![Admin access](docs/screenshots/admin-access.png) | **Dark theme** ![Dashboard, dark theme](docs/screenshots/dashboard-dark.png) |
 | **Login** ![Login](docs/screenshots/login.png) | |
@@ -93,7 +93,7 @@ Add override files with `-f`, or list them once in `.env` as
 | File | When |
 |---|---|
 | `docker-compose.traefik.yml` | Behind Traefik. Set `MONICOMM_HOSTNAME`; the rest defaults to a real site (UI port on `127.0.0.1`, HTTPS-only cookies, login on with local users). Only `web` joins Traefik's `proxy` network; everything else stays on `monicomm-internal` |
-| `docker-compose.directory.yml` | When the api must reach the LAN: LDAP / Active Directory, the SSO identity provider or MCP servers |
+| `docker-compose.directory.yml` | When the api must reach the LAN: LDAP / Active Directory, the SSO identity provider, MCP servers or the site's Grafana |
 
 Check: `curl http://localhost:8080/api/v1/health` answers `{"status":"ok",...}` and `docker compose ps` shows every
 service healthy.
@@ -177,6 +177,47 @@ On **Admin > MCP**:
 - **Monicomm as an MCP server**: make a token for each AI client. They connect to the endpoint the panel shows
   (`/api/v1/mcp`) and get read-only tools for devices, events, incidents and the network map.
 
+### 8. Grafana (optional)
+
+Technicians can bring the site's existing Grafana dashboards into Monicomm. Each imported dashboard becomes a normal
+team dashboard (share it, star it, show it in kiosk mode). Its panels are handled one by one:
+
+- **Drawn by Monicomm**: a panel whose queries are about a metric Monicomm keeps itself (SNMP port load and errors,
+  interface up, ping round trip, packet loss, reachability, CPU, memory, temperature, uptime) becomes a native panel.
+  The query is recognized from its text (PromQL, InfluxQL, SQL, Zabbix item names). Device labels such as
+  `instance`, `host` or `url` are matched to Monicomm's devices by IP, then by name, and a Grafana `$instance`/`$host`
+  variable becomes the dashboard's Device drop-down. Text panels are kept as plain text.
+- **Shown from Grafana**: any other panel is shown from Grafana itself, through Grafana's panel embed (`/d-solo/...`).
+- **Not imported**: a panel Monicomm can't show (no panel id, a file without a dashboard uid, more than 40 panels)
+  is listed under the dashboard's title with the reason.
+
+Two ways to import, both on **Dashboard > Dashboards**:
+
+- **Import** a JSON file exported from Grafana (Share > Export > Save to file). No connection needed.
+- **From Grafana**, once an admin connected Grafana on **Admin > Data sources > Grafana**: search, tick dashboards,
+  import. An imported dashboard remembers its Grafana uid: importing it again asks to update the earlier one (who sees
+  it stays the same), and its **⋯ More** menu has **Update from Grafana**.
+
+To connect Grafana (admins):
+
+1. In Grafana, make a service account with the **Viewer** role and a token for it. Monicomm only reads (GET
+   `/api/search` and `/api/dashboards/uid/<uid>`); it never changes Grafana.
+2. On **Admin > Data sources > Grafana** enter Grafana's address as the api container reaches it, and the token
+   (stored encrypted with `MONICOMM_SECRET_KEY`, never shown again). **Test connection** shows Grafana's version and
+   how many dashboards the token sees. The address must be inside the closed network, and the api reaches the LAN
+   only with `docker-compose.directory.yml`.
+3. For panels shown from Grafana, users' browsers must reach Grafana too. If they use another address (for example
+   Grafana's HTTPS name behind Traefik), enter it as **Grafana address for users' browsers**. Then:
+   - in `grafana.ini`, `[security] allow_embedding = true`. Users must be able to see the dashboard in Grafana: signed
+     in to Grafana in the same browser (with HTTPS, `cookie_samesite = none` and `cookie_secure = true`), or Grafana's
+     anonymous Viewer access for that organization;
+   - in Monicomm's `.env` (or the Portainer stack variables), `MONICOMM_GRAFANA_FRAME_SRC` = that address
+     (`https://grafana.corp.example`), so the web container's Content-Security-Policy lets the browser show it.
+     Restart the `web` container after changing it.
+
+   Without these the panel says it comes from Grafana instead of showing it; turning off **Show panels Monicomm can't
+   draw from Grafana** does the same on purpose.
+
 ## Modules
 
 | Module | Status | Code |
@@ -187,8 +228,8 @@ On **Admin > MCP**:
 | Incident Investigator | Built: live incident analyzer, with predicted and recommended rerouting | `api/app/modules/investigator/`, `web/src/features/investigator/` |
 | Mapper | Built: demo or live links, one per cable (parallel cables and LAG members apart), from Monicomm's own LLDP and CDP poll, from the switches' MAC address and ARP tables (servers, cameras and other devices without LLDP, on their access port), or from Checkmk (LLDP / CDP in its inventory, then parents). Each link shows how it was learned and from which device. Links are remembered: one no table reports any more (a device shut down) stays as "not seen", and after 24 h asks to be kept or removed. A type icon per device (router, switch, firewall, server, VM, access point); devices you move stay where you put them | `api/app/modules/mapper/`, `web/src/features/mapper/` |
 | Catchup (PCAP) | Built: upload a capture, see its hosts, conversations and timeline; ask the local AI for a summary or about the capture | `api/app/modules/pcap/`, `web/src/features/pcap/` |
-| Team dashboards | Built: metric history in TimescaleDB, a read-only query API, and the Dashboard > Dashboards tab where users build dashboards (from scratch or a starter template, with device / site / vendor / type drop-downs), share them with everyone, people, AD / SSO groups or teams (Admin > Teams), move them between sites as JSON files, and show them on wall screens in kiosk mode, and archive the ones they don't need right now (`plans/team-dashboards/plan.md`) | `api/app/history/`, `api/app/db/`, `api/app/modules/dashboards/`, `web/src/features/dashboard/boards/` |
-| Login and Admin (platform) | Built: local users, LDAP/AD (roles from AD groups), SSO; data sources (collectors, devices to poll with CSV import, providers); MCP; AI connection (Ollama or OpenAI-compatible) | `api/app/core/`, `api/app/modules/admin/`, `web/src/features/{auth,admin}/` |
+| Team dashboards | Built: metric history in TimescaleDB, a read-only query API, and the Dashboard > Dashboards tab where users build dashboards (from scratch or a starter template, with device / site / vendor / type drop-downs), share them with everyone, people, AD / SSO groups or teams (Admin > Teams), move them between sites as JSON files, show them on wall screens in kiosk mode, archive the ones they don't need right now (`plans/team-dashboards/plan.md`), and import Grafana dashboards (from a JSON file or a read-only Grafana connection: panels on Monicomm's own metrics become native, the rest are embedded from Grafana) | `api/app/history/`, `api/app/db/`, `api/app/modules/dashboards/`, `web/src/features/dashboard/boards/` |
+| Login and Admin (platform) | Built: local users, LDAP/AD (roles from AD groups), SSO; data sources (collectors, devices to poll with CSV import, providers, Grafana); MCP; AI connection (Ollama or OpenAI-compatible) | `api/app/core/`, `api/app/modules/admin/`, `web/src/features/{auth,admin}/` |
 
 The collectors (syslog and SNMP servers) are separate deployments in `collector/`, each with its own README.
 UI text lives in `web/src/i18n/` (English by default; the top bar's language menu switches to Hebrew). The login page is always in English.

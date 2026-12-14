@@ -16,6 +16,7 @@ import {
   LogOut,
   Pencil,
   Plus,
+  RefreshCw,
   RotateCw,
   Save,
   Share2,
@@ -29,6 +30,7 @@ import { Button, EmptyState, ErrorState, Skeleton } from "../../../components/ui
 import { useText } from "../text";
 import {
   boardsApi,
+  grafanaApi,
   REFRESH_S,
   TIME_RANGES,
   type Board as BoardData,
@@ -55,6 +57,7 @@ import {
   type VarValues,
 } from "./vars";
 import { ShareDialog } from "./Share";
+import { GrafanaImportInfo, importSummary, useGrafanaStatus } from "./grafana";
 
 const ROW_PX = 40;
 const newId = () => Math.random().toString(36).slice(2, 10);
@@ -156,6 +159,7 @@ export function Board(props: {
   const [conflict, setConflict] = useState<Conflict | null>(null);
   const [sharing, setSharing] = useState(false);
   const devices = useDevices();
+  const grafana = useGrafanaStatus();
 
   const load = useCallback(() => {
     setError(null);
@@ -293,6 +297,19 @@ export function Board(props: {
   };
 
   // Archive is per user: it only hides this dashboard from your own list.
+  /** Import its Grafana dashboard again, over this one (who sees it stays the same). */
+  const updateFromGrafana = async () => {
+    if (!board.grafana_uid) return;
+    try {
+      const result = await grafanaApi.import({ uid: board.grafana_uid, replace: board.id });
+      setBoard(result.dashboard);
+      setTimeRange(result.dashboard.spec.time);
+      toast.success(importSummary(result, t));
+    } catch {
+      toast.error(t("b_grafana_update_failed"));
+    }
+  };
+
   const toggleArchive = async () => {
     const on = !board.archived;
     try {
@@ -561,6 +578,16 @@ export function Board(props: {
                         exportFile();
                       }}
                     />
+                    {board.can_edit && board.grafana_uid && grafana?.connected && (
+                      <Item
+                        icon={<RefreshCw size={16} aria-hidden="true" />}
+                        label={t("b_grafana_update")}
+                        onClick={() => {
+                          close();
+                          void updateFromGrafana();
+                        }}
+                      />
+                    )}
                     {props.onKiosk && (
                       <Item
                         icon={<Tv size={16} aria-hidden="true" />}
@@ -638,6 +665,7 @@ export function Board(props: {
           {board.archived && <> · {t("b_archived")}</>}
         </p>
       )}
+      {!draft && board.spec.grafana && <GrafanaImportInfo source={board.spec.grafana} />}
 
       {sharing && (
         <ShareDialog

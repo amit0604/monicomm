@@ -11,7 +11,9 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.history import query as hq
 
-PanelType = Literal["timeseries", "stat", "gauge", "bar", "table", "status", "events", "text"]
+PanelType = Literal[
+    "timeseries", "stat", "gauge", "bar", "table", "status", "events", "text", "grafana"
+]
 QUERY_PANELS: frozenset[str] = frozenset({"timeseries", "stat", "gauge", "bar", "table"})
 TimeRange = Literal["15m", "1h", "6h", "24h", "7d", "30d"]
 Sharing = Literal["private", "everyone"]
@@ -21,6 +23,16 @@ MAX_PANEL_QUERIES = 5
 
 Title = Annotated[str, Field(min_length=1, max_length=120)]
 Short = Annotated[str, Field(max_length=500)]
+
+
+class GrafanaPanel(BaseModel):
+    """A panel shown from the site's Grafana through its panel embed (/d-solo/<uid>/<slug>)."""
+
+    model_config = ConfigDict(extra="forbid")
+    uid: str = Field(pattern=r"^[A-Za-z0-9_.-]{1,64}$")
+    panel_id: int = Field(ge=0, le=1_000_000)
+    slug: str = Field(default="", pattern=r"^[A-Za-z0-9_-]{0,120}$")
+    org_id: int = Field(default=1, ge=1, le=1_000_000)
 
 
 class Options(BaseModel):
@@ -37,6 +49,7 @@ class Options(BaseModel):
     text: str = Field(default="", max_length=4000)  # text panel: plain text, never HTML
     limit: int = Field(default=20, ge=1, le=100)  # rows of an event list
     filters: hq.Filters = hq.Filters()  # status grid and event list
+    grafana: GrafanaPanel | None = None  # grafana panel: which Grafana panel to embed
 
 
 class Panel(BaseModel):
@@ -59,6 +72,8 @@ class Panel(BaseModel):
             raise ValueError(f"a {self.type} panel needs a query")
         if self.type not in QUERY_PANELS and self.queries:
             raise ValueError(f"a {self.type} panel takes no query")
+        if (self.type == "grafana") != (self.options.grafana is not None):
+            raise ValueError("only a grafana panel names a Grafana panel, and it must")
         return self
 
 
@@ -85,9 +100,32 @@ def _filters(panel: Panel) -> list[hq.Filters]:
     return [q.filters for q in panel.queries] + [panel.options.filters]
 
 
+class Skipped(BaseModel):
+    """A Grafana panel the import left out, and why (a reason code the browser translates)."""
+
+    model_config = ConfigDict(extra="forbid")
+    title: str = Field(default="", max_length=120)
+    type: str = Field(default="", max_length=40)
+    reason: str = Field(max_length=40)
+
+
+class GrafanaSource(BaseModel):
+    """Where an imported dashboard came from, so it can be imported again (updated)."""
+
+    model_config = ConfigDict(extra="forbid")
+    uid: str = Field(default="", pattern=r"^[A-Za-z0-9_.-]{0,64}$")  # "" = the file had none
+    title: str = Field(default="", max_length=200)
+    version: int | None = None
+    imported_at: datetime
+    native: int = Field(default=0, ge=0)  # panels turned into Monicomm panels
+    embedded: int = Field(default=0, ge=0)  # panels shown from Grafana
+    skipped: list[Skipped] = Field(default=[], max_length=200)
+
+
 class Spec(BaseModel):
     model_config = ConfigDict(extra="forbid")
     schema_version: Literal[1] = 1
+    grafana: GrafanaSource | None = None  # set when imported from Grafana
     time: TimeRange = "24h"
     refresh_s: Literal[0, 30, 60, 300] = 0
     variables: list[Variable] = Field(default=[], max_length=len(VAR_FIELDS))
@@ -185,6 +223,7 @@ class Summary(BaseModel):
     can_edit: bool
     can_share: bool = False  # owner or admin: may change who sees it
     shared: bool = False  # shared with any person, group or team
+    grafana_uid: str | None = None  # imported from this Grafana dashboard
 
 
 class Dashboard(Summary):

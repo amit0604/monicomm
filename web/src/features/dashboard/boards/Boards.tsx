@@ -3,6 +3,7 @@ import { toast } from "sonner";
 import {
   Archive,
   ArchiveRestore,
+  BarChart3,
   Copy,
   LayoutDashboard,
   Plus,
@@ -20,6 +21,7 @@ import {
   Panel,
   Skeleton,
   StatusPill,
+  Tag,
 } from "../../../components/ui";
 import { useText } from "../text";
 import { boardsApi, type BoardInput, type BoardList, type BoardSummary } from "./api";
@@ -28,6 +30,23 @@ import { sharingKey } from "./format";
 import { useDevices } from "./Panels";
 import { templateSpec, TEMPLATES, type TemplateId } from "./templates";
 import { fromExport, ImportError, MAX_IMPORT_BYTES } from "./transfer";
+import { GrafanaPicker, importGrafana, importSummary, useGrafanaStatus, type Ask } from "./grafana";
+import type { GrafanaImport } from "./api";
+
+/** Grafana's dashboard JSON can be much bigger than a Monicomm export (api: grafana.MAX_BYTES). */
+const MAX_GRAFANA_BYTES = 10 * 1024 * 1024;
+
+/** A Grafana dashboard JSON (the model, the HTTP API's reply or an external export)? */
+export function isGrafana(raw: unknown): raw is Record<string, unknown> {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return false;
+  const o = raw as Record<string, unknown>;
+  if (o.kind === "monicomm-dashboard") return false;
+  const model = (o.dashboard && typeof o.dashboard === "object" ? o.dashboard : o) as Record<
+    string,
+    unknown
+  >;
+  return Array.isArray(model.panels) || Array.isArray(model.rows);
+}
 import "./boards.css";
 
 /** Archived dashboards show only under "archived"; the other views hide them. */
@@ -118,7 +137,14 @@ function TemplatePicker(props: { onPick: (id: TemplateId) => void; onClose: () =
   );
 }
 
-export default function Boards({ onDevice }: { onDevice: (id: string) => void }) {
+export default function Boards({
+  onDevice,
+  ask = (m) => window.confirm(m),
+}: {
+  onDevice: (id: string) => void;
+  /** Asks a yes / no question (tests answer it). */
+  ask?: Ask;
+}) {
   const { t, relative } = useText();
   const [open, setOpen] = useState<string | null>(boardFromHash);
   const [list, setList] = useState<BoardList | null>(null);
@@ -128,6 +154,8 @@ export default function Boards({ onDevice }: { onDevice: (id: string) => void })
   const [me, setMe] = useState<string | null>(null);
   const [kiosk, setKiosk] = useState<Kiosk | null>(kioskFromHash);
   const [picking, setPicking] = useState(false);
+  const [pickingGrafana, setPickingGrafana] = useState(false);
+  const grafana = useGrafanaStatus();
   const fileInput = useRef<HTMLInputElement>(null);
   const devices = useDevices();
 
@@ -223,16 +251,52 @@ export default function Boards({ onDevice }: { onDevice: (id: string) => void })
     });
   };
 
+  /** Tell how a Grafana import went, then open the dashboard. */
+  const grafanaDone = (result: GrafanaImport) => {
+    const summary = importSummary(result, t);
+    if (result.missing_devices.length)
+      toast.warning(
+        `${summary} ${t("b_grafana_missing").replace("{devices}", result.missing_devices.join(", "))}`,
+      );
+    else toast.success(summary);
+    setOpen(result.dashboard.id);
+  };
+
+  const importGrafanaFile = async (raw: Record<string, unknown>) => {
+    try {
+      const result = await importGrafana({ dashboard: raw }, t, ask);
+      if (result) grafanaDone(result);
+    } catch (err) {
+      const code = err instanceof ApiError ? err.detail : undefined;
+      toast.error(code === "old_format" ? t("b_grafana_old_format") : t("b_grafana_bad"));
+    }
+  };
+
   const importFile = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = ""; // the same file can be chosen again
     if (!file) return;
+    if (file.size > MAX_GRAFANA_BYTES) {
+      toast.error(t("b_import_too_big"));
+      return;
+    }
+    const text = await file.text();
+    let raw: unknown = null;
+    try {
+      raw = JSON.parse(text);
+    } catch {
+      // not JSON: fromExport says so below
+    }
+    if (isGrafana(raw)) {
+      await importGrafanaFile(raw);
+      return;
+    }
     if (file.size > MAX_IMPORT_BYTES) {
       toast.error(t("b_import_too_big"));
       return;
     }
     try {
-      const { input, missing } = fromExport(await file.text(), devices, t("b_import_missing_tag"));
+      const { input, missing } = fromExport(text, devices, t("b_import_missing_tag"));
       await make(input, () =>
         missing.length
           ? toast.warning(t("b_import_missing").replace("{devices}", missing.join(", ")))
@@ -354,10 +418,16 @@ export default function Boards({ onDevice }: { onDevice: (id: string) => void })
                 aria-hidden="true"
                 onChange={(e) => void importFile(e)}
               />
-              <Button onClick={() => fileInput.current?.click()}>
+              <Button onClick={() => fileInput.current?.click()} title={t("b_import_hint")}>
                 <Upload size={16} aria-hidden="true" />
                 {t("b_import")}
               </Button>
+              {grafana?.connected && (
+                <Button onClick={() => setPickingGrafana(true)}>
+                  <BarChart3 size={16} aria-hidden="true" />
+                  {t("b_grafana_from_button")}
+                </Button>
+              )}
               <Button variant="primary" onClick={() => setPicking(true)}>
                 <Plus size={16} aria-hidden="true" />
                 {t("b_new")}
@@ -367,6 +437,20 @@ export default function Boards({ onDevice }: { onDevice: (id: string) => void })
         </span>
       </div>
       {picking && <TemplatePicker onPick={fromTemplate} onClose={() => setPicking(false)} />}
+      {pickingGrafana && (
+        <GrafanaPicker
+          onClose={() => setPickingGrafana(false)}
+          onImported={(results, failed) => {
+            setPickingGrafana(false);
+            if (failed) toast.error(t("b_grafana_some_failed").replace("{n}", String(failed)));
+            if (results.length === 1) grafanaDone(results[0]);
+            else if (results.length) {
+              toast.success(t("b_grafana_imported_n").replace("{n}", String(results.length)));
+              load();
+            }
+          }}
+        />
+      )}
       {items.length === 0 ? (
         <EmptyState
           icon={<LayoutDashboard size={28} />}
@@ -432,6 +516,7 @@ export default function Boards({ onDevice }: { onDevice: (id: string) => void })
                         <button type="button" className="link" onClick={() => setOpen(b.id)}>
                           {b.title}
                         </button>
+                        {b.grafana_uid && <Tag muted>{t("b_grafana_tag")}</Tag>}
                         {b.description && (
                           <div className="muted board-list__desc">{b.description}</div>
                         )}

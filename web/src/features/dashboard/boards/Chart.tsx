@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useRef, type RefObject } from "react";
 import { BarChart, GaugeChart, LineChart } from "echarts/charts";
 import {
   GridComponent,
@@ -10,6 +10,7 @@ import * as echarts from "echarts/core";
 import { CanvasRenderer } from "echarts/renderers";
 import type { PanelOptions, Result, Unit } from "./api";
 import { CHART_TOKENS, formatValue, token } from "./format";
+import { useThemeKey } from "./theme";
 
 // Only the parts the panels use, so the bundle stays small (and nothing is fetched at runtime).
 echarts.use([
@@ -25,22 +26,6 @@ echarts.use([
 
 export type ChartKind = "timeseries" | "bar" | "gauge" | "sparkline";
 export type ChartHandle = echarts.EChartsType;
-
-/** Changes when the light / dark theme is switched, so charts re-read the tokens. */
-function useThemeKey(): string {
-  const [theme, setTheme] = useState(() => document.documentElement.dataset.theme ?? "");
-  useEffect(() => {
-    const observer = new MutationObserver(() =>
-      setTheme(document.documentElement.dataset.theme ?? ""),
-    );
-    observer.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ["data-theme"],
-    });
-    return () => observer.disconnect();
-  }, []);
-  return theme;
-}
 
 function thresholdLines(options: PanelOptions) {
   const lines = [

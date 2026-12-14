@@ -27,6 +27,7 @@ import {
 } from "./api";
 import type { VarValues } from "./vars";
 import { Chart, type ChartHandle } from "./Chart";
+import { GrafanaBody } from "./grafana";
 import { download, downloadText, fileName, formatValue, latest, statusFor, toCsv } from "./format";
 
 /** What every panel of one dashboard shares: the time range, a refresh tick, the device list. */
@@ -300,6 +301,8 @@ export function PanelBody(props: {
       return <StatusBody panel={panel} ctx={ctx} />;
     case "events":
       return <EventsBody panel={panel} ctx={ctx} />;
+    case "grafana":
+      return <GrafanaBody panel={panel} range={ctx.range} tick={ctx.tick} />;
     case "text":
       // plain text only: React escapes it, and nothing is parsed as HTML or Markdown
       return <p className="board-text">{panel.options.text}</p>;

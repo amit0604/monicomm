@@ -110,6 +110,22 @@ same data store and the same local LLM service.
   value in before calling `POST /query`, so the query API is unchanged. Time ranges include `15m`.
   Archive: `PUT|DELETE /{id}/archive` (204; migration 004 `dashboard_archive`). Per user, like a star: it hides the
   dashboard from that user's list only, and anyone who can open the dashboard may do it. Every summary has `archived`.
+  Grafana import (`/api/v1/dashboards/grafana`, `api/app/modules/dashboards/grafana.py` and `grafana_router.py`):
+  `GET ""` → `{connected, embed_url}` (any signed-in user; `embed_url` null when no connection or embedding is off) ·
+  `GET /search?q=` → `{items: [{uid, title, folder, tags, imported: [{id, title}]}]}` (technicians and admins; 404
+  `not_configured`, 502 `{code}` when Grafana fails) · `POST /import` `{dashboard}` (a JSON file exported from Grafana:
+  the model, the HTTP API's `{dashboard, meta}` or an external export) or `{uid}` (read from the connection), plus
+  `replace: <id>` (update that earlier import: title, description and spec; who sees it is kept) or `new: true`
+  (import again as another one) → `{dashboard, native, embedded, skipped, missing_devices, updated}`; 409
+  `{code: already_imported, id, title, can_edit}` when one with that uid exists and neither was given; 409
+  `{code: different_dashboard}`; 422 `{code: not_grafana | monicomm_file | old_format}`. Each Grafana panel becomes a
+  native panel when every visible query names a catalog metric (guessed from the query text; device labels matched by
+  IP, then name; a device-like Grafana variable becomes `$device`), else a `grafana` panel
+  (`options.grafana: {uid, panel_id, slug, org_id}`, no queries) the browser shows from Grafana's panel embed
+  (`/d-solo/<uid>/<slug>?panelId=…&from=now-<range>&theme=…`, sandboxed iframe), else it is skipped with a reason
+  (`no_uid`, `no_panel_id`, `too_many`, `invalid`). Collapsed rows are flattened; Grafana's 24 columns become 12.
+  `spec.grafana` `{uid, title, version, imported_at, native, embedded, skipped: [{title, type, reason}]}` keeps where
+  it came from; summaries carry `grafana_uid`.
 - **Dashboards tab** (`web/src/features/dashboard/boards/`, loaded only when opened): list with search, star and
   duplicate; a 12-column grid (react-grid-layout) of panels: time series, stat, gauge, top-N bar, table, device status grid,
   event list, text (plain text only). Edit mode drags and resizes panels and edits them in a side drawer with a live
@@ -123,7 +139,9 @@ same data store and the same local LLM service.
   by name; missing ones are listed, and a panel left with none of its devices keeps them (it shows nothing) and is
   marked "device missing". Kiosk (`?kiosk=1`, optionally `&rotate=<id>,<id>&every=60`): full screen, dark, no
   navigation or edit controls; "Kiosk: starred" rotates through the starred dashboards every minute (archived ones
-  left out). Less-used actions (export, kiosk, archive, delete) sit in the dashboard's ⋯ More menu; delete still
+  left out). Import also takes a Grafana dashboard JSON; "From Grafana" (with a connection) searches the site's Grafana
+  and imports the ticked ones; an imported dashboard shows what was imported and what wasn't under its title and has
+  "Update from Grafana" in ⋯ More. Less-used actions (export, kiosk, archive, delete) sit in the dashboard's ⋯ More menu; delete still
   asks first and is only there for the owner and admins. All, Starred and Mine hide archived dashboards; Archived
   lists them, each with an Unarchive button.
 - **Current state:** Overview, Devices, Device details and Events views in `web/src/features/dashboard/`. The only source is
@@ -214,6 +232,13 @@ same data store and the same local LLM service.
   read-only tools `list_devices`, `get_device`, `list_events`, `list_incidents`, `get_incident`, `network_map`, all
   `readOnlyHint`. Every request needs an access token made on the Admin page (hash stored, shown once), also when
   login is off.
+- **Grafana** (`api/app/core/grafana.py`, `/api/v1/admin/grafana`, admins): one connection, `GET` · `PUT` (`{url,
+  embed_url, token, verify_tls, embed}`; an empty token keeps the stored one) · `DELETE` · `POST /test` (Grafana's
+  version and the number of dashboards the token sees; saves nothing). `url` is how the api reaches Grafana,
+  `embed_url` how browsers do ("" = the same); both inside the closed network. The token (a Viewer service account) is
+  stored encrypted (`secret_box`), never returned or logged. Monicomm only sends GET (`/api/health`, `/api/search`,
+  `/api/dashboards/uid/<uid>`), no redirects, at most 10 MB. Embedded panels need `allow_embedding` in Grafana and
+  the browser address in `MONICOMM_GRAFANA_FRAME_SRC` (the web container's CSP `frame-src`).
 - Lists are JSON files in `MONICOMM_CONFIG_DIR` (volume `config-data`), mode 600, until the DB lands.
 
 #### Change impact analysis ("what if")
@@ -919,6 +944,8 @@ and a one-line entry in the decision log below.
 | 2026-11-25 | Merged the two i18n systems into `web/src/i18n/`: English default, Hebrew via the top-bar toggle (replaces the Dashboard-only Hebrew-default `text.tsx`); module names stay in English | PROPOSED (confirm with the team) |
 | 2026-11-25 | Live data source for Dashboard/Mapper/Analyzer from the collectors' ingest snmp_metric files; combined with demo in dev demo mode (`api/app/core/live_snmp.py`; with `MONICOMM_INVESTIGATOR_INGEST_DIR` set and demo off the source is live, in dev demo mode it is demo + live and stays labelled "demo"; a cloud model (gemini) only gets the demo half) | PROPOSED |
 | 2026-12-13 | Licensed under MIT (`LICENSE`) | DECIDED |
+| 2026-12-14 | Grafana dashboards are imported as normal team dashboards: panels on Monicomm's own metrics become native panels, the rest are shown from the site's Grafana through its panel embed, anything else is listed as not imported with the reason. Import from a JSON file (no connection) or from one read-only Grafana connection on Admin > Data sources (Viewer service account token, encrypted, GET only). The Grafana uid is kept, so an import can be updated | DECIDED |
+| 2026-12-14 | **Exception** to "the browser may only load from this server": frames from the site's own Grafana, only the addresses in `MONICOMM_GRAFANA_FRAME_SRC` (CSP `frame-src`, filled into the nginx template at start; empty by default). The embed is a sandboxed iframe; Grafana must allow embedding | DECIDED |
 | 2026-12-13 | The chat assistant is named ChatIA (was ChatIAF); the login page is in English only; the language button is an icon with a menu | DECIDED |
 | 2026-12-13 | The Investigator's listener polls in a worker thread and writes each changed incident once per poll, so a backlog can't keep the api from starting; incident writes from the api and the listener share `store.write_lock` | DECIDED |
 | 2026-12-13 | Device type `vm` is added (API `DeviceType`, inventory role). A live device's type is the role an admin set in Admin > Devices when that role is a type, else a guess from sysDescr/model (network gear, then VM, then server). The Mapper draws each type with its own icon (Lucide shapes, inlined) | DECIDED |
