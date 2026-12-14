@@ -531,3 +531,10 @@ def test_import_is_stored_as_a_normal_dashboard(api, monkeypatch):
         assert replaced.json()["dashboard"]["version"] == 2
     finally:
         db.close()
+
+
+def test_import_refuses_a_uid_that_is_a_path(api, monkeypatch):
+    FakeStore().install(monkeypatch)
+    login(api, "tech")
+    for uid in ("../../api/admin/users", "a/b", "x?y=1", ""):
+        assert api.post(IMPORT, json={"uid": uid}).status_code == 422

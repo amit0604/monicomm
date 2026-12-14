@@ -79,7 +79,8 @@ async def search(me: ActorDep, q: Annotated[str, Query(max_length=200)] = "") ->
 class ImportIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     dashboard: dict[str, Any] | None = None  # a Grafana JSON file
-    uid: str | None = Field(default=None, max_length=64)  # from the connection
+    # from the connection; Grafana uids are letters, digits, - and _ (never a path)
+    uid: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]{1,64}$")
     replace: str | None = Field(default=None, max_length=36)  # update this earlier import
     new: bool = False  # import again as another dashboard
 
