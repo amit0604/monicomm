@@ -339,6 +339,16 @@ same data store and the same local LLM service.
   from the Dashboard's `DataSource` (same ids and status). A link is `{a: {device_id, port}, b: {device_id, port}, medium,
   speed_mbps, status, reason}`; `medium` is `fiber|copper|wireless|wan`, `status` is `up|degraded|down|unknown`. 503
   `no_data_source` when no source is connected. Read-only.
+  **Shared positions** (`api/app/modules/mapper/positions.py`, `mapper_positions.json` in the config volume): where
+  people moved devices on the map, per arrangement, the same for every user. `GET /positions` →
+  `{mesh: {device_id: {x, y}}, hierarchy: {...}}` (anyone who can see the map); `PUT /positions`
+  `{arrangement, positions: {device_id: {x, y}}}` keeps the devices named and leaves the others (the web sends only the
+  device just dragged; the file is written only when a position changed); `DELETE /positions/{arrangement}` is Reset
+  layout, for everyone. PUT and DELETE: technicians and admins (viewers 403, and the map doesn't let them drag). Limits:
+  at most 5000 devices per arrangement (413), coordinates finite and within ±1,000,000, ids 1-200 characters (422).
+  A damaged file lays the map out (GET) and is never overwritten (409). The web refreshes positions every 30 s, so
+  moves by others show up; a browser's old localStorage positions (`monicomm.mapper.positions`) go to the server once,
+  when it has none for that arrangement, and are only read as a fallback when the server can't be reached.
 - **How status is decided:** the link list (`LinkSource` in `api/app/modules/mapper/models.py`) only says which ports
   connect; the status comes from the inventory's ports and devices, worst finding first: device offline or port down →
   `down`; device not polled recently → `unknown`; port at or over the shared link-load warning (`util_status` in
@@ -953,6 +963,7 @@ and a one-line entry in the decision log below.
 | 2026-12-13 | Mapper links are one per cable, decided by port, not one per device pair: parallel cables and LAG members each show, and a lesser source (CDP, Checkmk) adds a cable LLDP doesn't see when both its ports are named and new | DECIDED |
 | 2026-12-13 | The Mapper places endpoints that speak no LLDP/CDP on their switch's access port from the ARP and MAC address tables, read over SNMP (no SSH, no device login). The SNMP collector polls the MAC tables every 15 minutes | DECIDED |
 | 2026-12-13 | Mapper links are remembered: a link no table reports any more is never dropped by itself; it shows as not seen, and after 24 h (configurable) asks a technician to keep or remove it. The Mapper's only write is this memory, never a device | DECIDED |
+| 2026-12-14 | Mapper positions are shared: a device moved on the map is saved on the server (`mapper_positions.json`, `/api/v1/mapper/positions`, section 2.5) and every user sees the same layout; Reset layout clears it for everyone. Technicians and admins move devices, viewers only look. Replaces the per-browser positions of 2026-12-13 (moved to the server once); the arrangement choice stays per browser. Still a write to the Mapper's own files only, never a device | PROPOSED |
 
 ---
 

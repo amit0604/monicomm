@@ -4,7 +4,6 @@ import { useEffect, useRef } from "react";
 import type { LinkStatus, MapLink, MapNode } from "./api";
 import { deviceIcon } from "./icons";
 import { hierarchy, type Point } from "./layout";
-import { loadPositions, savePositions } from "./positions";
 import { DEVICE_TONE, LINK_LINE, LINK_TONE, MEDIUM_TOKEN, shortPort } from "./model";
 
 /** Hierarchy: the core on top, devices under it. Mesh: devices pulled together by their links. */
@@ -159,6 +158,10 @@ export function TopologyGraph(props: {
   arrangement: Arrangement;
   /** Changes when the user resets the map: lay it out again, forgetting moved devices. */
   resetKey?: number;
+  /** Where people moved devices in this arrangement (shared by every user). */
+  positions: Map<string, Point>;
+  /** A device was dragged to a new spot. Without it (viewers) devices can't be moved. */
+  onMove?: (id: string, at: Point) => void;
   selected: Selection;
   onSelect: (selection: Selection) => void;
   theme: string;
@@ -167,18 +170,21 @@ export function TopologyGraph(props: {
   linkLabel: (s: LinkStatus) => string;
 }) {
   const { nodes, links, allLinks, arrangement, resetKey = 0, selected, onSelect } = props;
+  const { positions, onMove } = props;
   const { theme, label, deviceLabel, linkLabel } = props;
   const host = useRef<HTMLDivElement>(null);
   const cy = useRef<Core | null>(null);
   const drawn = useRef(""); // the devices, links and arrangement the positions are for
   const select = useRef(onSelect);
-  const arranged = useRef(arrangement); // for the drag handler, set once
+  const moved = useRef(onMove); // for the drag handler, set once
+  const placed = useRef(positions); // for the redraw, which must not run on every move
   useEffect(() => {
     select.current = onSelect;
   }, [onSelect]);
   useEffect(() => {
-    arranged.current = arrangement;
-  }, [arrangement]);
+    moved.current = onMove;
+    cy.current?.autoungrabify(!onMove);
+  }, [onMove]);
 
   useEffect(() => {
     const graph = cytoscape({
@@ -194,12 +200,12 @@ export function TopologyGraph(props: {
     graph.on("tap", (e) => {
       if (e.target === graph) select.current(null);
     });
-    // Remember where the user put the devices, so the map looks the same next time.
-    graph.on("dragfree", "node", () => {
-      const at = new Map<string, Point>();
-      graph.nodes().forEach((n) => at.set(n.id(), { ...n.position() }));
-      savePositions(arranged.current, at);
+    // Keep where the user put a device, so the map looks the same next time and for everyone.
+    graph.on("dragfree", "node", (e) => {
+      const node = e.target as { id(): string; position(): Point };
+      moved.current?.(node.id(), { ...node.position() });
     });
+    graph.autoungrabify(!moved.current);
     cy.current = graph;
     // The panel changes width with the window and the side nav, so keep the whole map in view.
     const resize = new ResizeObserver(() => {
@@ -236,9 +242,8 @@ export function TopologyGraph(props: {
       if (!same && arrangement === "mesh") mesh(graph);
       if (!same) {
         // Devices the user moved go back where they put them; new devices keep the layout's spot.
-        const moved = loadPositions(arrangement);
         graph.nodes().forEach((n) => {
-          const p = moved.get(n.id());
+          const p = placed.current.get(n.id());
           if (p) n.position(p);
         });
       }
@@ -252,6 +257,16 @@ export function TopologyGraph(props: {
     });
     return () => cancelAnimationFrame(frame);
   }, [nodes, links, allLinks, arrangement, resetKey, theme, deviceLabel, linkLabel]);
+
+  // Someone (here or in another browser) moved devices: put them there, unless one is in a hand.
+  useEffect(() => {
+    placed.current = positions;
+    cy.current?.nodes().forEach((n) => {
+      const p = positions.get(n.id());
+      const now = n.position();
+      if (p && !n.grabbed() && (p.x !== now.x || p.y !== now.y)) n.position(p);
+    });
+  }, [positions]);
 
   const selectedRef = useRef(selected);
   useEffect(() => {

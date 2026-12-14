@@ -165,7 +165,9 @@ for the Mapper and Analyzer.
 table (every 15 minutes), all read-only, with no login to the devices. A device's role on **Data sources** (switch,
 router, firewall, server, vm, access point) sets its icon on the map. A link that stops being reported stays on the
 map as "not seen"; after `MONICOMM_MAPPER_UNSEEN_ALERT_HOURS` (24) the Mapper asks a technician to **Keep** or
-**Remove** it. The remembered links are in `mapper_links.json` in the config volume. That poller runs as its own small stack (`collector/provider/README.md`, and
+**Remove** it. The remembered links are in `mapper_links.json` in the config volume. Where technicians move devices on the
+map is saved on the server (`mapper_positions.json`), so everyone sees the same layout; **Reset layout** clears it for
+everyone, and viewers can't move devices. That poller runs as its own small stack (`collector/provider/README.md`, and
 [Portainer](#portainer)); the provider's on/off switch here decides whether its data counts.
 
 ### 7. MCP (optional)

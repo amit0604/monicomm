@@ -11,6 +11,8 @@ declare module "cytoscape" {
     degree(): number;
     position(): { x: number; y: number };
     position(to: { x: number; y: number }): Element;
+    /** True while the user holds the node (dragging it). */
+    grabbed(): boolean;
   }
   export interface Collection {
     length: number;
@@ -44,6 +46,8 @@ declare module "cytoscape" {
     on(events: string, handler: (event: EventObject) => void): Core;
     fit(elements?: Collection, padding?: number): void;
     resize(): void;
+    /** true: nodes can't be grabbed (dragged). */
+    autoungrabify(on: boolean): Core;
     destroy(): void;
   }
   export default function cytoscape(options: Record<string, unknown>): Core;

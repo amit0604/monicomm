@@ -1006,7 +1006,11 @@ export const en = {
   "map.a_hierarchy": "Hierarchy",
   "map.resetLayout": "Reset layout",
   "map.deviceTypes": "Device types",
-  "map.resetLayoutHint": "Forget where you moved devices and arrange the map again",
+  "map.resetLayoutHint": "Forget where devices were moved and arrange the map again, for everyone",
+  "map.layoutNotSaved":
+    "Couldn't save the layout on the server: others don't see your last change.",
+  "map.layoutOffline":
+    "Couldn't load the shared layout: the map is arranged automatically for now.",
   "map.a_mesh": "Mesh",
   "map.m_fiber": "Fiber",
   "map.m_copper": "Copper",
