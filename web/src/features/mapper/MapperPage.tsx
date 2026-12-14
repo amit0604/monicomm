@@ -39,7 +39,8 @@ import {
 import type { Filters } from "./model";
 import { useMapText } from "./text";
 import { TopologyGraph, type Arrangement, type Selection } from "./TopologyGraph";
-import { clearPositions } from "./positions";
+import { useSharedPositions } from "./positions";
+import { useSession } from "../auth/session";
 import "./mapper.css";
 
 const ARRANGEMENT_KEY = "monicomm.mapper.arrangement";
@@ -86,6 +87,15 @@ function MapperView(props: { topology: Topology; theme: string; reload: () => vo
   const [selected, setSelected] = useState<Selection>(null);
   const [arrangement, setArrangement] = useState<Arrangement>(savedArrangement);
   const [resetKey, setResetKey] = useState(0);
+  // Login off (dev / demo): everyone edits, as the api allows.
+  const role = useSession()?.role;
+  const canEdit = role !== "viewer";
+  const shared = useSharedPositions(canEdit);
+  const { move } = shared;
+  const onMove = useCallback(
+    (id: string, at: { x: number; y: number }) => move(arrangement, id, at),
+    [move, arrangement],
+  );
   const arrange = (a: Arrangement) => {
     setArrangement(a);
     try {
@@ -172,18 +182,20 @@ function MapperView(props: { topology: Topology; theme: string; reload: () => vo
               {t(`a_${a}`)}
             </button>
           ))}
-          <button
-            type="button"
-            className="mapper__chip"
-            title={t("resetLayoutHint")}
-            onClick={() => {
-              clearPositions(arrangement);
-              setResetKey((n) => n + 1);
-            }}
-          >
-            <RotateCcw size={16} aria-hidden="true" />
-            {t("resetLayout")}
-          </button>
+          {canEdit && (
+            <button
+              type="button"
+              className="mapper__chip"
+              title={t("resetLayoutHint")}
+              onClick={() => {
+                shared.reset(arrangement);
+                setResetKey((n) => n + 1);
+              }}
+            >
+              <RotateCcw size={16} aria-hidden="true" />
+              {t("resetLayout")}
+            </button>
+          )}
         </fieldset>
         <label className="mapper__select">
           {t("status")}
@@ -203,6 +215,18 @@ function MapperView(props: { topology: Topology; theme: string; reload: () => vo
         </label>
       </div>
 
+      {shared.saveFailed && (
+        <p className="mapper__banner" role="status">
+          <TriangleAlert size={16} aria-hidden="true" />
+          {t("layoutNotSaved")}
+        </p>
+      )}
+      {shared.offline && !shared.saveFailed && (
+        <p className="mapper__banner" role="status">
+          <TriangleAlert size={16} aria-hidden="true" />
+          {t("layoutOffline")}
+        </p>
+      )}
       <UnseenLinks
         links={unseenTooLong(topology)}
         byId={byId}
@@ -212,19 +236,25 @@ function MapperView(props: { topology: Topology; theme: string; reload: () => vo
       />
       <div className="mapper__main">
         <Panel className="mapper__canvas">
-          <TopologyGraph
-            nodes={topology.nodes}
-            links={links}
-            allLinks={topology.links}
-            arrangement={arrangement}
-            resetKey={resetKey}
-            selected={selected}
-            onSelect={setSelected}
-            theme={theme}
-            label={t("graph")}
-            deviceLabel={deviceLabel}
-            linkLabel={linkLabel}
-          />
+          {shared.positions ? (
+            <TopologyGraph
+              nodes={topology.nodes}
+              links={links}
+              allLinks={topology.links}
+              arrangement={arrangement}
+              resetKey={resetKey}
+              positions={shared.positions[arrangement]}
+              onMove={canEdit ? onMove : undefined}
+              selected={selected}
+              onSelect={setSelected}
+              theme={theme}
+              label={t("graph")}
+              deviceLabel={deviceLabel}
+              linkLabel={linkLabel}
+            />
+          ) : (
+            <Skeleton rows={6} label={t("loading")} />
+          )}
           <Legend />
         </Panel>
         <Details
