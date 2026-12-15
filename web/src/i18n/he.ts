@@ -401,6 +401,62 @@ export const he: Partial<Messages> = {
   "dash.b_grafana_import_n": "ייבוא ({n})",
   "dash.b_grafana_error_unauthorized":
     "Grafana דחה את הטוקן. בקשו ממנהל לבדוק אותו בניהול > מקורות נתונים.",
+  "dash.b_grafana_blocked_frame_src":
+    "Monicomm עדיין לא מאפשר פאנלים מ-{origin}. מנהל מגדיר את משתנה ה-stack‏ MONICOMM_GRAFANA_FRAME_SRC={origin} ומעדכן את ה-stack.",
+  "dash.b_grafana_blocked_grafana":
+    "Grafana לא מאפשר לדפים אחרים להציג את הפאנלים שלו. ב-grafana.ini הגדר [security] allow_embedding = true והפעל מחדש את Grafana.",
+  "dash.b_grafana_open": "פתח ב-Grafana",
+  "dash.b_grafana_error_dns": "לא נמצא השם של Grafana.",
+  "dash.b_grafana_error_refused": "Grafana דחה את החיבור.",
+  "dash.b_grafana_error_timeout": "Grafana לא ענה בזמן.",
+  "dash.b_grafana_error_tls_untrusted": "התעודה של Grafana אינה מהימנה.",
+  "dash.b_grafana_error_tls_name": "התעודה של Grafana מיועדת לשם אחר.",
+  "dash.b_grafana_error_tls_not_https": "הכתובת של Grafana היא http ולא https.",
+  "dash.b_grafana_error_tls": "החיבור המאובטח ל-Grafana נכשל.",
+  "dash.b_grafana_error_redirected": "הכתובת של Grafana מפנה למקום אחר.",
+  "grafana.error.dns":
+    "השרת לא מוצא את השם שבכתובת. בדוק את הכתובת או השתמש בכתובת ה-IP של Grafana.",
+  "grafana.error.refused":
+    "אף אחד לא עונה בפורט הזה. דרך ingress‏ Grafana בדרך כלל ב-443, בלי פורט בכתובת.",
+  "grafana.error.timeout":
+    "Grafana לא ענה בזמן. ייתכן שהפורט חסום: דרך ingress השאר את הכתובת בלי פורט.",
+  "grafana.error.tls_untrusted":
+    "התעודה של Grafana חתומה על ידי רשות שהשרת לא סומך עליה. הוסף את ה-CA של הארגון בתעודות מהימנות למטה, או בטל את בדיקת התעודה.",
+  "grafana.error.tls_name": "התעודה של Grafana מיועדת לשם אחר. השתמש בשם שעל התעודה.",
+  "grafana.error.tls_not_https":
+    "הפורט הזה הוא http ולא https. השתמש ב-http במקום https בתחילת הכתובת.",
+  "grafana.error.tls": "החיבור המאובטח ל-Grafana נכשל.",
+  "grafana.error.redirected": "הכתובת מפנה ל-{location}. השתמש בכתובת הזו.",
+  "grafana.test_ok_embed_frame_src":
+    "מחובר ל-Grafana {version}:‏ {dashboards} דשבורדים. פאנלים מ-Grafana עדיין לא יוצגו: הגדר את משתנה ה-stack‏ MONICOMM_GRAFANA_FRAME_SRC={origin} ועדכן את ה-stack.",
+  "grafana.test_ok_embed_grafana":
+    "מחובר ל-Grafana {version}:‏ {dashboards} דשבורדים. פאנלים מ-Grafana עדיין לא יוצגו: הגדר [security] allow_embedding = true ב-grafana.ini והפעל מחדש את Grafana.",
+  "grafana.verify_tls_help":
+    "חתום על ידי ה-CA של הארגון? הוסף אותו בתעודות מהימנות במקום לבטל את הבדיקה.",
+  "trust.title": "תעודות מהימנות",
+  "trust.intro":
+    "רשויות האישורים (CA) של הארגון. Monicomm סומך עליהן, בנוסף לרגילות, כשהוא מתחבר ל-Grafana, לשרת ה-AI, ל-SSO ול-LDAP. תעודות בלבד, לעולם לא מפתח פרטי.",
+  "trust.none": "לא נוספו",
+  "trust.count": "{n} מהימנות",
+  "trust.list": "רשויות אישורים מהימנות",
+  "trust.issued_by": "הונפקה על ידי {issuer}",
+  "trust.until": "בתוקף עד {when}",
+  "trust.pem": "תעודת CA ‏(PEM)",
+  "trust.pem_help":
+    "הדבק תעודה אחת או יותר, או בחר קובץ ‎.pem‏, ‎.crt או ‎.cer. שמירה מחליפה את התעודות שלמעלה.",
+  "trust.save": "שמור תעודות",
+  "trust.file": "בחר קובץ",
+  "trust.remove": "הסר הכל",
+  "trust.confirm_remove":
+    "להסיר את התעודות המהימנות? חיבורים לשרתים שחתומים בהן ייכשלו עד שתוסיף אותן שוב.",
+  "trust.saved": "נשמר: {n} רשויות אישורים מהימנות.",
+  "trust.removed": "הוסר. רק רשויות האישורים הרגילות מהימנות.",
+  "admin.error.cert_empty": "הדבק תעודה קודם.",
+  "admin.error.cert_not_pem": "זו לא תעודה (PEM), או שהיא מכילה מפתח פרטי. הדבק רק את תעודת ה-CA.",
+  "admin.error.cert_unreadable": "לא ניתן לקרוא את התעודה. בדוק שהועתקה במלואה.",
+  "admin.error.cert_not_ca": "זו תעודת שרת ולא רשות אישורים. הוסף את ה-CA שחתם עליה.",
+  "admin.error.cert_too_many": "יותר מדי תעודות (עד 20).",
+  "admin.error.cert_too_big": "הקובץ גדול מדי בשביל תעודות.",
   "dash.b_grafana_error_unreachable": "לא ניתן להגיע ל-Grafana.",
   "dash.b_grafana_error_not_configured": "Grafana לא מחובר.",
   "dash.b_grafana_error_failed": "לא ניתן היה להציג את הלוחות של Grafana.",

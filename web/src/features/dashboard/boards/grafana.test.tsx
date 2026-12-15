@@ -65,11 +65,20 @@ const result: GrafanaImport = {
 let embedUrl: string | null = "https://grafana.noc.local";
 let imports: Record<string, unknown>[] = [];
 let alreadyImported = false;
+let blocked: "frame_src" | "grafana" | null = null;
 
 function respond(url: string, init?: RequestInit): Response {
   const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
   if (url.endsWith("/api/v1/dashboards/grafana"))
-    return json({ connected: embedUrl !== null, embed_url: embedUrl });
+    return blocked
+      ? json({
+          connected: true,
+          embed_url: null,
+          grafana_url: "https://grafana.noc.local",
+          embed_blocked: blocked,
+          origin: "https://grafana.noc.local",
+        })
+      : json({ connected: embedUrl !== null, embed_url: embedUrl });
   if (url.includes("/grafana/search"))
     return json({
       items: [
@@ -110,6 +119,7 @@ beforeEach(() => {
   embedUrl = "https://grafana.noc.local";
   imports = [];
   alreadyImported = false;
+  blocked = null;
   resetGrafanaStatus();
   window.location.hash = "#/dashboard/boards";
   vi.stubGlobal(
@@ -140,6 +150,25 @@ describe("Grafana panels", () => {
     expect(frame.tagName).toBe("IFRAME");
     expect(frame.getAttribute("src")).toContain("panelId=7&from=now-6h");
     expect(frame.getAttribute("sandbox")).toBe("allow-scripts allow-same-origin allow-popups");
+  });
+
+  it("says what to set when the browser would refuse the frame, with a link to Grafana", async () => {
+    blocked = "frame_src";
+    wrap(<GrafanaBody panel={grafanaPanel} range="6h" tick={0} />);
+    expect(
+      await screen.findByText(/MONICOMM_GRAFANA_FRAME_SRC=https:\/\/grafana.noc.local/),
+    ).toBeTruthy();
+    const link = screen.getByRole("link", { name: "Open in Grafana" });
+    expect(link.getAttribute("href")).toBe(
+      "https://grafana.noc.local/d/core-net-01/core-network?orgId=1&viewPanel=7&from=now-6h&to=now",
+    );
+    expect(document.querySelector("iframe")).toBeNull();
+  });
+
+  it("says when Grafana itself doesn't allow embedding", async () => {
+    blocked = "grafana";
+    wrap(<GrafanaBody panel={grafanaPanel} range="6h" tick={0} />);
+    expect(await screen.findByText(/allow_embedding = true/)).toBeTruthy();
   });
 
   it("says why when Grafana isn't set up", async () => {

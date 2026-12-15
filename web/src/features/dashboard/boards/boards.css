@@ -108,6 +108,7 @@
   min-height: 0;
   padding: 0 var(--space-3) var(--space-3);
   overflow: auto;
+  container-type: size; /* small panels (2 x 2) adapt below instead of overflowing */
 }
 
 .board-panel__body .empty,
@@ -586,4 +587,53 @@
   padding: var(--space-2) var(--space-3);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
+}
+
+/* A panel from Grafana that this browser can't show: why, and a link to it in Grafana */
+.board-grafana-off {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: var(--space-2);
+  height: 100%;
+  min-height: 0;
+  overflow: auto;
+}
+
+.board-grafana-off__link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--text-sm);
+}
+
+/* Small panels: the content fits the panel instead of scrolling inside it */
+@container (max-height: 120px) {
+  .board-chart {
+    min-height: 0;
+  }
+
+  .board-stat {
+    gap: 0;
+  }
+
+  .board-stat__spark {
+    display: none;
+  }
+
+  .board-stat__value {
+    font-size: var(--text-xl);
+    line-height: var(--leading-xl);
+  }
+}
+
+@container (max-height: 70px) {
+  .board-stat__value {
+    font-size: var(--text-lg);
+    line-height: var(--leading-lg);
+  }
+
+  .board-panel__body .empty {
+    padding: 0;
+  }
 }

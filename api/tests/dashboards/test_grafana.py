@@ -248,6 +248,7 @@ def run(coro):
 # --- Admin connection and the GET-only client -----------------------------------------------
 
 seen: list[httpx.Request] = []
+EMBEDDING = {"allowed": True}  # grafana.ini allow_embedding
 
 
 def grafana_server(request: httpx.Request) -> httpx.Response:
@@ -257,6 +258,9 @@ def grafana_server(request: httpx.Request) -> httpx.Response:
     authed = request.headers.get("authorization") == "Bearer glsa_good"
     if path == "/api/health":
         return httpx.Response(200, json={"database": "ok", "version": "11.3.0"})
+    if path == "/login":
+        deny = {} if EMBEDDING["allowed"] else {"X-Frame-Options": "deny"}
+        return httpx.Response(200, content=b"<html>", headers=deny)
     if not authed:
         return httpx.Response(401, json={"message": "Unauthorized"})
     if path == "/api/search":
@@ -286,6 +290,7 @@ def api(monkeypatch, tmp_path):
     monkeypatch.setitem(users.SCRYPT, "n", 16)
     for key, value in {
         "ENV": "dev",
+        "GRAFANA_FRAME_SRC": "https://grafana.noc.local",
         "DEMO_DATA": "true",
         "AUTH_PROVIDER": "local",
         "USERS_FILE": str(tmp_path / "users.json"),
@@ -296,6 +301,8 @@ def api(monkeypatch, tmp_path):
     get_settings.cache_clear()
     auth._sessions.clear()
     seen.clear()
+    EMBEDDING["allowed"] = True
+    client_mod._embed_seen.clear()
     monkeypatch.setattr(client_mod, "transport", httpx.MockTransport(grafana_server))
     users.add(get_settings(), users.NewUser(name="admin", role="admin", password=PASSWORD))
     users.add(get_settings(), users.NewUser(name="tech", role="technician", password=PASSWORD))
@@ -328,10 +335,17 @@ def test_admin_saves_the_connection_and_never_returns_the_token(api, tmp_path):
     # an empty token keeps the stored one
     kept = api.put(ADMIN, json={**CONN, "token": "", "embed": False}).json()
     assert kept["has_token"] and kept["embed"] is False
-    assert api.get("/api/v1/dashboards/grafana").json() == {"connected": True, "embed_url": None}
+    off = api.get("/api/v1/dashboards/grafana").json()
+    assert off == {"connected": True, "embed_url": None, "grafana_url": None}
     api.put(ADMIN, json={**CONN, "token": ""})
     status = api.get("/api/v1/dashboards/grafana").json()
-    assert status == {"connected": True, "embed_url": "https://grafana.noc.local"}
+    assert status == {
+        "connected": True,
+        "embed_url": "https://grafana.noc.local",
+        "grafana_url": "https://grafana.noc.local",
+        "embed_blocked": None,
+        "origin": "https://grafana.noc.local",
+    }
     assert api.delete(ADMIN).status_code == 204
     assert api.get(ADMIN).json()["configured"] is False
 
@@ -345,7 +359,13 @@ def test_admin_refuses_addresses_outside_the_closed_network(api):
 
 def test_test_connection_uses_get_only_and_reports_errors(api):
     ok = api.post(f"{ADMIN}/test", json=CONN).json()
-    assert ok == {"ok": True, "version": "11.3.0", "dashboards": 2}
+    assert ok == {
+        "ok": True,
+        "version": "11.3.0",
+        "dashboards": 2,
+        "embedding": None,
+        "origin": "https://grafana.noc.local",
+    }
     assert {r.method for r in seen} == {"GET"}
     bad = api.post(f"{ADMIN}/test", json={**CONN, "token": "glsa_wrong"}).json()
     assert bad == {"ok": False, "error": "unauthorized"}
@@ -480,7 +500,8 @@ def test_import_refuses_bad_input_and_viewers(api, monkeypatch):
     login(api, "view")
     assert api.post(IMPORT, json={"dashboard": sample()}).status_code == 403
     assert api.get("/api/v1/dashboards/grafana/search").status_code == 403
-    assert api.get("/api/v1/dashboards/grafana").json() == {"connected": False, "embed_url": None}
+    gone = api.get("/api/v1/dashboards/grafana").json()
+    assert gone == {"connected": False, "embed_url": None, "grafana_url": None}
 
 
 def test_search_and_import_from_the_connection(api, monkeypatch):
@@ -538,3 +559,60 @@ def test_import_refuses_a_uid_that_is_a_path(api, monkeypatch):
     login(api, "tech")
     for uid in ("../../api/admin/users", "a/b", "x?y=1", ""):
         assert api.post(IMPORT, json={"uid": uid}).status_code == 422
+
+
+def test_status_says_why_panels_from_grafana_are_blocked(api, monkeypatch):
+    api.put(ADMIN, json=CONN)
+    monkeypatch.setenv("MONICOMM_GRAFANA_FRAME_SRC", "")
+    get_settings.cache_clear()
+    status = api.get("/api/v1/dashboards/grafana").json()
+    assert (status["embed_url"], status["embed_blocked"]) == (None, "frame_src")
+    assert status["grafana_url"] == "https://grafana.noc.local"
+    monkeypatch.setenv("MONICOMM_GRAFANA_FRAME_SRC", "grafana.noc.local")  # a host source works too
+    get_settings.cache_clear()
+    EMBEDDING["allowed"] = False  # allow_embedding off: Grafana sends X-Frame-Options: deny
+    status = api.get("/api/v1/dashboards/grafana").json()
+    assert (status["embed_url"], status["embed_blocked"]) == (None, "grafana")
+    tested = api.post(f"{ADMIN}/test", json=CONN).json()
+    assert tested["embedding"] == "grafana"
+
+
+def test_frame_src_matches_like_a_browser():
+    allowed = client_mod.frame_allowed
+    assert allowed("https://g.noc.local/", "https://g.noc.local")
+    assert allowed("https://g.noc.local:443", "https://g.noc.local")
+    assert allowed("https://g.noc.local", "http://x https://g.noc.local/")
+    assert not allowed("https://g.noc.local:3000", "https://g.noc.local")
+    assert not allowed("http://g.noc.local", "https://g.noc.local")
+    assert not allowed("https://g.noc.local", "")
+
+
+@pytest.mark.parametrize(
+    ("error", "code"),
+    [
+        (httpx.ConnectTimeout("timed out"), "timeout"),
+        (
+            httpx.ConnectError("[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed"),
+            "tls_untrusted",
+        ),
+        (httpx.ConnectError("[SSL: WRONG_VERSION_NUMBER] wrong version number"), "tls_not_https"),
+        (httpx.ConnectError("[Errno -2] Name or service not known"), "dns"),
+        (httpx.ConnectError("[Errno 111] Connection refused"), "refused"),
+        (httpx.ConnectError("something else"), "unreachable"),
+    ],
+)
+def test_connection_errors_say_why(error, code):
+    assert client_mod.reason(error) == code
+
+
+def test_a_redirect_says_where_to(api, monkeypatch):
+    def moved(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(308, headers={"location": "https://grafana.noc.local/api/health"})
+
+    monkeypatch.setattr(client_mod, "transport", httpx.MockTransport(moved))
+    tested = api.post(f"{ADMIN}/test", json={**CONN, "url": "http://grafana.noc.local"}).json()
+    assert tested == {
+        "ok": False,
+        "error": "redirected",
+        "location": "https://grafana.noc.local/api/health",
+    }

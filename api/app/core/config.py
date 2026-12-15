@@ -74,6 +74,9 @@ class Settings(BaseSettings):
     investigator_data_dir: str = "/data/investigator"
     investigator_window_s: int = 120
     investigator_poll_s: float = 5.0
+    # Grafana address(es) the web container's CSP lets the browser frame (space-separated)
+    # The api reads it too, to say why panels from Grafana can't be shown instead of a blank frame.
+    grafana_frame_src: str = ""
     link_util_warn: float = 0.8  # link load warning (Analyzer, Investigator, Mapper); critical 1.0
     mapper_unseen_alert_hours: float = 24.0  # a remembered link unseen this long is flagged
     analyzer_data_dir: str = "/data/analyzer"

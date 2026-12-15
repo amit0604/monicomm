@@ -163,3 +163,25 @@ def test_aged_out_entries_are_dropped():
     ]
     (sw,) = live_snmp.build(lines, now=NOW)
     assert sw.fdb == [(MAC_ESX, "2")]
+
+
+def test_the_slow_tables_keep_only_the_newest_line_of_each_row():
+    import json as _json
+
+    from app.core import live_snmp
+
+    def row(t, index, ip="10.0.0.1", m="snmp_arp"):
+        return _json.dumps(
+            {
+                "collector_id": "c1",
+                "source_ip": ip,
+                "measurement": m,
+                "polled_at": t,
+                "tags": {"index": index},
+                "fields": {},
+            }
+        )
+
+    lines = [row(1000, "1"), row(2000, "1"), row(1500, "2"), "not json", row(900, "1", "10.0.0.2")]
+    kept = sorted(live_snmp._newest_per_row(lines))
+    assert kept == sorted([row(2000, "1"), row(1500, "2"), row(900, "1", "10.0.0.2")])

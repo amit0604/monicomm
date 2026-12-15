@@ -47,6 +47,12 @@ type ErrorCode =
   | "missing_columns"
   | "too_many_rows"
   | "database_unavailable"
+  | "cert_empty"
+  | "cert_not_pem"
+  | "cert_unreadable"
+  | "cert_not_ca"
+  | "cert_too_many"
+  | "cert_too_big"
   | "failed";
 
 const PASSED_ON: ErrorCode[] = [
@@ -69,6 +75,8 @@ const PASSED_ON: ErrorCode[] = [
   "too_many_rows",
   "database_unavailable",
 ];
+// The trusted-certificates API's reasons, passed on with a cert_ prefix.
+const CERT_ERRORS = ["empty", "not_pem", "unreadable", "not_ca", "too_many", "too_big"];
 
 export class AdminError extends Error {
   constructor(readonly code: ErrorCode) {
@@ -78,6 +86,7 @@ export class AdminError extends Error {
 
 function codeOf(status: number, detail: string | undefined): ErrorCode {
   if (detail === "dev_only") return detail;
+  if (detail && CERT_ERRORS.includes(detail)) return `cert_${detail}` as ErrorCode;
   const known = PASSED_ON.find((c) => c === detail);
   if (known) return known;
   if (status === 401 || status === 403) return "access";
@@ -318,8 +327,13 @@ export type GrafanaView = GrafanaConnection | { configured: false; secret_key: b
 export interface GrafanaTestResult {
   ok: boolean;
   error?: string;
+  /** error "redirected": where Grafana sent us. */
+  location?: string;
   version?: string;
   dashboards?: number;
+  /** Why browsers won't show Grafana's panels here, if they won't. */
+  embedding?: "frame_src" | "grafana" | null;
+  origin?: string;
 }
 
 const GRAFANA = `${ADMIN}/grafana`;
@@ -351,4 +365,18 @@ export const teamsApi = {
   add: (form: TeamForm) => call<Team>("POST", TEAMS, form),
   update: (id: string, form: TeamForm) => call<Team>("PUT", team(id), form),
   remove: (id: string) => call<void>("DELETE", team(id)),
+};
+
+// Mirrors api/app/modules/admin/trust.py: the site's own certificate authorities.
+export interface TrustedCertificate {
+  subject: string;
+  issuer: string;
+  not_after: string;
+  serial: string;
+}
+const TRUST = `${ADMIN}/trust`;
+export const trustApi = {
+  get: () => call<{ certificates: TrustedCertificate[] }>("GET", TRUST),
+  save: (pem: string) => call<{ certificates: TrustedCertificate[] }>("PUT", TRUST, { pem }),
+  remove: () => call<void>("DELETE", TRUST),
 };

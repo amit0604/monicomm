@@ -17,6 +17,7 @@ from urllib.parse import urlencode
 import httpx
 import jwt
 
+from app.core import trust
 from app.core.airgap import check_url
 from app.core.auth_settings import SsoSettings, kept, role_for
 from app.core.config import get_settings
@@ -70,7 +71,7 @@ def _url(url: object, what: str = "SSO") -> str:
 def _client(cfg: SsoSettings) -> httpx.Client:
     return httpx.Client(
         timeout=TIMEOUT_S,
-        verify=cfg.ca_file or True,
+        verify=cfg.ca_file or trust.verify(),
         follow_redirects=False,
         transport=_transport,
     )

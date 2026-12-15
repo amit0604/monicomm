@@ -18,6 +18,7 @@ import json
 import httpx
 
 from app.ai import llm_settings
+from app.core import trust
 from app.core.airgap import ExternalEndpointError, check_url
 from app.core.config import Settings
 
@@ -92,7 +93,7 @@ async def list_models(base_url: str, provider: str = "ollama", api_key: str = ""
     else:
         url, headers = f"{validate_llm_url(base_url).rstrip('/')}/api/tags", {}
     try:
-        async with httpx.AsyncClient(timeout=10) as client:
+        async with httpx.AsyncClient(timeout=10, verify=trust.verify()) as client:
             resp = await client.get(url, headers=headers)
             resp.raise_for_status()
             data = resp.json()
@@ -133,7 +134,9 @@ async def _ollama(
     if tools:
         body["tools"] = tools
     try:
-        async with httpx.AsyncClient(timeout=settings.llm_timeout_s) as client:
+        async with httpx.AsyncClient(
+            timeout=settings.llm_timeout_s, verify=trust.verify()
+        ) as client:
             resp = await client.post(url, json=body)
             resp.raise_for_status()
             message = resp.json()["message"]
@@ -207,7 +210,9 @@ async def _openai(
     if tools:
         body["tools"] = tools  # Ollama and OpenAI take the same {"type": "function", ...} list
     try:
-        async with httpx.AsyncClient(timeout=settings.llm_timeout_s) as client:
+        async with httpx.AsyncClient(
+            timeout=settings.llm_timeout_s, verify=trust.verify()
+        ) as client:
             resp = await client.post(url, json=body, headers=_auth(settings.llm_api_key))
             resp.raise_for_status()
             return _from_openai(resp.json()["choices"][0]["message"])
@@ -236,7 +241,9 @@ async def _gemini_chat(messages: list[dict], settings: Settings) -> str:
     if system:
         body["systemInstruction"] = {"parts": [{"text": system}]}
     try:
-        async with httpx.AsyncClient(timeout=settings.llm_timeout_s) as client:
+        async with httpx.AsyncClient(
+            timeout=settings.llm_timeout_s, verify=trust.verify()
+        ) as client:
             resp = await client.post(
                 GEMINI_URL.format(model=settings.gemini_model),
                 json=body,
