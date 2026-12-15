@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { BarChart3, Download, Search } from "lucide-react";
+import { BarChart3, Download, ExternalLink, Search } from "lucide-react";
 import { ApiError } from "../../../lib/api";
 import { Button, EmptyState, ErrorState, Skeleton, StatusPill } from "../../../components/ui";
 import { useText } from "../text";
@@ -55,6 +55,18 @@ export function embedSrc(base: string, ref: GrafanaPanelRef, range: TimeRange, d
   return `${base.replace(/\/+$/, "")}${path}?${params.toString()}`;
 }
 
+/** The panel in Grafana itself, for when it can't be shown here. */
+export function grafanaPanelUrl(base: string, ref: GrafanaPanelRef, range: TimeRange) {
+  const params = new URLSearchParams({
+    orgId: String(ref.org_id),
+    viewPanel: String(ref.panel_id),
+    from: `now-${range}`,
+    to: "now",
+  });
+  const path = `/d/${encodeURIComponent(ref.uid)}/${encodeURIComponent(ref.slug || "_")}`;
+  return `${base.replace(/\/+$/, "")}${path}?${params.toString()}`;
+}
+
 /** A panel shown from Grafana: an iframe, or why it can't be shown. */
 export function GrafanaBody(props: { panel: Panel; range: TimeRange; tick: number }) {
   const { t } = useText();
@@ -62,14 +74,30 @@ export function GrafanaBody(props: { panel: Panel; range: TimeRange; tick: numbe
   const dark = useThemeKey() === "dark";
   const ref = props.panel.options.grafana;
   if (!grafana) return <Skeleton rows={2} label={t("b_loading")} />;
-  if (!ref || !grafana.embed_url)
+  if (!ref || !grafana.embed_url) {
+    const blocked = grafana.embed_blocked;
+    const body = !grafana.connected
+      ? t("b_grafana_not_set_up")
+      : blocked
+        ? t(`b_grafana_blocked_${blocked}`).replaceAll("{origin}", grafana.origin ?? "")
+        : t("b_grafana_embed_off");
     return (
-      <EmptyState
-        icon={<BarChart3 size={24} />}
-        title={t("b_grafana_not_shown")}
-        body={t(grafana.connected ? "b_grafana_embed_off" : "b_grafana_not_set_up")}
-      />
+      <div className="board-grafana-off">
+        <EmptyState icon={<BarChart3 size={24} />} title={t("b_grafana_not_shown")} body={body} />
+        {ref && grafana.grafana_url && (
+          <a
+            className="board-grafana-off__link"
+            href={grafanaPanelUrl(grafana.grafana_url, ref, props.range)}
+            target="_blank"
+            rel="noreferrer noopener"
+          >
+            <ExternalLink size={14} aria-hidden="true" />
+            {t("b_grafana_open")}
+          </a>
+        )}
+      </div>
     );
+  }
   return (
     <iframe
       key={props.tick} // the dashboard's refresh reloads it
@@ -218,7 +246,19 @@ export function GrafanaPicker(props: {
 
   const errorText = (code: string) =>
     t(
-      ["unauthorized", "unreachable", "not_configured"].includes(code)
+      [
+        "unauthorized",
+        "unreachable",
+        "not_configured",
+        "dns",
+        "refused",
+        "timeout",
+        "tls_untrusted",
+        "tls_name",
+        "tls_not_https",
+        "tls",
+        "redirected",
+      ].includes(code)
         ? (`b_grafana_error_${code}` as "b_grafana_error_unreachable")
         : "b_grafana_error_failed",
     );

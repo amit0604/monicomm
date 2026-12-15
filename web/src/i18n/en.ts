@@ -494,6 +494,65 @@ export const en = {
   "dash.b_grafana_import_n": "Import ({n})",
   "dash.b_grafana_error_unauthorized":
     "Grafana refused the token. Ask an admin to check it under Admin > Data sources.",
+  "dash.b_grafana_blocked_frame_src":
+    "Monicomm doesn't allow panels from {origin} yet. An admin sets the stack variable MONICOMM_GRAFANA_FRAME_SRC={origin} and updates the stack.",
+  "dash.b_grafana_blocked_grafana":
+    "Grafana doesn't let other pages show its panels. In grafana.ini set [security] allow_embedding = true and restart Grafana.",
+  "dash.b_grafana_open": "Open in Grafana",
+  "dash.b_grafana_error_dns": "Grafana's name could not be found.",
+  "dash.b_grafana_error_refused": "Grafana refused the connection.",
+  "dash.b_grafana_error_timeout": "Grafana did not answer in time.",
+  "dash.b_grafana_error_tls_untrusted": "Grafana's certificate is not trusted.",
+  "dash.b_grafana_error_tls_name": "Grafana's certificate is for another name.",
+  "dash.b_grafana_error_tls_not_https": "Grafana's address speaks http, not https.",
+  "dash.b_grafana_error_tls": "The secure connection to Grafana failed.",
+  "dash.b_grafana_error_redirected": "Grafana's address redirects elsewhere.",
+  "grafana.error.dns":
+    "The name in this address could not be found from the server. Check the address, or use Grafana's IP.",
+  "grafana.error.refused":
+    "Nothing answers on this port. Check the port: through an ingress Grafana is usually on 443, with no port in the address.",
+  "grafana.error.timeout":
+    "Grafana did not answer in time. The port may be blocked: through an ingress, leave the port out of the address.",
+  "grafana.error.tls_untrusted":
+    "Grafana's certificate is signed by an authority the server doesn't trust. Add your organization's CA under Trusted certificates below, or untick the certificate check.",
+  "grafana.error.tls_name":
+    "Grafana's certificate is for another name. Use the name on the certificate.",
+  "grafana.error.tls_not_https":
+    "This port speaks http, not https. Use http instead of https at the start of the address.",
+  "grafana.error.tls": "The secure connection to Grafana failed.",
+  "grafana.error.redirected": "This address redirects to {location}. Use that address instead.",
+  "grafana.test_ok_embed_frame_src":
+    "Connected to Grafana {version}: {dashboards} dashboards. Panels from Grafana won't show yet: set the stack variable MONICOMM_GRAFANA_FRAME_SRC={origin} and update the stack.",
+  "grafana.test_ok_embed_grafana":
+    "Connected to Grafana {version}: {dashboards} dashboards. Panels from Grafana won't show yet: set [security] allow_embedding = true in grafana.ini and restart Grafana.",
+  "grafana.verify_tls_help":
+    "Signed by your organization's own CA? Add it under Trusted certificates instead of turning the check off.",
+  "trust.title": "Trusted certificates",
+  "trust.intro":
+    "Your organization's own certificate authorities (CA). Monicomm trusts them, on top of the usual ones, when it connects to Grafana, the AI server, SSO and LDAP. Certificates only: never a private key.",
+  "trust.none": "None added",
+  "trust.count": "{n} trusted",
+  "trust.list": "Trusted certificate authorities",
+  "trust.issued_by": "issued by {issuer}",
+  "trust.until": "valid until {when}",
+  "trust.pem": "CA certificate (PEM)",
+  "trust.pem_help":
+    "Paste one or more certificates, or choose a .pem, .crt or .cer file. Saving replaces the ones above.",
+  "trust.save": "Save certificates",
+  "trust.file": "Choose file",
+  "trust.remove": "Remove all",
+  "trust.confirm_remove":
+    "Remove the trusted certificates? Connections to servers signed by them will fail until you add them again.",
+  "trust.saved": "Saved: {n} certificate authority(ies) trusted.",
+  "trust.removed": "Removed. Only the usual certificate authorities are trusted.",
+  "admin.error.cert_empty": "Paste a certificate first.",
+  "admin.error.cert_not_pem":
+    "This is not a certificate (PEM), or it contains a private key. Paste only the CA certificate.",
+  "admin.error.cert_unreadable": "The certificate could not be read. Check it was copied whole.",
+  "admin.error.cert_not_ca":
+    "This is a server certificate, not a certificate authority. Add the CA that signed it.",
+  "admin.error.cert_too_many": "Too many certificates (at most 20).",
+  "admin.error.cert_too_big": "The file is too big for certificates.",
   "dash.b_grafana_error_unreachable": "Grafana could not be reached.",
   "dash.b_grafana_error_not_configured": "Grafana is not connected.",
   "dash.b_grafana_error_failed": "Grafana's dashboards could not be listed.",

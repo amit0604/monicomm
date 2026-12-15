@@ -217,8 +217,17 @@ To connect Grafana (admins):
      (`https://grafana.corp.example`), so the web container's Content-Security-Policy lets the browser show it.
      Restart the `web` container after changing it.
 
-   Without these the panel says it comes from Grafana instead of showing it; turning off **Show panels Monicomm can't
-   draw from Grafana** does the same on purpose.
+   Without these the panel says which one is missing and links to the panel in Grafana; **Test connection** says it
+   too. Turning off **Show panels Monicomm can't draw from Grafana** hides them on purpose.
+
+**Trusted certificates** (Admin > Data sources): servers signed by your organization's own certificate authority
+(Grafana, the AI server, SSO, LDAP) fail the certificate check until you add that CA's certificate here (PEM, or a
+.crt / .cer file). It is stored in the config volume and trusted on top of the usual ones, so the check can stay on.
+**Test connection** on Grafana says why a connection failed: name not found, port closed, timeout, untrusted or
+wrong-name certificate, http on an https address, or a redirect (with where to).
+
+**Slow pages**: the api logs every request over 1 second (`docker logs <api container> | grep "slow request"`), and
+every response has a `Server-Timing` header (browser DevTools > Network > Timing).
 
 ## Modules
 

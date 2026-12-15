@@ -523,8 +523,36 @@ def slow_lines(ingest_dir: str | Path) -> list[str]:
                 line.decode("utf-8", errors="replace") for line in f if any(m in line for m in SLOW)
             ]
         budget -= size
+    out = _newest_per_row(out)
     _slow_cache[key] = (time.monotonic(), out)
     return out
+
+
+def _newest_per_row(lines: list[str]) -> list[str]:
+    """Only the newest line of each table row (collector, device, table, index): build() keeps
+    only those, and the window holds many polls of every ARP and MAC table. Parsing the window
+    once a minute here, not every refresh, keeps the api responsive on big sites."""
+    newest: dict[tuple[str, str, str, str], tuple[float, str]] = {}
+    for line in lines:
+        try:
+            rec = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(rec, dict):
+            continue
+        tags = rec.get("tags") if isinstance(rec.get("tags"), dict) else {}
+        t = polled_at(rec)
+        if t is None:
+            continue
+        row = (
+            _str(rec.get("collector_id")),
+            _str(rec.get("source_ip")) or _str(tags.get("source")),
+            _str(rec.get("measurement")),
+            _str(tags.get("index")),
+        )
+        if (old := newest.get(row)) is None or t >= old[0]:
+            newest[row] = (t, line)
+    return [line for _, line in newest.values()]
 
 
 _cache: dict[str, tuple[float, list[LiveDevice]]] = {}

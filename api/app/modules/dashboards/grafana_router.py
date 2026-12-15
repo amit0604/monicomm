@@ -18,6 +18,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from starlette.concurrency import run_in_threadpool
 
 from app.core import grafana as client
+from app.core.config import get_settings
 from app.core.store import StoreDamaged
 
 from . import grafana, store
@@ -36,11 +37,19 @@ def _connection() -> client.Connection | None:
 
 
 @router.get("")
-def status(_me: ActorDep) -> dict:
-    conn = _connection()
+async def status(_me: ActorDep) -> dict:
+    """embed_blocked says why panels from Grafana won't show (then embed_url is null), so the
+    page explains it instead of the browser's "refused to connect"."""
+    conn = await run_in_threadpool(_connection)
+    if conn is None or not conn.embed:
+        return {"connected": conn is not None, "embed_url": None, "grafana_url": None}
+    blocked = await client.embedding(conn, get_settings().grafana_frame_src)
     return {
-        "connected": conn is not None,
-        "embed_url": conn.browser_url if conn and conn.embed else None,
+        "connected": True,
+        "embed_url": None if blocked else conn.browser_url,
+        "grafana_url": conn.browser_url,
+        "embed_blocked": blocked,
+        "origin": client.origin(conn.browser_url),
     }
 
 
@@ -50,7 +59,7 @@ def _creator(me: store.Actor) -> None:
 
 
 def _grafana_error(e: client.GrafanaError) -> HTTPException:
-    return HTTPException(502, {"code": e.code})
+    return HTTPException(502, {"code": e.code} | ({"location": e.location} if e.location else {}))
 
 
 @router.get("/search")

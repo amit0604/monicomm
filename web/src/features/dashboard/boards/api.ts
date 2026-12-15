@@ -256,6 +256,11 @@ export const boardsApi = {
 export interface GrafanaStatus {
   connected: boolean;
   embed_url: string | null; // null: panels from Grafana can't be shown
+  /** Grafana's address for this browser, also when its panels can't be shown here. */
+  grafana_url?: string | null;
+  /** Why they can't: Monicomm's MONICOMM_GRAFANA_FRAME_SRC, or Grafana's allow_embedding. */
+  embed_blocked?: "frame_src" | "grafana" | null;
+  origin?: string;
 }
 export interface GrafanaDashboard {
   uid: string;

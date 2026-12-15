@@ -59,5 +59,13 @@ it("saves the connection, tests it and never shows the token", async () => {
 it("turns test errors into messages", () => {
   expect(testNotice({ ok: false, error: "unauthorized" }).key).toBe("grafana.error.unauthorized");
   expect(testNotice({ ok: false, error: "weird" }).key).toBe("grafana.error.failed");
-  expect(testNotice({ ok: true }).vars).toEqual({ version: "?", dashboards: 0 });
+  expect(testNotice({ ok: true }).vars).toEqual({ version: "?", dashboards: 0, origin: "" });
+  expect(testNotice({ ok: false, error: "tls_untrusted" }).key).toBe("grafana.error.tls_untrusted");
+  const moved = testNotice({ ok: false, error: "redirected", location: "https://g.noc.local/" });
+  expect(moved.key).toBe("grafana.error.redirected");
+  expect(moved.vars).toEqual({ location: "https://g.noc.local/" });
+  // connected, but browsers won't show Grafana's panels: said, not hidden
+  const blocked = testNotice({ ok: true, embedding: "frame_src", origin: "https://g.noc.local" });
+  expect(blocked.ok).toBe(false);
+  expect(blocked.key).toBe("grafana.test_ok_embed_frame_src");
 });

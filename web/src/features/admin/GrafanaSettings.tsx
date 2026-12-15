@@ -11,6 +11,14 @@ const EMPTY: GrafanaForm = { url: "", embed_url: "", token: "", verify_tls: true
 const TEST_ERRORS = new Set([
   "external_url",
   "unreachable",
+  "dns",
+  "refused",
+  "timeout",
+  "tls_untrusted",
+  "tls_name",
+  "tls_not_https",
+  "tls",
+  "redirected",
   "unauthorized",
   "not_found",
   "too_big",
@@ -18,14 +26,22 @@ const TEST_ERRORS = new Set([
 ]);
 
 export function testNotice(r: GrafanaTestResult): Notice {
-  if (r.ok)
-    return {
-      ok: true,
-      key: "grafana.test_ok",
-      vars: { version: r.version || "?", dashboards: r.dashboards ?? 0 },
+  if (r.ok) {
+    const vars = {
+      version: r.version || "?",
+      dashboards: r.dashboards ?? 0,
+      origin: r.origin ?? "",
     };
+    if (r.embedding)
+      return { ok: false, key: `grafana.test_ok_embed_${r.embedding}` as MessageKey, vars };
+    return { ok: true, key: "grafana.test_ok", vars };
+  }
   const code = r.error && TEST_ERRORS.has(r.error) ? r.error : "failed";
-  return { ok: false, key: `grafana.error.${code}` as MessageKey };
+  return {
+    ok: false,
+    key: `grafana.error.${code}` as MessageKey,
+    vars: { location: r.location ?? "" },
+  };
 }
 
 /**
@@ -162,6 +178,7 @@ export function GrafanaSettings() {
             />
             {t("grafana.verify_tls")}
           </label>
+          <p className="muted admin__wide">{t("grafana.verify_tls_help")}</p>
           <div className="admin__actions admin__wide">
             <Button variant="primary" type="submit" disabled={busy !== null}>
               <Save size={16} aria-hidden="true" />

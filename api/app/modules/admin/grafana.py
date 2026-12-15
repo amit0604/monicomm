@@ -15,6 +15,7 @@ from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel, Field, SecretStr
 
 from app.core import grafana, secret_box
+from app.core.config import get_settings
 from app.modules.admin.mcp import _seal
 from app.modules.admin.router import AdminDep
 from app.modules.admin.sources import _changed, _load
@@ -95,6 +96,9 @@ async def test(body: TestIn, _admin: AdminDep) -> dict:
     conn = grafana.Connection(url=url, embed_url=embed, verify_tls=body.verify_tls)
     try:
         found = await grafana.test(conn, token or None)
+        if body.embed:
+            found["embedding"] = await grafana.embedding(conn, get_settings().grafana_frame_src)
+            found["origin"] = grafana.origin(conn.browser_url)
     except grafana.GrafanaError as e:
-        return {"ok": False, "error": e.code}
+        return {"ok": False, "error": e.code} | ({"location": e.location} if e.location else {})
     return {"ok": True, **found}

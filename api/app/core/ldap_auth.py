@@ -14,6 +14,7 @@ from ldap3 import BASE, NONE, SUBTREE, SYNC, Connection, Server, Tls
 from ldap3.core.exceptions import LDAPException, LDAPSocketOpenError, LDAPStartTLSError
 from ldap3.utils.conv import escape_filter_chars
 
+from app.core import trust
 from app.core.airgap import check_url
 from app.core.auth_settings import LdapSettings, kept, role_for
 
@@ -48,7 +49,7 @@ def _make_server(cfg: LdapSettings) -> Server:
         check_url(cfg.url, {"ldap", "ldaps"}, "LDAP")
     except ValueError:
         raise LdapError("external_url") from None
-    tls = Tls(validate=ssl.CERT_REQUIRED, ca_certs_file=cfg.ca_file or None)
+    tls = Tls(validate=ssl.CERT_REQUIRED, ca_certs_file=cfg.ca_file or trust.ca_file())
     return Server(
         cfg.url,
         use_ssl=cfg.url.startswith("ldaps://"),

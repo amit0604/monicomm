@@ -22,6 +22,7 @@ import {
 } from "./api";
 import { DeviceImport } from "./DeviceImport";
 import { GrafanaSettings } from "./GrafanaSettings";
+import { TrustSettings } from "./TrustSettings";
 import { EditRow, HealthPill, TokenOnce, useLoaded } from "./parts";
 import { Providers } from "./Providers";
 import { NoticeLine, useAction } from "./useAction";
@@ -639,6 +640,7 @@ export function DataSources() {
       <Devices version={version} />
       <Providers version={version} />
       <GrafanaSettings />
+      <TrustSettings />
     </div>
   );
 }
