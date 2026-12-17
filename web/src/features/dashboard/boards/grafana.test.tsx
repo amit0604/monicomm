@@ -137,7 +137,7 @@ const wrap = (ui: React.ReactNode) => render(<I18nProvider>{ui}</I18nProvider>);
 describe("Grafana panels", () => {
   it("builds the panel embed address for the range and theme", () => {
     expect(embedSrc("https://grafana.noc.local/", ref, "24h", true)).toBe(
-      "https://grafana.noc.local/d-solo/core-net-01/core-network?orgId=1&panelId=7&from=now-24h&to=now&theme=dark",
+      "https://grafana.noc.local/d-solo/core-net-01/core-network?orgId=1&panelId=7&from=now-24h&to=now&theme=dark&hideLogo=true&kiosk=true",
     );
     expect(embedSrc("http://g:3000", { ...ref, slug: "" }, "15m", false)).toContain(
       "/d-solo/core-net-01/_?",

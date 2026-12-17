@@ -111,6 +111,42 @@
   container-type: size; /* small panels (2 x 2) adapt below instead of overflowing */
 }
 
+/* A panel shown from Grafana: Grafana draws the title, so ours is only read out and the menu
+   floats. Only while Grafana's panel is on screen: the "can't show it" note keeps our title. */
+.board-panel--grafana:has(.board-grafana) {
+  position: relative;
+}
+
+.board-panel--grafana:has(.board-grafana) .board-panel__head {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 0;
+  z-index: 1;
+  min-height: 0;
+  padding: var(--space-1);
+  opacity: 0;
+  transition: opacity var(--motion-fast);
+}
+
+.board-panel--grafana:has(.board-grafana):hover .board-panel__head,
+.board-panel--grafana:has(.board-grafana):focus-within .board-panel__head {
+  opacity: 1;
+}
+
+.board-panel--grafana:has(.board-grafana) .board-panel__title {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.board-panel--grafana:has(.board-grafana) .board-panel__body {
+  padding: 0;
+  overflow: hidden;
+}
+
 .board-panel__body .empty,
 .board-preview__body .empty {
   padding: var(--space-3);
