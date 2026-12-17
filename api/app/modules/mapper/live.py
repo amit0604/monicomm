@@ -35,13 +35,15 @@ def _remote_port(remote: live_snmp.LiveDevice | None, n: live_snmp.Neighbor) -> 
 
 
 class Index:
-    """Finds the device a neighbor row means: by its name, else its address, else its chassis MAC.
+    """Finds the device a neighbor row means: by its name, else an address, else a MAC.
 
     - Name: sysName without the domain, any case. A name two devices share matches neither.
-    - Address: CDP's address, or an LLDP chassis id that is an IP, as a device's polled IP.
-    - MAC: LLDP's chassis id is usually the neighbor's MAC. The ARP tables Monicomm already reads
-      say which MAC each polled IP has; a MAC that more IPs' devices answer for (a firewall's
-      proxy ARP) matches none of them."""
+    - Address: the management addresses LLDP announces, CDP's address, or an LLDP chassis id that
+      is an IP, as any of a device's addresses (its polled IP and every IP in its ipAddrTable).
+    - MAC: LLDP's chassis id is usually the neighbor's MAC: a device's own LLDP chassis or bridge
+      MAC, else the MAC the ARP tables give for its IP.
+    An address or MAC more than one device has (a VRRP address, a firewall's proxy ARP) matches
+    none of them."""
 
     def __init__(self, devices: list[live_snmp.LiveDevice]) -> None:
         names: dict[str, list[live_snmp.LiveDevice]] = {}
@@ -50,22 +52,35 @@ class Index:
                 names.setdefault(short_name(d.name), []).append(d)
         self.duplicates = {k for k, found in names.items() if len(found) > 1}
         self.by_name = {k: found[0] for k, found in names.items() if len(found) == 1}
-        self.by_ip = {d.ip: d for d in devices}
-        macs: dict[str, set[str]] = {}
-        for d in devices:
-            for ip, found in d.arp.items():
-                if ip in self.by_ip:
-                    macs.setdefault(found, set()).add(ip)
-        self.by_mac = {m: self.by_ip[next(iter(ips))] for m, ips in macs.items() if len(ips) == 1}
+        polled = {d.ip: d for d in devices}
+        self.by_ip = _unique((ip, d) for d in devices for ip in {d.ip} | d.own_ips)
+        self.by_ip.update(polled)  # a polled IP is that device, whatever others list
+        own = _unique((m, d) for d in devices for m in d.own_macs)
+        seen_in_arp = _unique(
+            (found, polled[ip]) for d in devices for ip, found in d.arp.items() if ip in polled
+        )
+        self.by_mac = {**seen_in_arp, **own}
 
     def find(self, n: live_snmp.Neighbor) -> live_snmp.LiveDevice | None:
         found = self.by_name.get(short_name(n.sys_name)) if n.sys_name else None
+        for address in [*n.addresses, n.chassis_id.strip()]:
+            if found is None and address:
+                found = self.by_ip.get(address)
         if found is None and n.chassis_id:
-            found = self.by_ip.get(n.chassis_id.strip())
-            if found is None:
-                as_mac = live_snmp.mac(n.chassis_id)
-                found = self.by_mac.get(as_mac) if as_mac else None
+            as_mac = live_snmp.mac(n.chassis_id)
+            found = self.by_mac.get(as_mac) if as_mac else None
         return found
+
+
+def _unique(pairs) -> dict:
+    """{key: device} for keys exactly one device has."""
+    out: dict = {}
+    clash: set = set()
+    for key, d in pairs:
+        if key in out and out[key] is not d:
+            clash.add(key)
+        out.setdefault(key, d)
+    return {k: v for k, v in out.items() if k not in clash}
 
 
 def _port_seen_from(
@@ -246,7 +261,7 @@ MAX_NAMES = 10
 
 def _reported(n: live_snmp.Neighbor) -> str:
     """A neighbor as its row names it, for people: "sw-9 (aa:bb:..)", or just one of the two."""
-    parts = [x for x in (n.sys_name.strip(), n.chassis_id.strip()) if x]
+    parts = [x for x in (n.sys_name.strip(), n.chassis_id.strip(), *n.addresses[:1]) if x][:2]
     return (f"{parts[0]} ({parts[1]})" if len(parts) == 2 else parts[0] if parts else "?")[:120]
 
 

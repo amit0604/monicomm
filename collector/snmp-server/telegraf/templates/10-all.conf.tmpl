@@ -67,7 +67,7 @@
       name = "ifOutErrors"
       oid = ".1.3.6.1.2.1.2.2.1.20"
 
-# --- every 5 min: identity, LLDP neighbors, ARP (Mapper: an endpoint's MAC) ---
+# --- every 5 min: identity, own MACs and IPs, LLDP neighbors, ARP (Mapper: an endpoint's MAC) ---
 [[inputs.snmp]]
   name = "snmp_identity"
   interval = "300s"
@@ -87,6 +87,36 @@
   [[inputs.snmp.field]]
     name = "sysLocation"
     oid = ".1.3.6.1.2.1.1.6.0"
+  # The device's own MACs, so the Mapper can match an LLDP neighbor's chassis id to it
+  # (LLDP-MIB lldpLocChassisId, BRIDGE-MIB dot1dBaseBridgeAddress; a device without one skips it)
+  [[inputs.snmp.field]]
+    name = "lldpLocChassisId"
+    oid = ".1.0.8802.1.1.2.1.3.2.0"
+    conversion = "hwaddr"
+  [[inputs.snmp.field]]
+    name = "dot1dBaseBridgeAddress"
+    oid = ".1.3.6.1.2.1.17.1.1.0"
+    conversion = "hwaddr"
+
+  # IP-MIB ipAddrTable: every IPv4 address of the device, so a neighbor that names any of them
+  # (CDP, LLDP management address) matches it. Index = the address.
+  [[inputs.snmp.table]]
+    name = "snmp_ip_addr"
+    inherit_tags = ["sysName"]
+    index_as_tag = true
+    [[inputs.snmp.table.field]]
+      name = "ipAdEntIfIndex"
+      oid = ".1.3.6.1.2.1.4.20.1.2"
+
+  # LLDP-MIB lldpRemManAddrTable: the management address a neighbor announces.
+  # Index = timeMark.localPortNum.remIndex.addrSubtype.addrLen.address (IPv4: subtype 1, length 4).
+  [[inputs.snmp.table]]
+    name = "snmp_lldp_mgmt"
+    inherit_tags = ["sysName"]
+    index_as_tag = true
+    [[inputs.snmp.table.field]]
+      name = "lldpRemManAddrIfSubtype"
+      oid = ".1.0.8802.1.1.2.1.4.2.1.3"
 
   # LLDP-MIB lldpRemTable. Index = timeMark.localPortNum.remIndex.
   [[inputs.snmp.table]]
