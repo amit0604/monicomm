@@ -161,7 +161,8 @@ addresses here; the collector setup is in [collector/README.md](collector/README
 Monicomm can also read Checkmk itself (REST API, read-only): host states and problems for the Dashboard, and links
 for the Mapper and Analyzer.
 
-**Mapper data**: the SNMP collector reads LLDP and CDP neighbors, the ARP table (every 5 minutes) and the MAC address
+**Mapper data**: the SNMP collector reads LLDP and CDP neighbors with the addresses they announce, each device's own MACs and
+IP addresses, the ARP table (every 5 minutes) and the MAC address
 table (every 15 minutes), all read-only, with no login to the devices. A device's role on **Data sources** (switch,
 router, firewall, server, vm, access point) sets its icon on the map. A link that stops being reported stays on the
 map as "not seen"; after `MONICOMM_MAPPER_UNSEEN_ALERT_HOURS` (24) the Mapper asks a technician to **Keep** or

@@ -29,6 +29,8 @@ READ_BUDGET = 4 * 1024 * 1024  # bytes read per refresh across today's and yeste
 SLOW = (
     b"snmp_lldp_neighbor",
     b"snmp_lldp_local_port",
+    b"snmp_lldp_mgmt",
+    b"snmp_ip_addr",
     b"snmp_cdp_neighbor",
     b"snmp_identity",
     b"snmp_entity",
@@ -80,6 +82,7 @@ class Neighbor:
     origin: str = "snmp"
     # False: local_port is an LLDP port number, which need not be the ifIndex (Cisco)
     port_known: bool = True
+    addresses: list[str] = field(default_factory=list)  # IPv4 management addresses it announces
 
 
 @dataclass
@@ -109,6 +112,8 @@ class LiveDevice:
     provider: "HostState | None" = None  # what a monitoring system (Checkmk) says, see live_state
     arp: dict[str, str] = field(default_factory=dict)  # IPv4 -> MAC (aa:bb:cc:dd:ee:ff), ARP table
     fdb: list[tuple[str, str]] = field(default_factory=list)  # (MAC, ifIndex) learned on a port
+    own_macs: set[str] = field(default_factory=set)  # its LLDP chassis and bridge MACs
+    own_ips: set[str] = field(default_factory=set)  # every IPv4 address it has (ipAddrTable)
 
 
 @dataclass(frozen=True)
@@ -269,7 +274,43 @@ def _lldp_ports(recs: list[Record], ports: list[Port]) -> dict[str, str]:
     return out
 
 
-def _neighbors(recs: list[Record], lldp_ports: dict[str, str]) -> list[Neighbor]:
+def _lldp_addresses(recs: list[Record]) -> dict[tuple[str, str], list[str]]:
+    """(LLDP port number, remote index) -> IPv4 management addresses, from lldpRemManAddrTable.
+    The index is timeMark.localPortNum.remIndex.addrSubtype.addrLen.address."""
+    out: dict[tuple[str, str], list[str]] = {}
+    for r in _fresh(recs):
+        parts = _str(r["tags"].get("index")).split(".")
+        if len(parts) != 9 or parts[3] != "1" or parts[4] != "4":
+            continue  # IPv4 only
+        found = _ipv4(parts[5:9])
+        if found:
+            out.setdefault((parts[1], parts[2]), []).append(found)
+    return out
+
+
+def _ipv4(octets: list[str]) -> str | None:
+    values = [_int(o) for o in octets]
+    if len(values) != 4 or any(v is None or not 0 <= v <= 255 for v in values):
+        return None
+    found = ".".join(str(v) for v in values)
+    return None if found.startswith(("0.", "127.")) or found == "255.255.255.255" else found
+
+
+def _own_ips(recs: list[Record]) -> set[str]:
+    """ipAddrTable rows; the index is the address."""
+    out = set()
+    for r in _fresh(recs):
+        found = _ipv4(_str(r["tags"].get("index")).split("."))
+        if found:
+            out.add(found)
+    return out
+
+
+def _neighbors(
+    recs: list[Record],
+    lldp_ports: dict[str, str],
+    addresses: dict[tuple[str, str], list[str]] | None = None,
+) -> list[Neighbor]:
     if not recs:
         return []
     newest = max(r["_t"] for r in recs)
@@ -280,6 +321,7 @@ def _neighbors(recs: list[Record], lldp_ports: dict[str, str]) -> list[Neighbor]
         parts = _str(r["tags"].get("index")).split(".")
         f = r["fields"]
         num = parts[1] if len(parts) >= 3 else parts[0]
+        rem = parts[2] if len(parts) >= 3 else ""
         out.append(
             Neighbor(
                 local_port=lldp_ports.get(num, num),
@@ -288,6 +330,7 @@ def _neighbors(recs: list[Record], lldp_ports: dict[str, str]) -> list[Neighbor]
                 port_id=_str(f.get("lldpRemPortId")),
                 port_desc=_str(f.get("lldpRemPortDesc")),
                 sys_name=_str(f.get("lldpRemSysName")),
+                addresses=(addresses or {}).get((num, rem), []),
             )
         )
     return out
@@ -455,6 +498,10 @@ def build(
             dev.descr = _str(f.get("sysDescr")) or None
             dev.object_id = _str(f.get("sysObjectID")) or None
             dev.location = _str(f.get("sysLocation")).strip('" ') or None
+            for key in ("lldpLocChassisId", "dot1dBaseBridgeAddress"):
+                found = mac(f.get(key))
+                if found:
+                    dev.own_macs.add(found)
         _entity(dev, recs.get("snmp_entity", []))
         _metrics(dev, recs)
         ports = [
@@ -467,7 +514,9 @@ def build(
         dev.neighbors = _neighbors(
             recs.get("snmp_lldp_neighbor", []),
             _lldp_ports(recs.get("snmp_lldp_local_port", []), dev.ports),
+            _lldp_addresses(recs.get("snmp_lldp_mgmt", [])),
         )
+        dev.own_ips = _own_ips(recs.get("snmp_ip_addr", []))
         dev.neighbors += _cdp_neighbors(recs.get("snmp_cdp_neighbor", []))
         dev.arp = _arp(recs.get("snmp_arp", []))
         dev.fdb = _fdb(recs)
