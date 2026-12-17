@@ -167,7 +167,9 @@ router, firewall, server, vm, access point) sets its icon on the map. A link tha
 map as "not seen"; after `MONICOMM_MAPPER_UNSEEN_ALERT_HOURS` (24) the Mapper asks a technician to **Keep** or
 **Remove** it. The remembered links are in `mapper_links.json` in the config volume. Where technicians move devices on the
 map is saved on the server (`mapper_positions.json`), so everyone sees the same layout; **Reset layout** clears it for
-everyone, and viewers can't move devices. That poller runs as its own small stack (`collector/provider/README.md`, and
+everyone, and viewers can't move devices. Devices with no link are listed above the map under **not connected**, each
+with why (for example "a switch with no LLDP neighbors", "its MAC is on a port with 12 MACs") and what to do, with the
+links that point to devices missing from the inventory. That poller runs as its own small stack (`collector/provider/README.md`, and
 [Portainer](#portainer)); the provider's on/off switch here decides whether its data counts.
 
 ### 7. MCP (optional)

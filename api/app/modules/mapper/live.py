@@ -3,7 +3,13 @@
 from app.core import live_snmp
 from app.core.snmp_names import ifkey, remote_port, short_name
 from app.modules.dashboard.models import Source
-from app.modules.mapper.models import LinkEnd, LinkProtocol, LinkRecord, LinkSource
+from app.modules.mapper.models import (
+    Explained,
+    LinkEnd,
+    LinkProtocol,
+    LinkRecord,
+    LinkSource,
+)
 
 PROTOCOL: dict[str, LinkProtocol] = {
     "snmp": "lldp",
@@ -28,22 +34,51 @@ def _remote_port(remote: live_snmp.LiveDevice | None, n: live_snmp.Neighbor) -> 
     return named or "?"
 
 
+class Index:
+    """Finds the device a neighbor row means: by its name, else its address, else its chassis MAC.
+
+    - Name: sysName without the domain, any case. A name two devices share matches neither.
+    - Address: CDP's address, or an LLDP chassis id that is an IP, as a device's polled IP.
+    - MAC: LLDP's chassis id is usually the neighbor's MAC. The ARP tables Monicomm already reads
+      say which MAC each polled IP has; a MAC that more IPs' devices answer for (a firewall's
+      proxy ARP) matches none of them."""
+
+    def __init__(self, devices: list[live_snmp.LiveDevice]) -> None:
+        names: dict[str, list[live_snmp.LiveDevice]] = {}
+        for d in devices:
+            if d.name:
+                names.setdefault(short_name(d.name), []).append(d)
+        self.duplicates = {k for k, found in names.items() if len(found) > 1}
+        self.by_name = {k: found[0] for k, found in names.items() if len(found) == 1}
+        self.by_ip = {d.ip: d for d in devices}
+        macs: dict[str, set[str]] = {}
+        for d in devices:
+            for ip, found in d.arp.items():
+                if ip in self.by_ip:
+                    macs.setdefault(found, set()).add(ip)
+        self.by_mac = {m: self.by_ip[next(iter(ips))] for m, ips in macs.items() if len(ips) == 1}
+
+    def find(self, n: live_snmp.Neighbor) -> live_snmp.LiveDevice | None:
+        found = self.by_name.get(short_name(n.sys_name)) if n.sys_name else None
+        if found is None and n.chassis_id:
+            found = self.by_ip.get(n.chassis_id.strip())
+            if found is None:
+                as_mac = live_snmp.mac(n.chassis_id)
+                found = self.by_mac.get(as_mac) if as_mac else None
+        return found
+
+
 def _port_seen_from(
-    d: live_snmp.LiveDevice, remote: live_snmp.LiveDevice, by_name: dict, by_ip: dict
+    d: live_snmp.LiveDevice, remote: live_snmp.LiveDevice, index: Index
 ) -> str | None:
     """`d`'s port toward `remote` as the remote end names it, when each sees the other exactly once
     (with more links between them, which is which can't be told)."""
 
     def toward(a: live_snmp.LiveDevice, b: live_snmp.LiveDevice) -> list[live_snmp.Neighbor]:
-        return [n for n in a.neighbors if n.origin == "snmp" and _device(n, by_name, by_ip) is b]
+        return [n for n in a.neighbors if n.origin == "snmp" and index.find(n) is b]
 
     there, back = toward(d, remote), toward(remote, d)
     return _remote_port(d, back[0]) if len(there) == len(back) == 1 else None
-
-
-def _device(n: live_snmp.Neighbor, by_name: dict, by_ip: dict) -> live_snmp.LiveDevice | None:
-    found = by_name.get(short_name(n.sys_name)) if n.sys_name else None
-    return found or by_ip.get(n.chassis_id)
 
 
 # Best source first: Monicomm's own LLDP, then its CDP, then Checkmk's inventory, then Checkmk's
@@ -84,8 +119,7 @@ class _Pair:
 
 
 def links_from(devices: list[live_snmp.LiveDevice]) -> list[LinkRecord]:
-    by_name = {short_name(d.name): d for d in devices if d.name}
-    by_ip = {d.ip: d for d in devices}
+    index = Index(devices)
     seen: set[frozenset[tuple[str, str]]] = set()
     linked: dict[frozenset[str], _Pair] = {}  # device pair -> what better sources link
     links = []
@@ -99,9 +133,9 @@ def links_from(devices: list[live_snmp.LiveDevice]) -> list[LinkRecord]:
                 if RANK.get(n.origin, 0) != rank:
                     continue
                 local = ports.get(n.local_port)
-                remote = _device(n, by_name, by_ip)
+                remote = index.find(n)
                 if remote is not None and not n.port_known:
-                    seen_as = _port_seen_from(d, remote, by_name, by_ip)
+                    seen_as = _port_seen_from(d, remote, index)
                     local = next((p for p in d.ports if p.name == seen_as), local)
                 a = LinkEnd(device=d.name, port=local.name if local else n.local_port)
                 b_name = remote.name if remote and remote.name else n.sys_name or n.chassis_id
@@ -138,6 +172,41 @@ def links_from(devices: list[live_snmp.LiveDevice]) -> list[LinkRecord]:
 EDGE_MAX_MACS = 4
 
 
+class _MacPorts:
+    """Where each MAC is learned: on access ports (few MACs, no neighbor, no link) or elsewhere."""
+
+    def __init__(self, devices: list[live_snmp.LiveDevice], links: list[LinkRecord]) -> None:
+        self.arp: dict[str, tuple[str, str | None]] = {}  # IP -> (MAC, whose ARP table)
+        for d in devices:
+            for ip, found in d.arp.items():
+                self.arp.setdefault(ip, (found, d.name))
+        linked = {(end.device, ifkey(end.port)) for link in links for end in (link.a, link.b)}
+        Seen = tuple[live_snmp.LiveDevice, live_snmp.Port, int]
+        self.access: dict[str, list[Seen]] = {}  # MAC -> access ports it's on
+        self.busy: dict[str, list[Seen]] = {}  # MAC -> ports with too many MACs
+        self.uplink: dict[str, list[Seen]] = {}  # MAC -> ports toward a neighbor or a link
+        for sw in devices:
+            if not sw.fdb or not sw.name:
+                continue
+            ports = {p.index: p for p in sw.ports}
+            per_port: dict[str, list[str]] = {}
+            for found, if_index in sw.fdb:
+                per_port.setdefault(if_index, []).append(found)
+            uplinks = {n.local_port for n in sw.neighbors}
+            for if_index, macs in per_port.items():
+                port = ports.get(if_index)
+                if port is None:
+                    continue
+                if if_index in uplinks or (sw.name, ifkey(port.name)) in linked:
+                    where = self.uplink
+                elif len(macs) > EDGE_MAX_MACS:
+                    where = self.busy
+                else:
+                    where = self.access
+                for found in macs:
+                    where.setdefault(found, []).append((sw, port, len(macs)))
+
+
 def endpoint_links(
     devices: list[live_snmp.LiveDevice], links: list[LinkRecord]
 ) -> list[LinkRecord]:
@@ -146,37 +215,14 @@ def endpoint_links(
 
     A port is an access port when no LLDP/CDP neighbor and no link is on it, and few MACs are
     learned there. When the MAC is on access ports of more than one switch, nothing is drawn."""
-    arp: dict[str, tuple[str, str | None]] = {}  # IP -> (MAC, the device whose ARP table has it)
-    for d in devices:
-        for ip, found in d.arp.items():
-            arp.setdefault(ip, (found, d.name))
+    where_is = _MacPorts(devices, links)
     linked_names = {end.device for link in links for end in (link.a, link.b)}
-    linked_ports = {(end.device, ifkey(end.port)) for link in links for end in (link.a, link.b)}
-    # MAC -> [(switch, its port, MACs on that port)] for access ports only
-    seen_on: dict[str, list[tuple[live_snmp.LiveDevice, live_snmp.Port, int]]] = {}
-    for sw in devices:
-        if not sw.fdb or not sw.name:
-            continue
-        ports = {p.index: p for p in sw.ports}
-        per_port: dict[str, list[str]] = {}
-        for found, if_index in sw.fdb:
-            per_port.setdefault(if_index, []).append(found)
-        uplinks = {n.local_port for n in sw.neighbors}
-        for if_index, macs in per_port.items():
-            port = ports.get(if_index)
-            if port is None or if_index in uplinks or len(macs) > EDGE_MAX_MACS:
-                continue
-            if (sw.name, ifkey(port.name)) in linked_ports:
-                continue
-            for found in macs:
-                seen_on.setdefault(found, []).append((sw, port, len(macs)))
     out = []
     for d in devices:
         if not d.name or d.name in linked_names or d.fdb:
             continue  # linked already, or a switch itself
-        found_mac, arp_from = arp.get(d.ip, ("", None))
-        where = seen_on.get(found_mac, [])
-        where = [w for w in where if w[0] is not d]
+        found_mac, arp_from = where_is.arp.get(d.ip, ("", None))
+        where = [w for w in where_is.access.get(found_mac, []) if w[0] is not d]
         if len({w[0].ip for w in where}) != 1:
             continue  # not found, or on more than one switch
         sw, port, _ = min(where, key=lambda w: w[2])
@@ -195,6 +241,68 @@ def endpoint_links(
     return out
 
 
+MAX_NAMES = 10
+
+
+def _reported(n: live_snmp.Neighbor) -> str:
+    """A neighbor as its row names it, for people: "sw-9 (aa:bb:..)", or just one of the two."""
+    parts = [x for x in (n.sys_name.strip(), n.chassis_id.strip()) if x]
+    return (f"{parts[0]} ({parts[1]})" if len(parts) == 2 else parts[0] if parts else "?")[:120]
+
+
+def explain(
+    devices: list[live_snmp.LiveDevice], links: list[LinkRecord], ips: set[str]
+) -> dict[str, Explained]:
+    """Why each of these devices (by IP) has no link, from what the polls hold. Each reason names
+    the first thing that stopped it, so fixing that is the next step (PROJECT.md 2.4)."""
+    index = Index(devices)
+    by_ip = {d.ip: d for d in devices}
+    where_is = _MacPorts(devices, links)
+    ends: dict[str, list[str]] = {}  # device name -> the other ends of its links
+    for link in links:
+        ends.setdefault(link.a.device, []).append(link.b.device)
+        ends.setdefault(link.b.device, []).append(link.a.device)
+    out: dict[str, Explained] = {}
+    for ip in ips:
+        d = by_ip.get(ip)
+        if d is None:
+            out[ip] = Explained(reason="not_polled")
+        elif not d.up:
+            out[ip] = Explained(reason="no_snmp_answer")
+        elif not d.name:
+            out[ip] = Explained(reason="no_name")
+        elif short_name(d.name) in index.duplicates:
+            out[ip] = Explained(reason="duplicate_name")
+        elif unmatched := sorted({_reported(n) for n in d.neighbors if index.find(n) is None}):
+            out[ip] = Explained(reason="neighbors_unmatched", neighbors=unmatched[:MAX_NAMES])
+        elif d.name in ends:
+            out[ip] = Explained(reason="other_end_unknown", neighbors=ends[d.name][:MAX_NAMES])
+        elif d.fdb:
+            out[ip] = Explained(reason="no_neighbors")
+        else:
+            out[ip] = _endpoint_reason(d, where_is)
+    return out
+
+
+def _endpoint_reason(d: live_snmp.LiveDevice, where_is: _MacPorts) -> Explained:
+    found_mac, _ = where_is.arp.get(d.ip, ("", None))
+    if not found_mac:
+        return Explained(reason="not_in_arp")
+    access = [w for w in where_is.access.get(found_mac, []) if w[0] is not d]
+    if len({w[0].ip for w in access}) > 1:
+        names = sorted({w[0].name or w[0].ip for w in access})
+        return Explained(reason="many_switches", switches=names[:MAX_NAMES])
+    busy = where_is.busy.get(found_mac, [])
+    if busy:
+        sw, port, count = min(busy, key=lambda w: w[2])
+        return Explained(reason="busy_port", switch=sw.name or sw.ip, port=port.name, macs=count)
+    uplink = where_is.uplink.get(found_mac, [])
+    if uplink:
+        sw, port, _ = uplink[0]
+        return Explained(reason="uplink_only", switch=sw.name or sw.ip, port=port.name)
+    return Explained(reason="mac_not_learned")
+
+
 class LiveLinks:
     source: Source = "live"
 
@@ -203,6 +311,9 @@ class LiveLinks:
 
     def links(self) -> list[LinkRecord]:
         return links_from(live_snmp.snapshot(self.ingest_dir))
+
+    def explain(self, links: list[LinkRecord], ips: set[str]) -> dict[str, Explained]:
+        return explain(live_snmp.snapshot(self.ingest_dir), links, ips)
 
 
 class CombinedLinks:
@@ -216,3 +327,7 @@ class CombinedLinks:
 
     def links(self) -> list[LinkRecord]:
         return self.demo.links() + self.live.links()
+
+    def explain(self, links: list[LinkRecord], ips: set[str]) -> dict[str, Explained]:
+        explainer = getattr(self.live, "explain", None)
+        return explainer(links, ips) if explainer else {}

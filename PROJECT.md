@@ -335,7 +335,7 @@ same data store and the same local LLM service.
 - **AI part:** device type/role classification, naming suggestions, "what changed in the topology since X".
 - **Must have:** interactive graph (zoom, filter by VLAN/site/type, click a node for details),
   inventory table view, change history.
-- **API (`/api/v1/mapper`):** `GET /topology` → `{source, collected_at, nodes, links, unresolved_links}`. A node is a device
+- **API (`/api/v1/mapper`):** `GET /topology` → `{source, collected_at, nodes, links, unresolved_links, unlinked, unresolved}`. A node is a device
   from the Dashboard's `DataSource` (same ids and status). A link is `{a: {device_id, port}, b: {device_id, port}, medium,
   speed_mbps, status, reason}`; `medium` is `fiber|copper|wireless|wan`, `status` is `up|degraded|down|unknown`. 503
   `no_data_source` when no source is connected. Read-only.
@@ -354,7 +354,17 @@ same data store and the same local LLM service.
   `down`; device not polled recently → `unknown`; port at or over the shared link-load warning (`util_status` in
   `api/app/core/graph.py`, `MONICOMM_LINK_UTIL_WARN`, default 80%) or with errors → `degraded`. A link with no SNMP
   port on either side (radio, VPN tunnel) uses its controller's report (`reason: reported`), or is `unknown`. Never `up` by default.
-  Links to devices missing from the inventory are counted in `unresolved_links`, never drawn or guessed.
+  Links to devices missing from the inventory are counted in `unresolved_links`, never drawn or guessed; `unresolved`
+  lists them (`{learned_from, a, b, protocol}`, at most 200).
+- **Why a device has no link:** `unlinked` lists every device without a link, `{device_id, name, ip, reason, ...}`,
+  with the first thing that stopped it (`UnlinkedReason` in `models.py`): `not_polled`, `no_snmp_answer`, `no_name`,
+  `duplicate_name`, `neighbors_unmatched` (with the neighbors as reported), `other_end_unknown`, `no_neighbors`
+  (a switch without LLDP/CDP), `not_in_arp`, `mac_not_learned`, `busy_port` (switch, port, MAC count), `uplink_only`,
+  `many_switches`, or `no_data` (a source that can't tell, e.g. demo). The Mapper shows each with what to do.
+- **Matching a neighbor to a device** (`Index` in `mapper/live.py`): sysName without domain and case (a name two
+  devices share matches neither), else the CDP / LLDP address as a polled IP, else the LLDP chassis MAC through the
+  ARP tables already polled (a MAC that answers for more than one device's IP, like a firewall's proxy ARP, matches
+  none). The topology finds a link end's device by exact name, then the same short name, then an IP.
 - **Current state:** `web/src/features/mapper/`: graph (Cytoscape.js, already bundled for Catchup), colors by medium, status
   by line style + text on the link, the port at each end next to its device, two arrangements (a mesh, and a
   hierarchy with the core on top, `layout.ts`), legend, filters (medium, status), details
@@ -965,6 +975,7 @@ and a one-line entry in the decision log below.
 | 2026-12-13 | Mapper links are remembered: a link no table reports any more is never dropped by itself; it shows as not seen, and after 24 h (configurable) asks a technician to keep or remove it. The Mapper's only write is this memory, never a device | DECIDED |
 | 2026-12-14 | Mapper positions are shared: a device moved on the map is saved on the server (`mapper_positions.json`, `/api/v1/mapper/positions`, section 2.5) and every user sees the same layout; Reset layout clears it for everyone. Technicians and admins move devices, viewers only look. Replaces the per-browser positions of 2026-12-13 (moved to the server once); the arrangement choice stays per browser. Still a write to the Mapper's own files only, never a device | PROPOSED |
 | 2026-12-15 | Site certificate authorities: admins add their organization's CA certificates on Admin > Data sources > Trusted certificates (`trusted-ca.pem` in the config volume, `/api/v1/admin/trust`). Every outgoing TLS check (Grafana, LLM, SSO, LDAP unless it names its own CA file) trusts them on top of certifi, so the check can stay on. Grafana connection errors are reported by cause (dns, refused, timeout, tls_*, redirected). `GET /api/v1/dashboards/grafana` adds `grafana_url`, `embed_blocked` (frame_src: MONICOMM_GRAFANA_FRAME_SRC, which the api now reads too; grafana: allow_embedding off, from X-Frame-Options on /login, checked every 5 min) and `origin`. Requests over 1 s are logged; every response has Server-Timing. The live SNMP reader keeps only the newest line of each slow-table row when it scans (once a minute) | DECIDED |
+| 2026-12-17 | Mapper explains missing links: `GET /mapper/topology` adds `unlinked` (each device without a link and why, from what the polls hold) and `unresolved` (links left off the map). LLDP neighbors without a usable name match by chassis MAC through the ARP tables; the topology matches link ends by short name and IP too. No new polling. Next: poll each device's own MACs and interface IPs (lldpLocChassisId, dot1dBaseBridgeAddress, ipAddrTable, lldpRemManAddrTable), then switch-to-switch links from the MAC tables and OSPF/BGP neighbors | DECIDED |
 | 2026-12-17 | Grafana is a source for ChatIA: with a local model and the connection's "Let ChatIA read data from Grafana" switch on (default on), the chat gets three built-in read-only tools next to the admin's MCP tools: `grafana_search`, `grafana_dashboard` (panels, variables) and `grafana_panel_data`, which has Grafana run one panel's own queries (POST `/api/ds/query`, the only non-GET call Monicomm makes to Grafana; it only reads) with the dashboard's saved variables or the model's, and returns a summary per series (last, min, max, avg, short trend, unit) or a few table rows. The model cites Grafana values with dashboard and panel. Never offered to a cloud model | DECIDED |
 
 ---

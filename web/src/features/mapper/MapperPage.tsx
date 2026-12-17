@@ -15,7 +15,7 @@ import type { LucideIcon } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
 import type { MessageKey } from "../../i18n/en";
 import { Button, ErrorState, Panel, Skeleton, StatusPill, Tag } from "../../components/ui";
-import type { DeviceType, LinkStatus, MapLink, MapNode, Medium, Topology } from "./api";
+import type { DeviceType, LinkStatus, MapLink, MapNode, Medium, Topology, Unlinked } from "./api";
 import {
   LINK_STATUSES,
   MEDIUMS,
@@ -146,11 +146,15 @@ function MapperView(props: { topology: Topology; theme: string; reload: () => vo
         )}
       </div>
 
-      {topology.unresolved_links > 0 && (
-        <p className="mapper__banner" role="status">
-          <TriangleAlert size={16} aria-hidden="true" />
-          {t("unresolved", { count: topology.unresolved_links })}
-        </p>
+      {topology.unlinked || topology.unresolved ? (
+        <NotConnected topology={topology} onSelect={setSelected} />
+      ) : (
+        topology.unresolved_links > 0 && (
+          <p className="mapper__banner" role="status">
+            <TriangleAlert size={16} aria-hidden="true" />
+            {t("unresolved", { count: topology.unresolved_links })}
+          </p>
+        )
       )}
 
       <div className="mapper__filters">
@@ -664,5 +668,88 @@ function UnseenLinks(props: {
         ))}
       </ul>
     </section>
+  );
+}
+
+/** Why a device has no link, as a sentence with its details filled in. */
+function unlinkedWhy(u: Unlinked, t: ReturnType<typeof useMapText>["t"]): string {
+  return t(`u_${u.reason}`, {
+    names: (u.reason === "many_switches" ? u.switches : u.neighbors)?.join(", ") ?? "",
+    switch: u.switch ?? "",
+    port: u.port ?? "",
+    macs: u.macs ?? "",
+  });
+}
+
+/** Devices with no link and links left off the map, each with why and what to do (PROJECT.md 2.4). */
+function NotConnected(props: { topology: Topology; onSelect: (s: Selection) => void }) {
+  const { t } = useMapText();
+  const unlinked = props.topology.unlinked ?? [];
+  const unresolved = props.topology.unresolved ?? [];
+  if (unlinked.length === 0 && props.topology.unresolved_links === 0) return null;
+  return (
+    <details className="mapper__unlinked glass">
+      <summary>
+        <TriangleAlert size={16} aria-hidden="true" />
+        {t("unlinked_title", {
+          devices: unlinked.length,
+          links: props.topology.unresolved_links,
+        })}
+      </summary>
+      {unlinked.length > 0 && (
+        <div className="mapper__unlinked-part">
+          <h3>{t("unlinked_devices")}</h3>
+          <table className="table">
+            <thead>
+              <tr>
+                <th scope="col">{t("unlinked_device")}</th>
+                <th scope="col">{t("unlinked_why")}</th>
+                <th scope="col">{t("unlinked_fix")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {unlinked.map((u) => (
+                <tr key={u.device_id}>
+                  <td>
+                    <button
+                      type="button"
+                      className="mapper__row-btn"
+                      onClick={() => props.onSelect({ kind: "node", id: u.device_id })}
+                    >
+                      <bdi>{u.name}</bdi>
+                    </button>
+                    <span className="muted num"> {u.ip}</span>
+                  </td>
+                  <td>
+                    <bdi>{unlinkedWhy(u, t)}</bdi>
+                  </td>
+                  <td className="muted">{t(`f_${u.reason}`)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {unresolved.length > 0 && (
+        <div className="mapper__unlinked-part">
+          <h3>{t("unlinked_links")}</h3>
+          <p className="muted">{t("unlinked_link_hint")}</p>
+          <ul className="mapper__unlinked-links">
+            {unresolved.map((l, i) => (
+              <li key={i}>
+                <bdi>
+                  {l.a.device} {l.a.port}
+                </bdi>
+                {" ↔ "}
+                <bdi>
+                  {l.b.device} {l.b.port}
+                </bdi>{" "}
+                <span className="muted">({t(`p_${l.protocol}`)})</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </details>
   );
 }
