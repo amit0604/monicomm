@@ -433,7 +433,11 @@ export function PanelFrame(props: {
   };
 
   return (
-    <section className="board-panel glass" aria-label={title}>
+    <section
+      // a panel from Grafana shows its own title: ours would only take room from the value
+      className={`board-panel glass${panel.type === "grafana" && !editing ? " board-panel--grafana" : ""}`}
+      aria-label={title}
+    >
       <header className={`board-panel__head${editing ? " board-panel__drag" : ""}`}>
         <h3 className="board-panel__title" title={title}>
           {title}

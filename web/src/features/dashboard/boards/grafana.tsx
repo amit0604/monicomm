@@ -50,6 +50,8 @@ export function embedSrc(base: string, ref: GrafanaPanelRef, range: TimeRange, d
     from: `now-${range}`,
     to: "now",
     theme: dark ? "dark" : "light",
+    hideLogo: "true", // the "Powered by Grafana" badge covers small panels
+    kiosk: "true", // no Grafana menus, should Grafana show more than the panel
   });
   const path = `/d-solo/${encodeURIComponent(ref.uid)}/${encodeURIComponent(ref.slug || "_")}`;
   return `${base.replace(/\/+$/, "")}${path}?${params.toString()}`;

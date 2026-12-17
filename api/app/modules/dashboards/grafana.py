@@ -78,9 +78,24 @@ def _dir(text: str) -> str | None:
     return "in" if has_in else "out"
 
 
+# Exporters about things Monicomm doesn't collect (VMs, hypervisors, OS hosts, apps). Their
+# names often hold words like "cpu" or "memory", but Monicomm's data would be a different thing.
+_FOREIGN = re.compile(
+    r"(?<![a-z0-9])(?:vmware|vsphere|vcenter|esxi?|hyperv|proxmox|pve|libvirt|ovirt|node|windows"
+    r"|wmi|kube|kubelet|container|docker|process|go|jvm|mysql|pg|postgres|redis|nginx|apache"
+    r"|haproxy|elasticsearch|rabbitmq|kafka|mongodb|mssql|oracledb|vm|host|datastore)_[a-z]"
+)
+# Counts and sizes, not how busy something is: "number of CPUs" is not CPU usage.
+_COUNT = re.compile(
+    r"num_?(?:cpu|core)|(?:cpu|core)s?_?count|vcpu|cpu_?cores|_total_?mem(?:ory)?\b"
+)
+
+
 def guess_metric(text: str) -> str | None:
     """The Monicomm metric a query's text is about, or None."""
     low = text.lower()
+    if _FOREIGN.search(low) or _COUNT.search(low):
+        return None
     if re.search(r"packet_?loss|percent_packet_loss|ping.{0,40}loss|loss_pct|icmppingloss", low):
         return "ping_loss_pct"
     if re.search(

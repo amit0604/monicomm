@@ -128,6 +128,14 @@ def test_sample_dashboard_converts_native_embedded_and_skipped(devices):
         ("rate(ifInErrors[5m]) - rate(ifOutErrors[5m])", None),
         ("node_filesystem_avail_bytes", None),
         ("util_in", "if_in_util_pct"),
+        # VMware / OS exporters: not Monicomm's devices, even when they say "cpu" or "memory"
+        ("avg(vmware_vm_num_cpu)", None),
+        ("avg(vmware_vm_memory_max)", None),
+        ("vmware_host_cpu_usage / vmware_host_cpu_max * 100", None),
+        ("avg(vmware_host_num_cpu)", None),
+        ('100 - avg(rate(node_cpu_seconds_total{mode="idle"}[5m])) * 100', None),
+        ("windows_cpu_time_total", None),
+        ("SELECT mean(usage_user) FROM cpu", "cpu_pct"),
     ],
 )
 def test_guess_metric(text, metric):
