@@ -9,6 +9,7 @@ from datetime import UTC, datetime
 from app.core import data_sources
 from app.core.config import get_settings
 from app.core.graph import util_status
+from app.core.snmp_names import short_name
 from app.modules.dashboard.models import DataSource, Device, Interface
 from app.modules.mapper import memory
 from app.modules.mapper.demo import DemoLinks
@@ -23,7 +24,11 @@ from app.modules.mapper.models import (
     LinkStatus,
     Node,
     Topology,
+    Unlinked,
+    UnresolvedLink,
 )
+
+MAX_LISTED = 200
 
 
 class NoLinkSource(RuntimeError):
@@ -82,9 +87,27 @@ def _node(d: Device) -> Node:
     )
 
 
+class _Find:
+    """A link end's device in the inventory: its exact name, else the same name without domain or
+    case (as live.py matches neighbors), else an IP used as its name. Names two devices share
+    match neither."""
+
+    def __init__(self, devices: list[Device]) -> None:
+        self.exact = {d.name: d for d in devices if d.name}
+        short: dict[str, list[Device]] = {}
+        for d in devices:
+            if d.name:
+                short.setdefault(short_name(d.name), []).append(d)
+        self.short = {k: found[0] for k, found in short.items() if len(found) == 1}
+        self.by_ip = {d.ip: d for d in devices}
+
+    def __call__(self, name: str) -> Device | None:
+        return self.exact.get(name) or self.short.get(short_name(name)) or self.by_ip.get(name)
+
+
 def topology(inventory: DataSource, link_source: LinkSource, util_warn: float) -> Topology:
     devices = inventory.devices()
-    by_name = {d.name: d for d in devices if d.name}
+    find = _Find(devices)
     ports: dict[str, dict[str, Interface]] = {}
 
     def port_of(device: Device, name: str) -> Interface | None:
@@ -94,12 +117,21 @@ def topology(inventory: DataSource, link_source: LinkSource, util_warn: float) -
         return ports[device.id].get(name)
 
     links: list[Link] = []
-    unresolved = 0
-    for seen in memory.remember(link_source.links()):
+    unresolved: list[UnresolvedLink] = []
+    current = link_source.links()
+    for seen in memory.remember(current):
         record = seen.record
-        a, b = by_name.get(record.a.device), by_name.get(record.b.device)
+        a, b = find(record.a.device), find(record.b.device)
         if a is None or b is None:
-            unresolved += 1
+            if seen.seen:  # a remembered one is listed once it's seen again
+                unresolved.append(
+                    UnresolvedLink(
+                        learned_from=record.learned_from,
+                        a=record.a,
+                        b=record.b,
+                        protocol=record.protocol,
+                    )
+                )
             continue
         if seen.seen:
             status, reason = link_status(
@@ -120,9 +152,27 @@ def topology(inventory: DataSource, link_source: LinkSource, util_warn: float) -
         collected_at=datetime.now(UTC),
         nodes=[_node(d) for d in devices],
         links=links,
-        unresolved_links=unresolved,
+        unresolved_links=len(unresolved),
         unseen_alert_hours=get_settings().mapper_unseen_alert_hours,
+        unlinked=_unlinked(devices, links, current, link_source)[:MAX_LISTED],
+        unresolved=unresolved[:MAX_LISTED],
     )
+
+
+def _unlinked(
+    devices: list[Device], links: list[Link], records: list[LinkRecord], source: LinkSource
+) -> list[Unlinked]:
+    """Every device with no link on the map, with why (from the link source, when it can tell)."""
+    on_map = {end.device_id for link in links for end in (link.a, link.b)}
+    alone = [d for d in devices if d.id not in on_map]
+    explain = getattr(source, "explain", None)
+    why = explain(records, {d.ip for d in alone}) if explain and alone else {}
+    out = []
+    for d in sorted(alone, key=lambda d: (d.name or d.ip).lower()):
+        found = why.get(d.ip)
+        reason = found.model_dump() if found else {"reason": "no_data"}
+        out.append(Unlinked(device_id=d.id, name=d.name or d.ip, ip=d.ip, **reason))
+    return out
 
 
 def _endpoint(device: Device, end: LinkEnd) -> Endpoint:

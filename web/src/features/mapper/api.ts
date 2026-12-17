@@ -63,6 +63,42 @@ export interface MapLink {
   acknowledged?: boolean;
 }
 export type LinkOrigin = "snmp" | "snmp_fdb" | "checkmk_lldp" | "checkmk_cdp" | "checkmk_parent";
+/** Why a device has no link (api/app/modules/mapper/models.py UnlinkedReason). */
+export type UnlinkedReason =
+  | "not_polled"
+  | "no_snmp_answer"
+  | "no_name"
+  | "duplicate_name"
+  | "other_end_unknown"
+  | "neighbors_unmatched"
+  | "no_neighbors"
+  | "not_in_arp"
+  | "mac_not_learned"
+  | "busy_port"
+  | "uplink_only"
+  | "many_switches"
+  | "no_data";
+
+export interface Unlinked {
+  device_id: string;
+  name: string;
+  ip: string;
+  reason: UnlinkedReason;
+  neighbors?: string[];
+  switch?: string | null;
+  port?: string | null;
+  macs?: number | null;
+  switches?: string[];
+}
+
+/** A link left off the map: one of its devices isn't in the inventory. */
+export interface UnresolvedLink {
+  learned_from: string | null;
+  a: { device: string; port: string };
+  b: { device: string; port: string };
+  protocol: LinkProtocol;
+}
+
 export interface Topology {
   source: "demo" | "live";
   collected_at: string;
@@ -71,6 +107,9 @@ export interface Topology {
   unresolved_links: number;
   /** A link unseen this long is flagged for someone to acknowledge or remove. */
   unseen_alert_hours?: number;
+  /** Devices with no link, with why; links left off the map. Older servers send neither. */
+  unlinked?: Unlinked[];
+  unresolved?: UnresolvedLink[];
 }
 
 const URL = "/api/v1/mapper/topology";

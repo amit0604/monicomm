@@ -31,6 +31,37 @@
   font-size: var(--text-sm);
 }
 
+/* Not connected: devices with no link and links left off the map, with why */
+.mapper__unlinked {
+  border-radius: var(--radius-md);
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--text-sm);
+}
+
+.mapper__unlinked summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--warning-strong);
+  cursor: pointer;
+}
+
+.mapper__unlinked-part {
+  max-height: 40vh;
+  margin-block-start: var(--space-3);
+  overflow: auto;
+}
+
+.mapper__unlinked-part h3 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-sm);
+}
+
+.mapper__unlinked-links {
+  margin: 0;
+  padding-inline-start: var(--space-4);
+}
+
 .mapper__banner {
   display: flex;
   align-items: center;

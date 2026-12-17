@@ -357,4 +357,39 @@ describe("Mapper page", () => {
       await screen.findByText(/2 links point to devices that are not in the inventory/),
     ).toBeInTheDocument();
   });
+
+  it("says why each device has no link and what to do, and lists links left off the map", async () => {
+    const node = TOPOLOGY.nodes[0];
+    respond(200, {
+      ...TOPOLOGY,
+      unresolved_links: 1,
+      unlinked: [
+        {
+          device_id: node.id,
+          name: node.name,
+          ip: node.ip,
+          reason: "busy_port",
+          switch: "sw-9",
+          port: "Gi1/0/7",
+          macs: 12,
+        },
+      ],
+      unresolved: [
+        {
+          learned_from: "sw-9",
+          a: { device: "sw-9", port: "Gi1/0/1" },
+          b: { device: "phone-12", port: "?" },
+          protocol: "cdp",
+        },
+      ],
+    });
+    renderPage();
+    const summary = await screen.findByText("1 devices not connected · 1 links left off the map");
+    fireEvent.click(summary);
+    expect(screen.getByText(/Its MAC is on sw-9 Gi1\/0\/7, with 12 MACs/)).toBeInTheDocument();
+    expect(screen.getByText(/Turn on LLDP on the device/)).toBeInTheDocument();
+    expect(screen.getByText("phone-12 ?")).toBeInTheDocument();
+    fireEvent.click(screen.getAllByRole("button", { name: node.name })[0]);
+    expect(screen.queryByText(/Select a device or a link/)).not.toBeInTheDocument();
+  });
 });
