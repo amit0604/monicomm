@@ -30,6 +30,7 @@ class ConnectionIn(BaseModel):
     token: SecretStr | None = None  # None or empty = keep the stored one
     verify_tls: bool = True
     embed: bool = True
+    ai: bool = True  # ChatIA may read Grafana data
 
 
 class TestIn(ConnectionIn):
@@ -69,7 +70,12 @@ def save(body: ConnectionIn, admin: AdminDep) -> dict:
         old = items[0] if items else None
         token = _seal(body.token, old.token if old else "")
         new = grafana.Connection(
-            url=url, embed_url=embed, token=token, verify_tls=body.verify_tls, embed=body.embed
+            url=url,
+            embed_url=embed,
+            token=token,
+            verify_tls=body.verify_tls,
+            embed=body.embed,
+            ai=body.ai,
         )
         items[:] = [new]
         return new

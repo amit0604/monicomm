@@ -888,6 +888,9 @@ export const he: Partial<Messages> = {
   "grafana.token": "טוקן של חשבון שירות (Viewer)",
   "grafana.token_help": "נשמר מוצפן ולא מוצג שוב. השאירו ריק כדי לשמור את הקיים.",
   "grafana.token_kept": "נשמר (השאירו ריק כדי לשמור אותו)",
+  "grafana.ai": "לאפשר ל-ChatIA לקרוא נתונים מ-Grafana",
+  "grafana.ai_help":
+    "הוא מוצא דשבורדים וקורא ערכי פאנלים כדי לענות על שאלות, רק עם מודל ה-AI המקומי. קריאה בלבד.",
   "grafana.embed": "הצגת פאנלים ש-Monicomm לא מצייר, מתוך Grafana (הטמעת פאנל)",
   "grafana.verify_tls": "בדיקת תעודת ה-TLS של Grafana",
   "grafana.save": "שמירה",

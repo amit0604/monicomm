@@ -310,13 +310,14 @@ export const mcpApi = {
   removeToken: (id: string) => call<void>("DELETE", `${MCP}/tokens/${encodeURIComponent(id)}`),
 };
 
-// Mirrors api/app/modules/admin/grafana.py: the site's Grafana (read with GET only).
+// Mirrors api/app/modules/admin/grafana.py: the site's Grafana (read-only).
 export interface GrafanaForm {
   url: string;
   embed_url: string;
   token: string | null; // null or "" = keep the stored one
   verify_tls: boolean;
   embed: boolean;
+  ai: boolean; // ChatIA may read dashboards and panel data
 }
 export interface GrafanaConnection extends Omit<GrafanaForm, "token"> {
   configured: true;
