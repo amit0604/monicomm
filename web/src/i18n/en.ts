@@ -993,6 +993,9 @@ export const en = {
   "grafana.token_help":
     "Stored encrypted and never shown again. Leave empty to keep the saved one.",
   "grafana.token_kept": "Saved (leave empty to keep it)",
+  "grafana.ai": "Let ChatIA read data from Grafana",
+  "grafana.ai_help":
+    "It finds dashboards and reads panel values to answer questions, with the local AI model only. Read-only.",
   "grafana.embed": "Show panels Monicomm can't draw from Grafana (panel embed)",
   "grafana.verify_tls": "Check Grafana's TLS certificate",
   "grafana.save": "Save",

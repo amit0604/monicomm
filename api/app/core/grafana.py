@@ -1,4 +1,7 @@
-"""The site's Grafana: one connection an admin sets up, read with GET only (CLAUDE.md rule 3).
+"""The site's Grafana: one connection an admin sets up, read-only (CLAUDE.md rule 3).
+
+Everything is a GET, except Grafana's query endpoint (POST /api/ds/query), which only runs
+the read queries of a panel for ChatIA (app.ai.grafana_tools). Nothing else is ever sent.
 
 `url` is how the api container reaches Grafana's HTTP API; `embed_url` is how users' browsers
 reach it for panel embeds (/d-solo/...), when that differs. Both must be inside the closed
@@ -33,6 +36,7 @@ class Connection(BaseModel):
     token: str = ""  # sealed
     verify_tls: bool = True
     embed: bool = True  # show panels Monicomm can't draw from Grafana itself
+    ai: bool = True  # ChatIA may read dashboards and panel data (local model only)
 
     @property
     def browser_url(self) -> str:
@@ -104,11 +108,23 @@ def current() -> Connection | None:
 transport: httpx.AsyncBaseTransport | None = None
 
 
-async def _get(conn: Connection, token: str | None, path: str, params: dict | None = None) -> Any:
+async def _request(
+    conn: Connection,
+    token: str | None,
+    path: str,
+    params: dict | None = None,
+    query: dict | None = None,
+) -> Any:
+    """GET `path`; with `query`, POST it to /api/ds/query (the only POST, and it only reads)."""
     base = check(conn.url)
     headers = {"Accept": "application/json"}
     if token:
         headers["Authorization"] = f"Bearer {token}"
+    method = "GET"
+    if query is not None:
+        if path != QUERY_PATH:
+            raise GrafanaError("not_found")
+        method = "POST"
     client = httpx.AsyncClient(
         timeout=TIMEOUT_S,
         verify=trust.verify(conn.verify_tls),
@@ -116,14 +132,18 @@ async def _get(conn: Connection, token: str | None, path: str, params: dict | No
         transport=transport,
     )
     try:
-        async with client, client.stream("GET", base + path, params=params, headers=headers) as r:
+        async with (
+            client,
+            client.stream(method, base + path, params=params, headers=headers, json=query) as r,
+        ):
             if r.is_redirect:
                 raise GrafanaError("redirected", r.headers.get("location", "")[:300])
             if r.status_code in (401, 403):
                 raise GrafanaError("unauthorized")
             if r.status_code == 404:
                 raise GrafanaError("not_found")
-            if r.status_code != 200:
+            # /api/ds/query answers 400 / 500 with the query's error in the body
+            if r.status_code != 200 and not (query is not None and r.status_code in (400, 500)):
                 raise GrafanaError("bad_reply")
             body = b""
             async for chunk in r.aiter_bytes():
@@ -138,6 +158,40 @@ async def _get(conn: Connection, token: str | None, path: str, params: dict | No
         return json.loads(body)
     except ValueError:
         raise GrafanaError("bad_reply") from None
+
+
+async def _get(conn: Connection, token: str | None, path: str, params: dict | None = None) -> Any:
+    return await _request(conn, token, path, params)
+
+
+QUERY_PATH = "/api/ds/query"
+
+
+async def run_queries(conn: Connection, body: dict) -> dict:
+    """Grafana runs a panel's queries ({queries, from, to}) and returns its data frames."""
+    found = await _request(conn, _token(conn), QUERY_PATH, query=body)
+    if not isinstance(found, dict):
+        raise GrafanaError("bad_reply")
+    return found
+
+
+async def frontend_settings(conn: Connection) -> dict:
+    """Data sources by name (uid, type) and the default one; any signed-in user may read it."""
+    found = await _get(conn, _token(conn), "/api/frontend/settings")
+    if not isinstance(found, dict):
+        raise GrafanaError("bad_reply")
+    return found
+
+
+async def library_panel(conn: Connection, uid: str) -> dict:
+    """A library panel's model (its targets live there, not in the dashboard)."""
+    if not UID.match(uid):
+        raise GrafanaError("not_found")
+    found = await _get(conn, _token(conn), f"/api/library-elements/{uid}")
+    model = ((found or {}).get("result") or {}).get("model") if isinstance(found, dict) else None
+    if not isinstance(model, dict):
+        raise GrafanaError("bad_reply")
+    return model
 
 
 def _token(conn: Connection) -> str | None:

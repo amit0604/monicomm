@@ -7,7 +7,14 @@ import { grafanaApi, type GrafanaForm, type GrafanaTestResult, type GrafanaView 
 import { errorKey, NoticeLine, useAction, type Notice } from "./useAction";
 import "./admin.css";
 
-const EMPTY: GrafanaForm = { url: "", embed_url: "", token: "", verify_tls: true, embed: true };
+const EMPTY: GrafanaForm = {
+  url: "",
+  embed_url: "",
+  token: "",
+  verify_tls: true,
+  embed: true,
+  ai: true,
+};
 const TEST_ERRORS = new Set([
   "external_url",
   "unreachable",
@@ -65,6 +72,7 @@ export function GrafanaSettings() {
             token: "",
             verify_tls: v.verify_tls,
             embed: v.embed,
+            ai: v.ai,
           }
         : EMPTY,
     );
@@ -169,6 +177,17 @@ export function GrafanaSettings() {
               onChange={(e) => setForm({ ...form, embed: e.target.checked })}
             />
             {t("grafana.embed")}
+          </label>
+          <label className="admin__check admin__wide">
+            <input
+              type="checkbox"
+              checked={form.ai}
+              onChange={(e) => setForm({ ...form, ai: e.target.checked })}
+            />
+            <span>
+              {t("grafana.ai")}
+              <span className="muted"> {t("grafana.ai_help")}</span>
+            </span>
           </label>
           <label className="admin__check admin__wide">
             <input

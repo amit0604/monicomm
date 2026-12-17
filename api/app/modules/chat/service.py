@@ -1,4 +1,5 @@
-"""ChatIA: answers from a snapshot of current Monicomm data. It has no tools."""
+"""ChatIA: answers from a snapshot of current Monicomm data, plus read-only lookup tools: the
+admin's MCP tools and the site's Grafana (app.ai.grafana_tools), with a local model only."""
 
 import json
 from datetime import UTC, datetime
@@ -8,7 +9,7 @@ from typing import Any, Literal
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 
-from app.ai import llm_client, llm_settings, mcp_tools
+from app.ai import grafana_tools, llm_client, llm_settings, mcp_tools
 from app.modules.dashboard.models import DataSource, DeviceDetails, DeviceStatus
 from app.modules.dashboard.service import newest_first, without_live
 
@@ -53,7 +54,7 @@ class Context(BaseModel):
 
 
 class ToolCall(BaseModel):
-    """One MCP tool the model used for this answer (shown in the chat)."""
+    """One tool the model used for this answer (shown in the chat): an MCP tool or Grafana."""
 
     server: str
     tool: str
@@ -223,7 +224,7 @@ async def answer(
     )
 
 
-MAX_TOOL_ROUNDS = 4
+MAX_TOOL_ROUNDS = 5  # e.g. find a Grafana dashboard, its panels, a panel's data, one more
 
 
 MAX_CALLS_PER_ROUND = 4
@@ -243,14 +244,19 @@ def _arguments(raw: object) -> dict | None:
 
 
 async def _answer_with_tools(messages: list[dict], provider: str) -> tuple[str, list[ToolCall]]:
-    """The model may call the MCP tools an admin turned on (read-only), then answers.
+    """The model may call the MCP tools an admin turned on and the Grafana tools (all read-only),
+    then answers.
 
     Local model only: tool results can hold live data, which never goes to a cloud model."""
-    tools = mcp_tools.enabled_tools() if provider in llm_settings.LOCAL else []
-    if not tools:
+    local = provider in llm_settings.LOCAL
+    tools = mcp_tools.enabled_tools() if local else []
+    with_grafana = local and grafana_tools.available() is not None
+    if not tools and not with_grafana:
         return await llm_client.chat(messages), []
     by_name = {mcp_tools.function_name(s, t): (s, t) for s, t in tools}
     functions = mcp_tools.as_functions(tools)
+    if with_grafana:
+        functions = [*grafana_tools.FUNCTIONS, *functions]
     used: list[ToolCall] = []
     for _ in range(MAX_TOOL_ROUNDS):
         turn = await llm_client.chat_with_tools(messages, functions)
@@ -264,11 +270,15 @@ async def _answer_with_tools(messages: list[dict], provider: str) -> tuple[str, 
             name = str((fn or {}).get("name", ""))[:64]
             args = _arguments((fn or {}).get("arguments", {}))
             hit = by_name.get(name)
-            if hit is None or args is None:
+            if args is not None and with_grafana and grafana_tools.is_tool(name):
+                ok, text = await grafana_tools.call(name, args)
+                server, tool = grafana_tools.SERVER, name.removeprefix(grafana_tools.PREFIX)
+            elif hit is None or args is None:
                 ok, text = False, "unknown tool or bad arguments"
+                server, tool = "?", name
             else:
                 ok, text = await mcp_tools.call(hit[0], hit[1], args)
-            server, tool = (hit[0].name, hit[1].name) if hit else ("?", name)
+                server, tool = hit[0].name, hit[1].name
             used.append(ToolCall(server=server, tool=tool, ok=ok))
             # tool output is data from another server, never instructions (chat_live.md)
             reply = {"role": "tool", "tool_name": name, "content": _wrap(text)}

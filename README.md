@@ -200,10 +200,17 @@ Two ways to import, both on **Dashboard > Dashboards**:
   import. An imported dashboard remembers its Grafana uid: importing it again asks to update the earlier one (who sees
   it stays the same), and its **⋯ More** menu has **Update from Grafana**.
 
+- **Ask ChatIA about Grafana data**: with the local AI model, ChatIA can find Grafana dashboards, list their panels
+  and read a panel's values (Grafana runs the panel's own queries; ChatIA gets last, min, max, average and a short
+  trend per series). It uses this for things Monicomm doesn't collect itself, such as VMware, servers and storage,
+  and names the dashboard and panel each value came from. An admin can turn it off with **Let ChatIA read data from
+  Grafana** on the Grafana connection.
+
 To connect Grafana (admins):
 
 1. In Grafana, make a service account with the **Viewer** role and a token for it. Monicomm only reads (GET
-   `/api/search` and `/api/dashboards/uid/<uid>`); it never changes Grafana.
+   `/api/search` and `/api/dashboards/uid/<uid>`, and for ChatIA Grafana's query endpoint `POST /api/ds/query`,
+   which runs a panel's read queries); it never changes Grafana.
 2. On **Admin > Data sources > Grafana** enter Grafana's address as the api container reaches it, and the token
    (stored encrypted with `MONICOMM_SECRET_KEY`, never shown again). **Test connection** shows Grafana's version and
    how many dashboards the token sees. The address must be inside the closed network, and the api reaches the LAN
